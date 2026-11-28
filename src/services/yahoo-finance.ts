@@ -699,18 +699,20 @@ export async function fetchStockQuotes(symbols: string[]): Promise<Record<string
                     growthRate: extractValue(res.growthRate) ?? null,
                     dividendYield: (() => {
                         let dy = extractValue(res.dividendYield);
-                        if (dy === undefined || dy === null || dy === 0) {
+                        if (dy === undefined || dy === null || dy <= 0) {
                             const ty = extractValue(res.trailingAnnualDividendYield);
                             const tr = extractValue(res.trailingAnnualDividendRate) ?? extractValue(res.dividendRate);
+                            const normTr = (tr && tr > 0) ? normalizeYahooPrice(tr, res.currency, res.symbol) : null;
                             if (ty && ty > 0) {
-                                dy = ty < 0.25 ? ty * 100 : ty;
-                            } else if (tr && tr > 0 && price > 0) {
-                                dy = (tr / price) * 100;
+                                // Yahoo trailingAnnualDividendYield ist ein Dezimalbruch (z.B. 0.0009 -> 0.09%, 0.035 -> 3.5%)
+                                dy = ty < 0.5 ? ty * 100 : ty;
+                            } else if (normTr && normTr > 0 && price > 0) {
+                                dy = (normTr / price) * 100;
                             }
-                        } else if (dy > 0 && dy < 0.1) {
-                            dy = dy * 100;
                         }
-                        return dy ? parseFloat(Number(dy).toFixed(2)) : undefined;
+                        // res.dividendYield ist von allen Quellen (/api/yahoo-quote, Vercel, Yahoo v7/quote) bereits in Prozent!
+                        // Niemals pauschal bei dy < 0.1 mit 100 multiplizieren (verfälscht z.B. MU 0.09% -> 9.00%).
+                        return dy && dy > 0 ? parseFloat(Number(dy).toFixed(2)) : undefined;
                     })(),
                     dividendRate: (() => {
                         const rawRate = extractValue(res.dividendRate) ?? extractValue(res.trailingAnnualDividendRate);
@@ -1455,6 +1457,16 @@ const KNOWN_SYMBOL_ISINS: Record<string, string> = {
     'META': 'US30303M1027',
     'TSLA': 'US88160R1014',
     'AMD': 'US0079031078',
+    'INTC': 'US4581401001',
+    'MU': 'US5951121038',
+    'QCOM': 'US7475251036',
+    'AMAT': 'US0382221051',
+    'KLAC': 'US4824801009',
+    'ADI': 'US0326541051',
+    'MRVL': 'US5738741041',
+    'NXPI': 'NL0009538784',
+    'ARM': 'US0420682058',
+    'IFX.DE': 'DE0006231004',
     'NFLX': 'US64110L1061',
     'ORCL': 'US68389X1054',
     'COST': 'US22160K1051',

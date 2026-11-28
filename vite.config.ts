@@ -329,7 +329,19 @@ export default defineConfig({
                 epsSource,
                 growthRate: growthRate5Y,
                 dividendRate: getRawVal(summaryDetail.dividendRate) || getRawVal(summaryDetail.trailingAnnualDividendRate) || getRawVal((quoteBasic as any)?.trailingAnnualDividendRate) || null,
-                dividendYield: getRawVal(summaryDetail.dividendYield) ? getRawVal(summaryDetail.dividendYield) * 100 : (getRawVal(quoteBasic?.dividendYield) || null),
+                dividendYield: (() => {
+                  const sd = getRawVal(summaryDetail.dividendYield);
+                  if (sd !== null && sd !== undefined && sd > 0) return sd * 100;
+                  const qb = getRawVal(quoteBasic?.dividendYield);
+                  if (qb !== null && qb !== undefined && qb > 0) return qb;
+                  const ty = getRawVal(summaryDetail.trailingAnnualDividendYield) || getRawVal((quoteBasic as any)?.trailingAnnualDividendYield);
+                  if (ty !== null && ty !== undefined && ty > 0) return ty < 0.5 ? ty * 100 : ty;
+                  const dr = getRawVal(summaryDetail.dividendRate) || getRawVal(summaryDetail.trailingAnnualDividendRate) || getRawVal((quoteBasic as any)?.trailingAnnualDividendRate);
+                  const qCur = activePrice.currency || currency;
+                  const isSubunit = qCur === 'GBp' || qCur === 'GBX' || qCur === 'ILA';
+                  if (!isSubunit && dr && dr > 0 && finalMarketPrice > 0) return (dr / finalMarketPrice) * 100;
+                  return null;
+                })(),
                 exDividendDate: toUnixSec(calendarEvents.exDividendDate) ?? toUnixSec(summaryDetail.exDividendDate) ?? toUnixSec(quoteBasic?.exDividendDate) ?? null,
                 dividendPayDate: toUnixSec(calendarEvents.dividendDate) ?? toUnixSec((quoteBasic as any)?.dividendDate) ?? null,
                 kcv: kcvValue,

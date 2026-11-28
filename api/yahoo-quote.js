@@ -276,17 +276,34 @@ export default async function handler(req, res) {
             forwardEps: rawForwardEpsOut,
             epsSource,
             growthRate: growthRate5Y,
+            dividendRate: quoteSummary?.summaryDetail?.dividendRate
+                ?? quoteSummary?.summaryDetail?.trailingAnnualDividendRate
+                ?? quoteBasic?.trailingAnnualDividendRate
+                ?? null,
             dividendYield: (() => {
+                // quoteSummary liefert Dezimalbrüche (z.B. 0.0009 = 0.09%, 0.035 = 3.5%) -> immer * 100
                 const rawDiv = quoteSummary?.summaryDetail?.dividendYield
                     ?? quoteSummary?.summaryDetail?.trailingAnnualDividendYield
-                    ?? quoteSummary?.defaultKeyStatistics?.trailingAnnualDividendYield
-                    ?? (quoteSummary?.summaryDetail?.dividendRate && finalMarketPrice > 0 ? (quoteSummary.summaryDetail.dividendRate / finalMarketPrice) : null);
-                if (rawDiv !== null && rawDiv !== undefined) {
-                    return rawDiv < 0.25 ? rawDiv * 100 : rawDiv;
+                    ?? quoteSummary?.defaultKeyStatistics?.trailingAnnualDividendYield;
+                if (rawDiv !== null && rawDiv !== undefined && rawDiv > 0) {
+                    return rawDiv * 100;
                 }
+                // quoteBasic.dividendYield ist bei yahoo-finance2 bereits in Prozent (z.B. 0.09 = 0.09% bei MU) -> nicht * 100!
                 const basicDiv = quoteBasic?.dividendYield;
-                if (basicDiv !== null && basicDiv !== undefined) {
-                    return basicDiv < 0.25 ? basicDiv * 100 : basicDiv;
+                if (basicDiv !== null && basicDiv !== undefined && basicDiv > 0) {
+                    return basicDiv;
+                }
+                const basicTrailing = quoteBasic?.trailingAnnualDividendYield;
+                if (basicTrailing !== null && basicTrailing !== undefined && basicTrailing > 0) {
+                    return basicTrailing * 100;
+                }
+                const divRate = quoteSummary?.summaryDetail?.dividendRate
+                    ?? quoteSummary?.summaryDetail?.trailingAnnualDividendRate
+                    ?? quoteBasic?.trailingAnnualDividendRate;
+                const qCur = quoteBasic?.currency || quoteSummary?.price?.currency;
+                const isSubunit = qCur === 'GBp' || qCur === 'GBX' || qCur === 'ILA';
+                if (!isSubunit && divRate && divRate > 0 && finalMarketPrice > 0) {
+                    return (divRate / finalMarketPrice) * 100;
                 }
                 return null;
             })(),

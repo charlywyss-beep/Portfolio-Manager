@@ -23,6 +23,18 @@ export const translateFrequency = (freq?: string) => {
 };
 
 export function getCurrentDividendPeriod(stock: Stock): CurrentDividendInfo {
+    const hasDividend =
+        stock.dividendFrequency !== 'none' &&
+        stock.distributionPolicy !== 'accumulating' &&
+        (Number(stock.dividendYield || 0) > 0 || Number(stock.dividendAmount || 0) > 0);
+    if (!hasDividend) {
+        return {
+            exDate: undefined,
+            payDate: undefined,
+            status: 'unknown'
+        };
+    }
+
     const today = startOfDay(new Date());
 
     // 1. If we have multiple dates defined (Preferred)

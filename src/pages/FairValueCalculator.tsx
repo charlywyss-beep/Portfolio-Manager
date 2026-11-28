@@ -220,10 +220,17 @@ export function FairValueCalculator() {
     const [newLinkUrl, setNewLinkUrl] = useState('');
     const [newLinkLabel, setNewLinkLabel] = useState('');
 
+    const preferredStockId = searchParams.get('stockId') || '';
+
     const currentStock = useMemo(() => {
         if (!selectedSymbol) return null;
-        return stocks.find(s => s.symbol.toLowerCase() === selectedSymbol.toLowerCase()) || null;
-    }, [stocks, selectedSymbol]);
+        const symLower = selectedSymbol.trim().toLowerCase();
+        if (preferredStockId) {
+            const exact = stocks.find(s => String(s.id) === preferredStockId && s.symbol.trim().toLowerCase() === symLower);
+            if (exact) return exact;
+        }
+        return stocks.find(s => s.symbol.trim().toLowerCase() === symLower) || null;
+    }, [stocks, selectedSymbol, preferredStockId]);
 
     // Kauflimit & Verkaufslimit state for direct transfer to Kursdaten, Watchlist & Radar
     const [buyLimitInput, setBuyLimitInput] = useState('');
@@ -312,9 +319,19 @@ export function FairValueCalculator() {
             }
         }
 
-        let stockId = currentStock?.id;
-        if (!stockId && selectedSymbol) {
-            stockId = addStock({
+        const matchingStocks = selectedSymbol
+            ? stocks.filter(s => s.symbol.trim().toLowerCase() === selectedSymbol.trim().toLowerCase())
+            : [];
+        const fallbackParams = {
+            eps: parseFloat(String(eps)) || 0,
+            growthRate: parseFloat(String(growthRate)) || 0,
+            pe: parseFloat(String(pe)) || 0,
+            dividendYield: parseFloat(String(dividendYield)) || 0,
+            discountRate: parseFloat(String(discountRate)) || 8,
+            mos: parseFloat(String(mos)) || 20,
+        };
+        if (matchingStocks.length === 0 && selectedSymbol) {
+            addStock({
                 symbol: selectedSymbol,
                 name: quote?.name || selectedSymbol,
                 currentPrice: quote?.price || 0,
@@ -325,24 +342,19 @@ export function FairValueCalculator() {
                 targetPriceType: newLimit ? resolvedType : undefined,
                 fairValue: calculation.fairValue
             });
-        } else if (stockId) {
-            updateStock(stockId, {
-                targetPrice: newLimit,
-                targetPriceType: newLimit ? resolvedType : undefined,
-                fairValue: calculation.fairValue,
-                fairValueParams: {
-                    ...(currentStock?.fairValueParams || {
-                        eps: parseFloat(String(eps)) || 0,
-                        growthRate: parseFloat(String(growthRate)) || 0,
-                        pe: parseFloat(String(pe)) || 0,
-                        dividendYield: parseFloat(String(dividendYield)) || 0,
-                        discountRate: parseFloat(String(discountRate)) || 8,
-                        mos: parseFloat(String(mos)) || 20,
-                    }),
-                    valuationMode: isSavedForStock ? 'manual' : valuationProfile,
-                    ...(resolvedType === 'manual' ? { manualTargetPrice: newLimit } : {})
-                }
-            });
+        } else {
+            for (const matched of matchingStocks) {
+                updateStock(matched.id, {
+                    targetPrice: newLimit,
+                    targetPriceType: newLimit ? resolvedType : undefined,
+                    fairValue: calculation.fairValue,
+                    fairValueParams: {
+                        ...(matched.fairValueParams || fallbackParams),
+                        valuationMode: isSavedForStock ? 'manual' : valuationProfile,
+                        ...(resolvedType === 'manual' ? { manualTargetPrice: newLimit } : {})
+                    }
+                });
+            }
         }
 
         if (selectedSymbol) {
@@ -385,9 +397,19 @@ export function FairValueCalculator() {
             }
         }
 
-        let stockId = currentStock?.id;
-        if (!stockId && selectedSymbol && newSellLimit) {
-            stockId = addStock({
+        const matchingStocks = selectedSymbol
+            ? stocks.filter(s => s.symbol.trim().toLowerCase() === selectedSymbol.trim().toLowerCase())
+            : [];
+        const fallbackParams = {
+            eps: parseFloat(String(eps)) || 0,
+            growthRate: parseFloat(String(growthRate)) || 0,
+            pe: parseFloat(String(pe)) || 0,
+            dividendYield: parseFloat(String(dividendYield)) || 0,
+            discountRate: parseFloat(String(discountRate)) || 8,
+            mos: parseFloat(String(mos)) || 20,
+        };
+        if (matchingStocks.length === 0 && selectedSymbol && newSellLimit) {
+            addStock({
                 symbol: selectedSymbol,
                 name: quote?.name || selectedSymbol,
                 currentPrice: quote?.price || 0,
@@ -398,17 +420,19 @@ export function FairValueCalculator() {
                 sellLimitType: resolvedSellType,
                 fairValue: calculation.fairValue
             });
-        } else if (stockId) {
-            updateStock(stockId, {
-                sellLimit: newSellLimit,
-                sellLimitType: newSellLimit ? resolvedSellType : undefined,
-                fairValue: calculation.fairValue,
-                fairValueParams: {
-                    ...(currentStock?.fairValueParams || {}),
+        } else {
+            for (const matched of matchingStocks) {
+                updateStock(matched.id, {
+                    sellLimit: newSellLimit,
                     sellLimitType: newSellLimit ? resolvedSellType : undefined,
-                    ...(newSellLimit && resolvedSellType === 'manual' ? { manualSellLimit: newSellLimit } : {})
-                }
-            });
+                    fairValue: calculation.fairValue,
+                    fairValueParams: {
+                        ...(matched.fairValueParams || fallbackParams),
+                        sellLimitType: newSellLimit ? resolvedSellType : undefined,
+                        ...(newSellLimit && resolvedSellType === 'manual' ? { manualSellLimit: newSellLimit } : {})
+                    }
+                });
+            }
         }
 
         if (selectedSymbol) {
@@ -627,6 +651,24 @@ export function FairValueCalculator() {
         if (symUpper === 'MSFT') {
             if (Number(params.pe) > 20.5) {
                 return true;
+            }
+        }
+        // Auto-heal legacy 100x-inflated dividendYield in cached auto params (e.g. MU 0.09% -> 9.00%)
+        if (
+            matchedStockForOil?.dividendAmount && matchedStockForOil.dividendAmount > 0 &&
+            matchedStockForOil.currentPrice > 0 &&
+            matchedStockForOil.dividendFrequency !== 'none' &&
+            (!matchedStockForOil.dividendCurrency || matchedStockForOil.dividendCurrency === matchedStockForOil.currency)
+        ) {
+            const freqF = matchedStockForOil.dividendFrequency === 'monthly' ? 12
+                : matchedStockForOil.dividendFrequency === 'quarterly' ? 4
+                : matchedStockForOil.dividendFrequency === 'semi-annually' ? 2
+                : 1;
+            const mathY = ((matchedStockForOil.dividendAmount * freqF) / matchedStockForOil.currentPrice) * 100;
+            const cachedDiv = Number(params.dividendYield || 0);
+            if (mathY > 0 && mathY < 0.5 && cachedDiv > 0) {
+                const ratio = cachedDiv / mathY;
+                if (ratio > 60 && ratio < 140) return true;
             }
         }
         return false;
@@ -1497,7 +1539,10 @@ export function FairValueCalculator() {
     useEffect(() => {
         if (isRestoring.current || loadingData || !selectedSymbol || !calculation || !quote) return;
 
-        const existingStock = stocks.find(s => s.symbol.toLowerCase() === selectedSymbol.toLowerCase());
+        const matchingStocks = stocks.filter(s => s.symbol.trim().toLowerCase() === selectedSymbol.trim().toLowerCase());
+        const existingStock = (preferredStockId
+            ? matchingStocks.find(s => String(s.id) === preferredStockId)
+            : undefined) || matchingStocks[0];
         if (existingStock) {
             const numEps = typeof eps === 'string' ? parseFloat(eps) || 0 : eps;
             const numGrowth = typeof growthRate === 'string' ? parseFloat(growthRate) || 0 : growthRate;
@@ -1536,23 +1581,25 @@ export function FairValueCalculator() {
                             updatedAt: now
                         }
                         : prevCustomBackup;
-                    const { customBackup: _droppedStockBackup, ...prevStockFvParams } = existingStock.fairValueParams || {};
-                    updateStock(existingStock.id, {
-                        fairValue: calculation.fairValue,
-                        fairValueParams: {
-                            ...prevStockFvParams,
-                            eps: numEps,
-                            growthRate: numGrowth,
-                            pe: numPe,
-                            dividendYield: numDiv,
-                            discountRate: numDisc,
-                            mos: numMos,
-                            isCustom: isSavedForStock,
-                            valuationMode: valuationProfile,
-                            ...(nextCustomBackup ? { customBackup: nextCustomBackup } : {}),
-                            updatedAt: now
-                        }
-                    });
+                    for (const matched of matchingStocks) {
+                        const { customBackup: _droppedStockBackup, ...prevStockFvParams } = matched.fairValueParams || {};
+                        updateStock(matched.id, {
+                            fairValue: calculation.fairValue,
+                            fairValueParams: {
+                                ...prevStockFvParams,
+                                eps: numEps,
+                                growthRate: numGrowth,
+                                pe: numPe,
+                                dividendYield: numDiv,
+                                discountRate: numDisc,
+                                mos: numMos,
+                                isCustom: isSavedForStock,
+                                valuationMode: valuationProfile,
+                                ...(nextCustomBackup ? { customBackup: nextCustomBackup } : {}),
+                                updatedAt: now
+                            }
+                        });
+                    }
                 }, 250);
                 return () => clearTimeout(timer);
             }
@@ -3338,7 +3385,7 @@ export function FairValueCalculator() {
                                                     : 'Sicherheit A';
 
                                         const dispCurr = quote.currency === 'GBp' ? 'GBP' : quote.currency;
-                                        const parsedSellInput = parseFloat(sellLimitInput.replace(',', '.'));
+                                        const parsedSellInput = parseFloat(sellLimitInput.replace(/['\s]/g, '').replace(',', '.'));
                                         const isSellDirty = !isNaN(parsedSellInput) && parsedSellInput > 0
                                             ? !(currentStock?.sellLimit && Math.abs(parsedSellInput - currentStock.sellLimit) < 0.01)
                                             : Boolean(currentStock?.sellLimit && sellLimitInput.trim() === '');
@@ -3496,7 +3543,7 @@ export function FairValueCalculator() {
 
                                                             <div className="flex items-center gap-1.5">
                                                                 {(() => {
-                                                                    const numInput = parseFloat(buyLimitInput.replace(',', '.')) || (currentStock?.targetPrice || 0);
+                                                                    const numInput = parseFloat(buyLimitInput.replace(/['\s]/g, '').replace(',', '.')) || (currentStock?.targetPrice || 0);
                                                                     const isMatchingActiveStock = Boolean(currentStock?.targetPrice && Math.abs(numInput - currentStock.targetPrice) < 0.01);
                                                                     const isMatchingBuyPrice = Math.abs(numInput - calculation.buyPrice) < 0.01;
                                                                     const isMatchingFairValue = Math.abs(numInput - calculation.fairValue) < 0.01;
@@ -3515,7 +3562,7 @@ export function FairValueCalculator() {
                                                                     if (inputColorType === 'fairValue') {
                                                                         inputColorType = valuationProfile === 'risk' ? 'risk' : valuationProfile === 'quality' ? 'quality' : 'conservative';
                                                                     }
-                                                                    const parsedInput = parseFloat(buyLimitInput.replace(',', '.'));
+                                                                    const parsedInput = parseFloat(buyLimitInput.replace(/['\s]/g, '').replace(',', '.'));
                                                                     const isLimitDirty = !isNaN(parsedInput) && parsedInput > 0 && !(currentStock?.targetPrice && Math.abs(parsedInput - currentStock.targetPrice) < 0.01);
 
                                                                     const inputTextColor = inputColorType === 'manual'

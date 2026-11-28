@@ -39,12 +39,18 @@ export const FUNDAMENTAL_FALLBACKS: Record<string, { eps: number; growth: number
     'ALC.SW': { eps: 2.68, growth: 9.5, pe: 20.0, pe10: 18.0, div: 0.49, mos: 20, label: 'Core EPS in CHF ($3.05 USD)' },
     'ALC': { eps: 3.05, growth: 9.5, pe: 20.0, pe10: 18.0, div: 0.49, mos: 20, label: 'Core EPS in USD (FY2024)' },
     'TSM': { eps: 16.50, growth: 18.0, pe: 22.0, pe10: 18.5, div: 1.15, mos: 20, label: 'ADR USD (Bereinigt)' },
+    'AMD': { eps: 8.08, growth: 25.0, pe: 20.0, pe10: 17.5, div: 0, mos: 20, label: 'Konsens Non-GAAP EPS FY26' },
+    'AVGO': { eps: 11.60, growth: 16.0, pe: 20.0, pe10: 17.5, mos: 20, label: 'Konsens Non-GAAP EPS FY26' },
+    'ASML.AS': { eps: 38.50, growth: 16.0, pe: 20.0, pe10: 18.0, mos: 20, label: 'Konsens EPS FY26 (EUR)' },
+    'ASML': { eps: 42.00, growth: 16.0, pe: 20.0, pe10: 18.0, mos: 20, label: 'Konsens EPS FY26 (USD)' },
+    'TXN': { eps: 8.80, growth: 10.0, pe: 19.0, pe10: 17.5, mos: 20, label: 'Konsens EPS FY26' },
+    'INTC': { eps: 1.49, growth: 12.0, pe: 18.0, pe10: 15.0, div: 0, mos: 25, label: 'Konsens Non-GAAP EPS FY26' },
     'NVO': { eps: 3.85, growth: 13.0, pe: 20.0, pe10: 18.0, div: 4.5, mos: 15, label: 'ADR USD (Bereinigt DKK/USD)' },
     'NOVO-B.CO': { eps: 26.5, growth: 13.0, pe: 20.0, pe10: 18.0, div: 4.5, mos: 15, label: 'DKK (Kopenhagen)' },
 };
 
 export const WIDE_MOAT_QUALITY = new Set([
-    'AAPL', 'MSFT', 'GOOGL', 'GOOG', 'AMZN', 'NVDA', 'META', 'TSLA', 'V', 'MA',
+    'AAPL', 'MSFT', 'GOOGL', 'GOOG', 'AMZN', 'NVDA', 'META', 'TSLA', 'V', 'MA', 'AVGO', 'TXN',
     'ABEA.DE', 'ABEC.DE', 'ABEA', 'ABEC', 'APC.DE', 'APC', 'MSF.DE', 'MSF', 'AMZ.DE', 'AMZ', 'NVD.DE', 'NVD', 'FB2A.DE', 'FB2A', 'TL0.DE', 'TL0',
     'PG', 'KO', 'PEP', 'JNJ', 'MCD', 'COST', 'WMT', 'ABBV', 'LLY', 'UNH', 'HD', 'NVO', 'NOVO-B.CO',
     'ASML.AS', 'ASML', 'SAP.DE', 'SAP', 'NESN.SW', 'ROG.SW', 'NOVN.SW', 'LIN', 'OR.PA',
@@ -312,20 +318,23 @@ export function computeSmartAutoParams(
     if (preset?.div !== undefined) {
         autoDiv = preset.div;
     } else if (qData?.dividendYield !== null && qData?.dividendYield !== undefined && Number(qData.dividendYield) > 0) {
+        // qData.dividendYield liegt bereits in Prozent vor (z.B. 0.09 für 0.09% bei MU) -> niemals pauschal * 100!
         autoDiv = Number(qData.dividendYield);
     } else if (qData?.trailingAnnualDividendYield !== null && qData?.trailingAnnualDividendYield !== undefined && Number(qData.trailingAnnualDividendYield) > 0) {
-        autoDiv = Number(qData.trailingAnnualDividendYield);
+        // Yahoo trailingAnnualDividendYield ist ein Dezimalbruch (z.B. 0.0009 -> 0.09%, 0.035 -> 3.5%)
+        const ty = Number(qData.trailingAnnualDividendYield);
+        autoDiv = ty < 0.5 ? ty * 100 : ty;
     } else if (qData?.trailingAnnualDividendRate && price > 0) {
         autoDiv = (Number(qData.trailingAnnualDividendRate) / price) * 100;
     } else if (stockObj?.dividendYield !== undefined && Number(stockObj.dividendYield) > 0) {
         autoDiv = Number(stockObj.dividendYield);
     } else if (stockObj?.dividendAmount && price > 0) {
-        autoDiv = (Number(stockObj.dividendAmount) / price) * 100;
-    }
-
-    // Handle decimal yield if reported as ratio (e.g. 0.003 -> 0.3%) - only for API quotes, never hardcoded preset.div
-    if (preset?.div === undefined && autoDiv > 0.0005 && autoDiv < 0.1) {
-        autoDiv = autoDiv * 100;
+        const freqFactor = stockObj.dividendFrequency === 'monthly' ? 12
+            : stockObj.dividendFrequency === 'quarterly' ? 4
+            : stockObj.dividendFrequency === 'semi-annually' ? 2
+            : stockObj.dividendFrequency === 'none' ? 0
+            : 1;
+        autoDiv = ((Number(stockObj.dividendAmount) * freqFactor) / price) * 100;
     }
 
     // Specific fallback for Alphabet (GOOG / GOOGL) if Yahoo still returned 0: Alphabet pays $0.80/yr ($0.20/qtr) ~ 0.3%
@@ -518,6 +527,15 @@ export function computeSmartAutoParams(
     } else if (symUpper === 'NVDA' || symUpper === 'NVD.DE') {
         autoGrowth = isQualityMode ? 24.0 : 18.0;
         growthLabel = isQualityMode ? 'KI / Rechenzentren (Markt-Konsens)' : 'Konservative Abkühlung (5J)';
+    } else if (symUpper === 'AMD') {
+        autoGrowth = isQualityMode ? 26.0 : 25.0;
+        growthLabel = isQualityMode ? 'KI / Data-Center (Markt-Konsens)' : 'Normalisierte 5J-Prognose';
+    } else if (symUpper === 'AVGO') {
+        autoGrowth = isQualityMode ? 18.0 : 16.0;
+        growthLabel = isQualityMode ? 'KI-ASICs & Software (Markt)' : 'Konservative 5J-Prognose';
+    } else if (symUpper === 'ASML.AS' || symUpper === 'ASML') {
+        autoGrowth = isQualityMode ? 17.5 : 16.0;
+        growthLabel = isQualityMode ? 'EUV-Monopol & KI-Kapazität' : 'Konservative 5J-Prognose';
     } else if (preset) {
         autoGrowth = isQualityMode
             ? parseFloat((preset.growth + (preset.growth <= 3.5 ? 1.0 : preset.growth <= 7.0 ? 0.5 : preset.growth >= 18.0 ? 2.0 : 1.0)).toFixed(1))
@@ -613,8 +631,12 @@ export function computeSmartAutoParams(
 
     if (isQualityMode) {
         if (preset) {
-            if (symUpper === 'AMZN' || symUpper === 'MSFT' || symUpper === 'NVDA' || symUpper === 'NVD.DE' || symUpper === 'NVO' || symUpper === 'NOVO-B.CO') {
+            if (symUpper === 'AMZN' || symUpper === 'MSFT' || symUpper === 'NVDA' || symUpper === 'NVD.DE' || symUpper === 'AMD' || symUpper === 'NVO' || symUpper === 'NOVO-B.CO') {
                 rawExitPe = 25.0;
+            } else if (symUpper === 'AVGO' || symUpper === 'ASML.AS' || symUpper === 'ASML') {
+                rawExitPe = 23.0;
+            } else if (symUpper === 'TXN') {
+                rawExitPe = 21.0;
             } else if (symUpper === 'TSLA') {
                 rawExitPe = 48.0;
             } else if (symUpper === 'SPCX' || symUpper === 'ANT') {

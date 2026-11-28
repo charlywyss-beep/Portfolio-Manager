@@ -841,6 +841,7 @@ export function Watchlist() {
                     sortConfig={sortConfig}
                     setSortConfig={setSortConfig}
                     onNavigate={(id) => navigate(`/stock/${id}?from=watchlist`)}
+                    onOpenFairValue={(stock) => navigate(`/fair-value?stock=${encodeURIComponent(stock.symbol)}&stockId=${encodeURIComponent(stock.id)}&from=watchlist`)}
                     onBuy={(stock) => handleBuy(stock)}
                     onEdit={(id) => navigate(`/stock/${id}?from=watchlist`)}
                     onRemove={handleRemoveStock}
@@ -934,6 +935,7 @@ interface WatchlistTableProps {
     sortConfig: { key: string; direction: 'asc' | 'desc' };
     setSortConfig: (config: any) => void;
     onNavigate: (id: string) => void;
+    onOpenFairValue: (stock: Stock) => void;
     onBuy: (stock: Stock) => void;
     onEdit: (id: string) => void;
     onRemove: (id: string) => void;
@@ -952,6 +954,7 @@ function WatchlistTable({
     sortConfig,
     setSortConfig,
     onNavigate,
+    onOpenFairValue,
     onBuy,
     onEdit,
     onRemove,
@@ -1570,9 +1573,11 @@ function WatchlistTable({
                                         <span className="font-bold text-sm xl:text-sm text-green-600 dark:text-green-400 leading-tight">
                                             {stock.dividendYield ? `${stock.dividendYield.toFixed(2)}%` : '-'}
                                         </span>
-                                        <span className="text-[11px] text-muted-foreground uppercase tracking-tight leading-tight">
-                                            {translateFrequency(stock.dividendFrequency)}
-                                        </span>
+                                        {((stock.dividendYield && stock.dividendYield > 0) || (stock.dividendAmount && stock.dividendAmount > 0)) && stock.dividendFrequency !== 'none' && stock.distributionPolicy !== 'accumulating' && (
+                                            <span className="text-xs text-muted-foreground uppercase tracking-tight leading-tight">
+                                                {translateFrequency(stock.dividendFrequency)}
+                                            </span>
+                                        )}
                                     </div>
                                 </td>
                                 <td className={cn("px-2 xl:p-4 h-[60px] xl:h-auto text-center xl:text-right align-middle", mobilePage === 0 ? "table-cell" : "hidden xl:table-cell")}>
@@ -1593,136 +1598,146 @@ function WatchlistTable({
                                     </div>
                                 </td>
                                 <td className={cn("px-2 xl:p-4 h-[60px] xl:h-auto text-center xl:text-right align-middle", mobilePage === 1 ? "table-cell" : "hidden xl:table-cell")}>
-                                    <div className="flex flex-col items-center xl:items-end justify-center gap-0.5">
-                                        <div className="inline-flex items-center justify-center xl:justify-end gap-1.5">
-                                            {isUnderTarget && (
-                                                <div className="size-2 rounded-full bg-green-500 animate-pulse shrink-0" title="Limit erreicht!" />
-                                            )}
-                                            {effectiveTargetPrice && (() => {
-                                                const activeParams = stock.fairValueParams as any;
-                                                const resolvedTargetMode =
-                                                    stock.targetPriceType
-                                                    || (!stock.targetPrice && matchingOrder?.mode === 'buy'
-                                                        ? 'manual'
-                                                        : activeParams?.valuationMode === 'quality'
-                                                            ? 'quality'
-                                                            : activeParams?.valuationMode === 'risk'
-                                                                ? 'risk'
-                                                                : activeParams?.valuationMode === 'conservative'
-                                                                    ? 'conservative'
-                                                                    : (activeParams?.valuationMode === 'manual' || activeParams?.isCustom)
-                                                                        ? 'manual'
-                                                                        : 'conservative');
-                                                const fvProfileMode =
-                                                    activeParams?.valuationMode === 'quality'
-                                                        ? 'quality'
-                                                        : activeParams?.valuationMode === 'risk'
-                                                            ? 'risk'
+                                    {(() => {
+                                        const activeParams = stock.fairValueParams as any;
+                                        const resolvedTargetMode =
+                                            stock.targetPriceType
+                                            || (!stock.targetPrice && matchingOrder?.mode === 'buy'
+                                                ? 'manual'
+                                                : activeParams?.valuationMode === 'quality'
+                                                    ? 'quality'
+                                                    : activeParams?.valuationMode === 'risk'
+                                                        ? 'risk'
+                                                        : activeParams?.valuationMode === 'conservative'
+                                                            ? 'conservative'
                                                             : (activeParams?.valuationMode === 'manual' || activeParams?.isCustom)
                                                                 ? 'manual'
-                                                                : 'conservative';
-                                                const limitBadge = resolvedTargetMode === 'manual'
-                                                    ? { label: 'M', title: 'Kauflimit Manuell', cls: 'bg-pink-500/15 text-pink-700 dark:text-pink-300 border-pink-500/35' }
-                                                    : resolvedTargetMode === 'risk'
-                                                        ? { label: 'C', title: 'Kauflimit Risiko-Abschlag C', cls: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35' }
-                                                        : resolvedTargetMode === 'quality'
-                                                            ? { label: 'B', title: 'Kauflimit Qualität B', cls: 'bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/35' }
-                                                            : resolvedTargetMode === 'fairValue'
-                                                                ? (fvProfileMode === 'quality'
-                                                                    ? { label: 'FW', title: 'Kauflimit Fairer Wert B', cls: 'bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/35' }
-                                                                    : fvProfileMode === 'risk'
-                                                                        ? { label: 'FW', title: 'Kauflimit Fairer Wert C', cls: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35' }
-                                                                        : fvProfileMode === 'manual'
-                                                                            ? { label: 'FW', title: 'Kauflimit Fairer Wert Manuell', cls: 'bg-pink-500/15 text-pink-700 dark:text-pink-300 border-pink-500/35' }
-                                                                            : { label: 'FW', title: 'Kauflimit Fairer Wert A', cls: 'bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/35' })
-                                                                : { label: 'A', title: 'Kauflimit Sicherheit A', cls: 'bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/35' };
-                                                return (
-                                                    <span
-                                                        className={cn(
-                                                            "inline-flex items-center justify-center w-[26px] h-5 px-1 text-xs font-bold leading-none rounded border shrink-0",
-                                                            limitBadge.cls
-                                                        )}
-                                                        title={limitBadge.title}
-                                                    >
-                                                        {limitBadge.label}
+                                                                : 'conservative');
+                                        const fvProfileMode =
+                                            activeParams?.valuationMode === 'quality'
+                                                ? 'quality'
+                                                : activeParams?.valuationMode === 'risk'
+                                                    ? 'risk'
+                                                    : (activeParams?.valuationMode === 'manual' || activeParams?.isCustom)
+                                                        ? 'manual'
+                                                        : 'conservative';
+                                        const limitBadge = resolvedTargetMode === 'manual'
+                                            ? { label: 'M', title: 'Kauflimit Manuell', cls: 'bg-pink-500/15 text-pink-700 dark:text-pink-300 border-pink-500/35' }
+                                            : resolvedTargetMode === 'risk'
+                                                ? { label: 'C', title: 'Kauflimit Risiko-Abschlag C', cls: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35' }
+                                                : resolvedTargetMode === 'quality'
+                                                    ? { label: 'B', title: 'Kauflimit Qualität B', cls: 'bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/35' }
+                                                    : resolvedTargetMode === 'fairValue'
+                                                        ? (fvProfileMode === 'quality'
+                                                            ? { label: 'FW', title: 'Kauflimit Fairer Wert B', cls: 'bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/35' }
+                                                            : fvProfileMode === 'risk'
+                                                                ? { label: 'FW', title: 'Kauflimit Fairer Wert C', cls: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35' }
+                                                                : fvProfileMode === 'manual'
+                                                                    ? { label: 'FW', title: 'Kauflimit Fairer Wert Manuell', cls: 'bg-pink-500/15 text-pink-700 dark:text-pink-300 border-pink-500/35' }
+                                                                    : { label: 'FW', title: 'Kauflimit Fairer Wert A', cls: 'bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/35' })
+                                                        : { label: 'A', title: 'Kauflimit Sicherheit A', cls: 'bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/35' };
+                                        const buyGap = effectiveTargetPrice ? ((stock.currentPrice - effectiveTargetPrice) / effectiveTargetPrice * 100) : null;
+                                        return (
+                                            <button
+                                                type="button"
+                                                onClick={() => onOpenFairValue(stock)}
+                                                className="inline-flex flex-col items-center xl:items-end justify-center gap-0.5 px-1.5 py-1 -mx-1.5 -my-1 rounded-lg hover:bg-muted/70 transition-colors cursor-pointer text-center xl:text-right"
+                                                title={effectiveTargetPrice
+                                                    ? `${limitBadge.title} · Im Fairen-Wert-Rechner öffnen`
+                                                    : 'Kauflimit im Fairen-Wert-Rechner setzen'}
+                                            >
+                                                <div className="inline-flex items-center justify-center xl:justify-end gap-1.5">
+                                                    {isUnderTarget && (
+                                                        <div className="size-2 rounded-full bg-green-500 animate-pulse shrink-0" title="Limit erreicht!" />
+                                                    )}
+                                                    {effectiveTargetPrice && (
+                                                        <span
+                                                            className={cn(
+                                                                "inline-flex items-center justify-center w-[26px] h-5 px-1 text-xs font-bold leading-none rounded border shrink-0",
+                                                                limitBadge.cls
+                                                            )}
+                                                        >
+                                                            {limitBadge.label}
+                                                        </span>
+                                                    )}
+                                                    <span className={cn(
+                                                        "font-bold tabular-nums text-[15px] xl:text-sm whitespace-nowrap leading-tight",
+                                                        effectiveTargetPrice && "xl:min-w-[98px] xl:text-right",
+                                                        isUnderTarget ? "text-green-600 dark:text-green-400" : "text-foreground"
+                                                    )}>
+                                                        {effectiveTargetPrice ? formatCurrency(effectiveTargetPrice, stock.currency, false) : '-'}
                                                     </span>
-                                                );
-                                            })()}
-                                            <span className={cn(
-                                                "font-bold tabular-nums text-[15px] xl:text-sm whitespace-nowrap leading-tight",
-                                                effectiveTargetPrice && "xl:min-w-[98px] xl:text-right",
-                                                isUnderTarget ? "text-green-600 dark:text-green-400" : "text-foreground"
-                                            )}>
-                                                {effectiveTargetPrice ? formatCurrency(effectiveTargetPrice, stock.currency, false) : '-'}
-                                            </span>
-                                        </div>
-                                        {effectiveTargetPrice ? (() => {
-                                            const buyGap = ((stock.currentPrice - effectiveTargetPrice) / effectiveTargetPrice * 100);
-                                            const isReached = buyGap <= 0;
-                                            return (
-                                                <span className={cn(
-                                                    "text-xs font-semibold whitespace-nowrap leading-tight",
-                                                    isReached ? "text-green-600 dark:text-green-400 font-bold" : "text-red-500 dark:text-red-400"
-                                                )}>
-                                                    Gap: {buyGap > 0 ? '+' : ''}{buyGap.toFixed(1)}%
-                                                </span>
-                                            );
-                                        })() : null}
-                                    </div>
+                                                </div>
+                                                {buyGap !== null && (
+                                                    <span className={cn(
+                                                        "text-xs font-semibold whitespace-nowrap leading-tight",
+                                                        buyGap <= 0 ? "text-green-600 dark:text-green-400 font-bold" : "text-red-500 dark:text-red-400"
+                                                    )}>
+                                                        Gap: {buyGap > 0 ? '+' : ''}{buyGap.toFixed(1)}%
+                                                    </span>
+                                                )}
+                                            </button>
+                                        );
+                                    })()}
                                 </td>
                                 <td className={cn("px-2 xl:p-4 h-[60px] xl:h-auto text-center xl:text-right align-middle", mobilePage === 1 ? "table-cell" : "hidden xl:table-cell")}>
-                                    <div className="flex flex-col items-center xl:items-end justify-center gap-0.5">
-                                        <div className="inline-flex items-center justify-center xl:justify-end gap-1.5">
-                                            {isOverSell && (
-                                                <div className="size-2.5 rounded-full bg-green-500 animate-pulse shrink-0" title="Verkaufslimit erreicht!" />
-                                            )}
-                                            {effectiveSellLimit && (() => {
-                                                const resolvedSellType =
-                                                    stock.sellLimitType
-                                                    || stock.fairValueParams?.sellLimitType
-                                                    || (!stock.sellLimit && matchingOrder?.mode === 'sell' ? 'order' : 'manual');
-                                                const sellBadge = resolvedSellType === 'conservative'
-                                                    ? { label: 'A', title: 'Verkaufslimit Sicherheit A', cls: 'bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/35' }
-                                                    : resolvedSellType === 'quality'
-                                                        ? { label: 'B', title: 'Verkaufslimit Qualität B', cls: 'bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/35' }
-                                                        : resolvedSellType === 'risk'
-                                                            ? { label: 'C', title: 'Verkaufslimit Risiko-Abschlag C', cls: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35' }
-                                                            : resolvedSellType === 'order'
-                                                                ? { label: 'VK', title: 'Offener Verkaufsauftrag', cls: 'bg-orange-500/15 text-orange-700 dark:text-orange-300 border-orange-500/35' }
-                                                                : { label: 'M', title: 'Verkaufslimit Manuell', cls: 'bg-pink-500/15 text-pink-700 dark:text-pink-300 border-pink-500/35' };
-                                                return (
-                                                    <span
-                                                        className={cn(
-                                                            "inline-flex items-center justify-center w-[26px] h-5 px-1 text-xs font-bold leading-none rounded border shrink-0",
-                                                            sellBadge.cls
-                                                        )}
-                                                        title={sellBadge.title}
-                                                    >
-                                                        {sellBadge.label}
+                                    {(() => {
+                                        const resolvedSellType =
+                                            stock.sellLimitType
+                                            || stock.fairValueParams?.sellLimitType
+                                            || (!stock.sellLimit && matchingOrder?.mode === 'sell' ? 'order' : 'manual');
+                                        const sellBadge = resolvedSellType === 'conservative'
+                                            ? { label: 'A', title: 'Verkaufslimit Sicherheit A', cls: 'bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/35' }
+                                            : resolvedSellType === 'quality'
+                                                ? { label: 'B', title: 'Verkaufslimit Qualität B', cls: 'bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/35' }
+                                                : resolvedSellType === 'risk'
+                                                    ? { label: 'C', title: 'Verkaufslimit Risiko-Abschlag C', cls: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35' }
+                                                    : resolvedSellType === 'order'
+                                                        ? { label: 'VK', title: 'Offener Verkaufsauftrag', cls: 'bg-orange-500/15 text-orange-700 dark:text-orange-300 border-orange-500/35' }
+                                                        : { label: 'M', title: 'Verkaufslimit Manuell', cls: 'bg-pink-500/15 text-pink-700 dark:text-pink-300 border-pink-500/35' };
+                                        const sellGap = effectiveSellLimit ? ((stock.currentPrice - effectiveSellLimit) / effectiveSellLimit * 100) : null;
+                                        return (
+                                            <button
+                                                type="button"
+                                                onClick={() => onOpenFairValue(stock)}
+                                                className="inline-flex flex-col items-center xl:items-end justify-center gap-0.5 px-1.5 py-1 -mx-1.5 -my-1 rounded-lg hover:bg-muted/70 transition-colors cursor-pointer text-center xl:text-right"
+                                                title={effectiveSellLimit
+                                                    ? `${sellBadge.title} · Im Fairen-Wert-Rechner öffnen`
+                                                    : 'Verkaufslimit im Fairen-Wert-Rechner setzen'}
+                                            >
+                                                <div className="inline-flex items-center justify-center xl:justify-end gap-1.5">
+                                                    {isOverSell && (
+                                                        <div className="size-2.5 rounded-full bg-green-500 animate-pulse shrink-0" title="Verkaufslimit erreicht!" />
+                                                    )}
+                                                    {effectiveSellLimit && (
+                                                        <span
+                                                            className={cn(
+                                                                "inline-flex items-center justify-center w-[26px] h-5 px-1 text-xs font-bold leading-none rounded border shrink-0",
+                                                                sellBadge.cls
+                                                            )}
+                                                        >
+                                                            {sellBadge.label}
+                                                        </span>
+                                                    )}
+                                                    <span className={cn(
+                                                        "font-bold tabular-nums text-[15px] xl:text-sm whitespace-nowrap leading-tight",
+                                                        effectiveSellLimit && "xl:min-w-[98px] xl:text-right",
+                                                        isOverSell ? "text-green-600 dark:text-green-400" : "text-foreground"
+                                                    )}>
+                                                        {effectiveSellLimit ? formatCurrency(effectiveSellLimit, stock.currency, false) : '-'}
                                                     </span>
-                                                );
-                                            })()}
-                                            <span className={cn(
-                                                "font-bold tabular-nums text-[15px] xl:text-sm whitespace-nowrap leading-tight",
-                                                effectiveSellLimit && "xl:min-w-[98px] xl:text-right",
-                                                isOverSell ? "text-green-600 dark:text-green-400" : "text-foreground"
-                                            )}>
-                                                {effectiveSellLimit ? formatCurrency(effectiveSellLimit, stock.currency, false) : '-'}
-                                            </span>
-                                        </div>
-                                        {effectiveSellLimit ? (() => {
-                                            const sellGap = ((stock.currentPrice - effectiveSellLimit) / effectiveSellLimit * 100);
-                                            const isReached = sellGap >= 0;
-                                            return (
-                                                <span className={cn(
-                                                    "text-xs font-semibold whitespace-nowrap leading-tight",
-                                                    isReached ? "text-green-600 dark:text-green-400 font-bold" : "text-muted-foreground"
-                                                )}>
-                                                    Gap: {sellGap > 0 ? '+' : ''}{sellGap.toFixed(1)}%
-                                                </span>
-                                            );
-                                        })() : null}
-                                    </div>
+                                                </div>
+                                                {sellGap !== null && (
+                                                    <span className={cn(
+                                                        "text-xs font-semibold whitespace-nowrap leading-tight",
+                                                        sellGap >= 0 ? "text-green-600 dark:text-green-400 font-bold" : "text-muted-foreground"
+                                                    )}>
+                                                        Gap: {sellGap > 0 ? '+' : ''}{sellGap.toFixed(1)}%
+                                                    </span>
+                                                )}
+                                            </button>
+                                        );
+                                    })()}
                                 </td>
                                 <td className={cn("px-2 xl:p-4 h-[60px] xl:h-auto text-center xl:text-right align-middle", mobilePage === 2 ? "table-cell" : "hidden xl:table-cell")}>
                                     <div className="flex flex-col items-center xl:items-end justify-center gap-0.5">

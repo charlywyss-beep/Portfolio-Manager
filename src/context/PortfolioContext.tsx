@@ -153,6 +153,27 @@ const getInitialSimulatorState = (): PortfolioContextType['simulatorState'] => {
     return defaultSimulatorState;
 };
 
+// Self-heal legacy 100x-inflated dividendYield (e.g. MU 0.09% wrongly multiplied to 9.00% by old < 0.1 heuristic)
+const healCorruptedDividendYield = (s: Stock): Stock => {
+    if (!s.dividendYield || s.dividendYield <= 0 || !s.dividendAmount || s.dividendAmount <= 0 || !s.currentPrice || s.currentPrice <= 0) {
+        return s;
+    }
+    if (s.dividendFrequency === 'none') return s;
+    if (s.dividendCurrency && s.dividendCurrency !== s.currency) return s;
+    const freqFactor = s.dividendFrequency === 'monthly' ? 12
+        : s.dividendFrequency === 'quarterly' ? 4
+        : s.dividendFrequency === 'semi-annually' ? 2
+        : 1;
+    const mathYield = ((s.dividendAmount * freqFactor) / s.currentPrice) * 100;
+    if (mathYield > 0 && mathYield < 0.5) {
+        const ratio = s.dividendYield / mathYield;
+        if (ratio > 60 && ratio < 140) {
+            return { ...s, dividendYield: parseFloat(mathYield.toFixed(2)) };
+        }
+    }
+    return s;
+};
+
 export function PortfolioProvider({ children }: { children: ReactNode }) {
     const [positions, setPositions] = useState<Position[]>(() =>
         safeJSONParse('portfolio_positions', MOCK_POSITIONS)
@@ -160,9 +181,32 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
 
     const [stocks, setStocks] = useState<Stock[]>(() => {
         const loaded = safeJSONParse('portfolio_stocks', MOCK_STOCKS);
-        // Data Sanitation: Auto-enrich country and sector, remove 'Simuliert', and ensure Swiss (.SW) stocks default to CHF
+        // Data Sanitation: Auto-enrich country and sector, remove 'Simuliert', ensure Swiss (.SW) stocks default to CHF, heal 100x-corrupted low yields, and align duplicate same-symbol limits
         if (loaded && Array.isArray(loaded)) {
-            return loaded.map((s: Stock) => enrichStockMetadata(s));
+            const cleaned = loaded.map((s: Stock) => healCorruptedDividendYield(enrichStockMetadata(s)));
+            const bestSellBySymCur = new Map<string, { sellLimit: number; sellLimitType?: Stock['sellLimitType'] }>();
+            cleaned.forEach((s: Stock) => {
+                if (!s.symbol || !s.sellLimit || s.sellLimit <= 0) return;
+                const key = `${s.symbol.trim().toUpperCase()}::${(s.currency || '').toUpperCase()}`;
+                if (!bestSellBySymCur.has(key)) {
+                    bestSellBySymCur.set(key, {
+                        sellLimit: s.sellLimit,
+                        sellLimitType: s.sellLimitType || s.fairValueParams?.sellLimitType
+                    });
+                }
+            });
+            return cleaned.map((s: Stock) => {
+                if (s.sellLimit && s.sellLimit > 0) return s;
+                if (!s.symbol) return s;
+                const key = `${s.symbol.trim().toUpperCase()}::${(s.currency || '').toUpperCase()}`;
+                const donor = bestSellBySymCur.get(key);
+                if (!donor) return s;
+                return {
+                    ...s,
+                    sellLimit: donor.sellLimit,
+                    sellLimitType: donor.sellLimitType
+                };
+            });
         }
         return loaded;
     });
@@ -690,7 +734,13 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
 
                 const finalCountry = (!s.country || s.country === 'Unbekannt') ? resolveStockCountry(s) : normalizeCountry(s.country);
                 const finalSector = (!currentSector || currentSector === 'Andere') ? resolveStockSector(s) : currentSector;
-                return {
+                const nextDividendYield = s.distributionPolicy === 'accumulating'
+                    ? 0
+                    : (update.dividendYield !== undefined
+                        ? (update.dividendYield !== null ? parseFloat(update.dividendYield.toFixed(2)) : undefined)
+                        : s.dividendYield);
+
+                return healCorruptedDividendYield({
                     ...s,
                     currentPrice: update.price,
                     previousClose: update.previousClose !== undefined ? update.previousClose : s.previousClose,
@@ -699,14 +749,14 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
                     trailingPE: update.trailingPE !== undefined ? update.trailingPE : s.trailingPE,
                     forwardPE: update.forwardPE !== undefined ? update.forwardPE : s.forwardPE,
                     eps: update.eps !== undefined ? update.eps : s.eps,
-                    dividendYield: update.dividendYield !== undefined ? (update.dividendYield !== null ? parseFloat(update.dividendYield.toFixed(2)) : undefined) : s.dividendYield,
+                    dividendYield: nextDividendYield,
                     fiftyDayAverage: update.fiftyDayAverage ? update.fiftyDayAverage : s.fiftyDayAverage,
                     twoHundredDayAverage: update.twoHundredDayAverage ? update.twoHundredDayAverage : s.twoHundredDayAverage,
                     fiftyTwoWeekHigh: update.fiftyTwoWeekHigh ? update.fiftyTwoWeekHigh : s.fiftyTwoWeekHigh,
                     fiftyTwoWeekLow: update.fiftyTwoWeekLow ? update.fiftyTwoWeekLow : s.fiftyTwoWeekLow,
                     sector: finalSector,
                     country: finalCountry !== 'Unbekannt' ? finalCountry : s.country
-                };
+                });
             } else {
                 // Helpful log for debugging why a stock won't update
                 // console.warn(`[Batch Update] No data found for ${s.symbol} in batch results.`);
