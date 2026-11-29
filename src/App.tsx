@@ -6,6 +6,7 @@ import { CloudSyncModal } from './components/CloudSyncModal';
 
 
 import { cn } from './utils';
+import { wrapTooltipText } from './utils/tooltipWrap';
 import { PortfolioProvider } from './context/PortfolioContext';
 import { ExchangeRateProvider } from './context/ExchangeRateContext';
 import packageJson from '../package.json';
@@ -166,6 +167,23 @@ function App() {
       document.documentElement.classList.remove('dark');
     }
   }, [isDarkMode]);
+
+  // Global balanced line-wrapping for overly wide native browser tooltips (`title`)
+  useEffect(() => {
+    const handleMouseOver = (e: MouseEvent) => {
+      const start = e.target instanceof Element ? e.target : (e.target as Node | null)?.parentElement ?? null;
+      const el = start?.closest?.('[title]');
+      if (!(el instanceof HTMLElement)) return;
+      const raw = el.getAttribute('title');
+      if (!raw || raw.length <= 52) return;
+      const wrapped = wrapTooltipText(raw);
+      if (wrapped !== raw) {
+        el.setAttribute('title', wrapped);
+      }
+    };
+    document.addEventListener('mouseover', handleMouseOver, { passive: true });
+    return () => document.removeEventListener('mouseover', handleMouseOver);
+  }, []);
 
   const closeSidebarOnMobile = () => {
     if (window.innerWidth < 1280) setIsSidebarOpen(false);

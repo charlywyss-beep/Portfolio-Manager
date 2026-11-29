@@ -17,6 +17,7 @@ interface CalculatorPresetSelectProps {
     placeholder: string;
     ariaLabel: string;
     className?: string;
+    menuClassName?: string;
 }
 
 export function CalculatorPresetSelect({
@@ -25,7 +26,8 @@ export function CalculatorPresetSelect({
     options,
     placeholder,
     ariaLabel,
-    className
+    className,
+    menuClassName
 }: CalculatorPresetSelectProps) {
     const [isOpen, setIsOpen] = useState(false);
     const [query, setQuery] = useState('');
@@ -116,10 +118,10 @@ export function CalculatorPresetSelect({
                 aria-label={ariaLabel}
                 aria-expanded={isOpen}
                 className={cn(
-                    "w-full h-8 px-2.5 text-xs rounded-lg border transition-colors flex items-center justify-between gap-2 cursor-pointer text-left",
+                    "w-full h-8 px-2.5 text-xs rounded-lg border transition-colors flex items-center justify-between gap-2 cursor-pointer text-left shadow-xs",
                     isOpen
-                        ? "bg-background border-primary/60 ring-2 ring-primary/15"
-                        : "bg-muted/35 hover:bg-muted/55 border-border/70 hover:border-border",
+                        ? "bg-white dark:bg-slate-900 border-primary ring-2 ring-primary/20"
+                        : "bg-white hover:bg-slate-50 border-slate-300 hover:border-slate-400 dark:bg-slate-900/85 dark:hover:bg-slate-800/95 dark:border-slate-500/75 dark:hover:border-blue-400/70",
                     selectedOption ? "text-foreground font-medium" : "text-muted-foreground"
                 )}
             >
@@ -154,7 +156,7 @@ export function CalculatorPresetSelect({
                     )}
                     <ChevronDown
                         className={cn(
-                            "size-3.5 text-muted-foreground transition-transform duration-150",
+                            "size-3.5 text-slate-600 dark:text-slate-300 transition-transform duration-150",
                             isOpen && "rotate-180 text-foreground"
                         )}
                     />
@@ -164,14 +166,15 @@ export function CalculatorPresetSelect({
             {isOpen && (
                 <div
                     className={cn(
-                        "absolute left-0 right-0 z-50 rounded-xl border border-border bg-card text-foreground shadow-2xl overflow-hidden animate-in fade-in duration-150",
+                        "absolute left-0 right-0 z-50 rounded-xl border border-slate-300 dark:border-slate-600/85 bg-card dark:bg-slate-900 text-foreground shadow-2xl overflow-hidden animate-in fade-in duration-150",
                         openUpward
                             ? "bottom-full mb-1.5 slide-in-from-bottom-1"
-                            : "top-full mt-1.5 slide-in-from-top-1"
+                            : "top-full mt-1.5 slide-in-from-top-1",
+                        menuClassName
                     )}
                 >
                     {showSearch && (
-                        <div className="relative border-b border-border/70 bg-muted/25">
+                        <div className="relative border-b border-slate-200 dark:border-slate-700/80 bg-muted/25 dark:bg-slate-800/60">
                             <Search className="size-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                             <input
                                 ref={searchInputRef}
@@ -194,7 +197,7 @@ export function CalculatorPresetSelect({
                         </div>
                     )}
 
-                    <div className="max-h-60 overflow-y-auto py-1">
+                    <div className="max-h-80 overflow-y-auto py-1">
                         {filteredOptions.length === 0 ? (
                             <div className="px-3 py-4 text-xs text-muted-foreground text-center">
                                 Keine Einträge gefunden
@@ -225,15 +228,15 @@ export function CalculatorPresetSelect({
                                                         : "text-foreground hover:bg-accent/70"
                                                 )}
                                             >
-                                                <div className="min-w-0 flex-1 flex items-baseline gap-1.5">
-                                                    <span className="truncate">{opt.label}</span>
+                                                <div className="min-w-0 flex-1">
+                                                    <div className="truncate font-semibold leading-snug">{opt.label}</div>
                                                     {opt.sublabel && (
-                                                        <span className={cn(
-                                                            "text-xs font-mono shrink-0",
+                                                        <div className={cn(
+                                                            "text-xs font-mono truncate leading-tight mt-0.5",
                                                             isSelected ? "text-primary/80" : "text-muted-foreground"
                                                         )}>
                                                             {opt.sublabel}
-                                                        </span>
+                                                        </div>
                                                     )}
                                                 </div>
                                                 <div className="flex items-center gap-1.5 shrink-0">

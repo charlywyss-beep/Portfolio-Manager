@@ -1208,18 +1208,33 @@ export function EditDividendPage() {
                                     )}
                                 </div>
 
-                                {/* Kaufpreis Average Display */}
-                                {stocks.find(s => String(s.id) === String(currentStockId) || (stock && s.symbol.toLowerCase() === stock.symbol.toLowerCase())) && positions.find(p => String(p.stockId) === String(currentStockId) || (stock && p.stockId === stock.id)) && (
-                                    <div className="flex justify-between items-center py-2 px-3 bg-muted/30 rounded-lg border border-border/50 mb-2">
-                                        <label className="text-sm font-medium text-muted-foreground">Kaufpreis Ø</label>
-                                        <span className="font-mono font-medium">
-                                            {formatCurrency(
-                                                positions.find(p => String(p.stockId) === String(currentStockId) || (stock && p.stockId === stock.id))?.buyPriceAvg || 0,
-                                                stocks.find(s => String(s.id) === String(currentStockId))?.currency || 'CHF'
-                                            )}
-                                        </span>
-                                    </div>
-                                )}
+                                {/* Kaufpreis Average Display (uses historical purchase FX rate just like Positionen & Zinseszins Rechner) */}
+                                {(() => {
+                                    const matchedStock = stocks.find(s => String(s.id) === String(currentStockId) || (stock && s.symbol.toLowerCase() === stock.symbol.toLowerCase()));
+                                    const matchedPos = positions.find(p => String(p.stockId) === String(currentStockId) || (stock && p.stockId === stock.id));
+                                    if (!matchedStock || !matchedPos) return null;
+                                    const posCurrency = matchedStock.currency || 'CHF';
+                                    const buyNative = matchedPos.buyPriceAvg || 0;
+                                    const hasHistFx = Boolean(matchedPos.averageEntryFxRate && matchedPos.averageEntryFxRate > 0 && posCurrency !== 'CHF');
+                                    const buyChf = hasHistFx
+                                        ? buyNative * matchedPos.averageEntryFxRate!
+                                        : convertToCHF(buyNative, posCurrency, rates);
+                                    return (
+                                        <div className="flex justify-between items-center py-2 px-3 bg-muted/30 rounded-lg border border-border/50 mb-2">
+                                            <label className="text-sm font-medium text-muted-foreground">Kaufpreis Ø</label>
+                                            <span
+                                                className="font-mono font-medium"
+                                                title={hasHistFx
+                                                    ? `Historischer Kauf-Wechselkurs: ${matchedPos.averageEntryFxRate!.toFixed(4)} CHF`
+                                                    : undefined}
+                                            >
+                                                {posCurrency === 'CHF'
+                                                    ? formatCurrency(buyNative, 'CHF', false)
+                                                    : `${formatCurrency(buyNative, posCurrency, false)} · ${formatCurrency(buyChf, 'CHF', false)}`}
+                                            </span>
+                                        </div>
+                                    );
+                                })()}
 
                                 <div className="grid grid-cols-2 gap-4">
                                     <div className="flex flex-col h-full gap-2">

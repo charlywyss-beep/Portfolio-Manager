@@ -1134,6 +1134,8 @@ export function StockDetail() {
             navigate('/portfolio');
         } else if (from === 'dividends') {
             navigate('/dividends');
+        } else if (from === 'exchange-rates') {
+            navigate('/exchange-rates');
         } else if (from === 'dashboard') {
             navigate('/');
         } else if (from === 'market-overview') {
@@ -1174,7 +1176,9 @@ export function StockDetail() {
                                                         ? "Zurück zur Watchlist"
                                                         : searchParams.get('from') === 'dividends'
                                                             ? "Zurück zu Dividenden"
-                                                            : "Zurück"
+                                                            : searchParams.get('from') === 'exchange-rates'
+                                                                ? "Zurück zum Finanz Rechner"
+                                                                : "Zurück"
                             }
                             aria-label="Zurück"
                         >

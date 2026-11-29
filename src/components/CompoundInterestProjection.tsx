@@ -1,26 +1,122 @@
-
-import { useState, useMemo, useEffect } from 'react';
-import { Calculator, Wallet, Check } from 'lucide-react';
-import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { useState, useMemo, useEffect, useRef } from 'react';
+import { Link } from 'react-router-dom';
+import {
+    Calculator,
+    TrendingUp,
+    Coins,
+    ArrowDownRight,
+    ChevronDown,
+    ChevronUp,
+    RotateCcw,
+    RefreshCw,
+    Sparkles,
+    Table2,
+    Check,
+    Wallet,
+    ListChecks,
+    Info,
+    X
+} from 'lucide-react';
+import {
+    ComposedChart,
+    Area,
+    Line,
+    XAxis,
+    YAxis,
+    CartesianGrid,
+    Tooltip,
+    ResponsiveContainer
+} from 'recharts';
 import { cn } from '../utils';
 import { usePortfolioData } from '../hooks/usePortfolioData';
+import { useExchangeRates } from '../context/ExchangeRateContext';
+import { convertToCHF } from '../utils/currency';
+import { isEtfAsset, getEtfDistributionType, ETF_PRESETS } from '../utils/fairValue';
+import { CalculatorPresetSelect, type PresetSelectOption } from './CalculatorPresetSelect';
+import { Logo } from './Logo';
 
-const COMPOUND_STORAGE_KEY = 'finanz_rechner_compound_calc';
+const COMPOUND_STORAGE_KEY = 'finanz_rechner_compound_calc_v2';
+const LEGACY_COMPOUND_STORAGE_KEY = 'finanz_rechner_compound_calc';
+
+type ContributionInterval = 'monthly' | 'quarterly' | 'yearly';
 
 interface SavedCompoundState {
+    selectedSourceId: string;
+    selectedPositionIds?: string[];
     initialCapital: number;
-    monthlyContribution: number;
+    originalInvested: number | null;
+    contributionAmount: number;
+    contributionInterval: ContributionInterval;
     years: number;
     dividendYield: number;
     priceAppreciation: number;
     reinvest: boolean;
+    dipEnabled: boolean;
+    dipAmount: number;
+    dipDropPct: number;
+    dipDelayMonths: number;
+    showTable: boolean;
+    showChart?: boolean;
+    showAllYears: boolean;
 }
+
+interface SourcePresetMeta {
+    id: string;
+    label: string;
+    symbol?: string;
+    group: string;
+    currentValueChf: number;
+    costBasisChf: number;
+    annualDividendChf: number;
+    dividendYield: number; // Aktuelle Kurs-Rendite (Nachkauf heute)
+    yieldOnCost: number; // Einstands-Rendite auf Kaufkurs (YoC)
+    suggestedPriceGrowth: number;
+    isEtf: boolean;
+    isAccumulating: boolean;
+    hasDividend: boolean;
+    shares?: number;
+    currentPriceNative?: number;
+    currency?: string;
+    fxToChf?: number;
+    positionId?: string;
+    stockId?: string;
+    logoUrl?: string;
+    linkedStocks?: Array<{ stockId: string; symbol: string; label: string }>;
+}
+
+type MultiPickerFilter = 'dividends' | 'div_stocks' | 'div_etfs' | 'all';
+
+const getFrequencyFactor = (freq?: string) => {
+    switch (freq) {
+        case 'monthly': return 12;
+        case 'quarterly': return 4;
+        case 'semi-annually': return 2;
+        case 'annually': return 1;
+        case 'none': return 0;
+        default: return 1;
+    }
+};
 
 const loadSavedCompoundState = (): Partial<SavedCompoundState> => {
     try {
         const raw = localStorage.getItem(COMPOUND_STORAGE_KEY);
-        if (!raw) return {};
-        return JSON.parse(raw) || {};
+        if (raw) {
+            return JSON.parse(raw) || {};
+        }
+        const legacyRaw = localStorage.getItem(LEGACY_COMPOUND_STORAGE_KEY);
+        if (legacyRaw) {
+            const legacy = JSON.parse(legacyRaw) || {};
+            return {
+                initialCapital: typeof legacy.initialCapital === 'number' ? legacy.initialCapital : undefined,
+                contributionAmount: typeof legacy.monthlyContribution === 'number' ? legacy.monthlyContribution : undefined,
+                contributionInterval: 'monthly',
+                years: typeof legacy.years === 'number' ? legacy.years : undefined,
+                dividendYield: typeof legacy.dividendYield === 'number' ? legacy.dividendYield : undefined,
+                priceAppreciation: typeof legacy.priceAppreciation === 'number' ? legacy.priceAppreciation : undefined,
+                reinvest: typeof legacy.reinvest === 'boolean' ? legacy.reinvest : undefined
+            };
+        }
+        return {};
     } catch {
         return {};
     }
@@ -32,225 +128,2795 @@ const preventArrowStep = (e: React.KeyboardEvent<HTMLInputElement>) => {
     }
 };
 
-export function CompoundInterestProjection() {
-    const { totals } = usePortfolioData();
-    const [initial] = useState<Partial<SavedCompoundState>>(() => loadSavedCompoundState());
-    const [initialCapital, setInitialCapital] = useState(
-        typeof initial.initialCapital === 'number' && Number.isFinite(initial.initialCapital) ? initial.initialCapital : 10000
-    );
-    const [monthlyContribution, setMonthlyContribution] = useState(
-        typeof initial.monthlyContribution === 'number' && Number.isFinite(initial.monthlyContribution) ? initial.monthlyContribution : 500
-    );
-    const [years, setYears] = useState(
-        typeof initial.years === 'number' && Number.isFinite(initial.years) ? initial.years : 20
-    );
-    const [dividendYield, setDividendYield] = useState(
-        typeof initial.dividendYield === 'number' && Number.isFinite(initial.dividendYield) ? initial.dividendYield : 3.5
-    );
-    const [priceAppreciation, setPriceAppreciation] = useState(
-        typeof initial.priceAppreciation === 'number' && Number.isFinite(initial.priceAppreciation) ? initial.priceAppreciation : 4.0
-    );
-    const [reinvest, setReinvest] = useState(typeof initial.reinvest === 'boolean' ? initial.reinvest : true);
-    const [hasMounted, setHasMounted] = useState(false);
-    const [loadedFeedback, setLoadedFeedback] = useState(false);
+const formatCHF = (val: number, decimals = 0) => {
+    if (!Number.isFinite(val)) return 'CHF 0';
+    return `CHF ${val.toLocaleString('de-CH', {
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals
+    })}`;
+};
 
-    useEffect(() => {
-        try {
-            const payload: SavedCompoundState = {
-                initialCapital,
-                monthlyContribution,
-                years,
-                dividendYield,
-                priceAppreciation,
-                reinvest
-            };
-            localStorage.setItem(COMPOUND_STORAGE_KEY, JSON.stringify(payload));
-        } catch {}
-    }, [initialCapital, monthlyContribution, years, dividendYield, priceAppreciation, reinvest]);
+const formatSignedCHF = (val: number) => {
+    if (!Number.isFinite(val)) return 'CHF 0';
+    const prefix = val < 0 ? '-CHF ' : 'CHF ';
+    return `${prefix}${Math.abs(Math.round(val)).toLocaleString('de-CH')}`;
+};
+
+const formatNumber = (val: number, decimals = 0) => {
+    if (!Number.isFinite(val)) return '0';
+    return val.toLocaleString('de-CH', {
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals
+    });
+};
+
+const parseDecimalInput = (raw: string): number => {
+    const cleaned = raw.replace(/['\s]/g, '').replace(',', '.');
+    const n = parseFloat(cleaned);
+    return Number.isFinite(n) ? n : 0;
+};
+
+const INTERVAL_META: Record<ContributionInterval, { label: string; short: string; perYear: number }> = {
+    monthly: { label: 'Monatlich', short: 'Mt.', perYear: 12 },
+    quarterly: { label: 'Quartal', short: 'Quart.', perYear: 4 },
+    yearly: { label: 'Jährlich', short: 'Jahr', perYear: 1 }
+};
+
+const ACCUMULATING_RETURN_PRESETS = [
+    { label: 'Konservativ 5 %', priceGrowth: 5.0 },
+    { label: 'CHF-Realistisch 6.5 %', priceGrowth: 6.5 },
+    { label: 'Welt-ETF 8 %', priceGrowth: 8.0 },
+    { label: 'Wachstum 10 %', priceGrowth: 10.0 }
+];
+
+const DISTRIBUTING_GROWTH_PRESETS = [
+    { label: 'Vorsichtig 2 %', priceGrowth: 2.0 },
+    { label: 'CHF-Realistisch 3 %', priceGrowth: 3.0 },
+    { label: 'Normal 4.5 %', priceGrowth: 4.5 },
+    { label: 'Stark 6.5 %', priceGrowth: 6.5 }
+];
+
+const YEAR_PRESETS = [1, 3, 5, 10, 15, 20, 30];
+const SPARRATE_STEPS = [0, 50, 100, 200, 250, 500, 750, 1000];
+const DIP_DELAY_PRESETS = [
+    { months: 0, label: 'Sofort' },
+    { months: 3, label: '3 Mt.' },
+    { months: 6, label: '6 Mt.' },
+    { months: 12, label: '12 Mt.' },
+    { months: 24, label: '24 Mt.' }
+];
+
+export function CompoundInterestProjection() {
+    const { positions, totals } = usePortfolioData();
+    const { rates } = useExchangeRates();
+
+    const [initial] = useState<Partial<SavedCompoundState>>(() => loadSavedCompoundState());
+
+    const [selectedSourceId, setSelectedSourceId] = useState<string>(initial.selectedSourceId || '');
+    const [selectedPositionIds, setSelectedPositionIds] = useState<string[]>(
+        Array.isArray(initial.selectedPositionIds) ? initial.selectedPositionIds : []
+    );
+    const [isMultiPickerOpen, setIsMultiPickerOpen] = useState<boolean>(false);
+    const [multiFilter, setMultiFilter] = useState<MultiPickerFilter>('dividends');
+    const [openInfoCard, setOpenInfoCard] = useState<'end' | 'gain' | 'growth' | 'div' | null>(null);
+    const multiPickerRef = useRef<HTMLDivElement>(null);
+    const multiToggleRef = useRef<HTMLButtonElement>(null);
+    const [initialCapitalStr, setInitialCapitalStr] = useState<string>(
+        String(typeof initial.initialCapital === 'number' && Number.isFinite(initial.initialCapital) ? initial.initialCapital : 10000)
+    );
+    const [originalInvested, setOriginalInvested] = useState<number | null>(
+        typeof initial.originalInvested === 'number' && Number.isFinite(initial.originalInvested) && initial.originalInvested > 0
+            ? initial.originalInvested
+            : null
+    );
+    const [contributionStr, setContributionStr] = useState<string>(
+        String(typeof initial.contributionAmount === 'number' && Number.isFinite(initial.contributionAmount) ? initial.contributionAmount : 500)
+    );
+    const [contributionInterval, setContributionInterval] = useState<ContributionInterval>(
+        initial.contributionInterval === 'quarterly' || initial.contributionInterval === 'yearly'
+            ? initial.contributionInterval
+            : 'monthly'
+    );
+    const [yearsStr, setYearsStr] = useState<string>(
+        String(typeof initial.years === 'number' && Number.isFinite(initial.years) ? initial.years : 10)
+    );
+    const [dividendYieldStr, setDividendYieldStr] = useState<string>(
+        String(typeof initial.dividendYield === 'number' && Number.isFinite(initial.dividendYield) ? initial.dividendYield : 2.0)
+    );
+    const [priceAppreciationStr, setPriceAppreciationStr] = useState<string>(
+        String(typeof initial.priceAppreciation === 'number' && Number.isFinite(initial.priceAppreciation) ? initial.priceAppreciation : 6.0)
+    );
+    const [reinvest, setReinvest] = useState<boolean>(typeof initial.reinvest === 'boolean' ? initial.reinvest : false);
+
+    // Optional Rücksetzer / Einmal-Zukauf Simulator
+    const [dipEnabled, setDipEnabled] = useState<boolean>(Boolean(initial.dipEnabled));
+    const [dipAmountStr, setDipAmountStr] = useState<string>(
+        String(typeof initial.dipAmount === 'number' && Number.isFinite(initial.dipAmount) ? initial.dipAmount : 20000)
+    );
+    const [dipDropPctStr, setDipDropPctStr] = useState<string>(
+        String(typeof initial.dipDropPct === 'number' && Number.isFinite(initial.dipDropPct) ? initial.dipDropPct : 9)
+    );
+    const [dipDelayMonths, setDipDelayMonths] = useState<number>(
+        typeof initial.dipDelayMonths === 'number' && Number.isFinite(initial.dipDelayMonths) ? initial.dipDelayMonths : 6
+    );
+
+    const [showTable, setShowTable] = useState<boolean>(typeof initial.showTable === 'boolean' ? initial.showTable : true);
+    const [showChart, setShowChart] = useState<boolean>(typeof initial.showChart === 'boolean' ? initial.showChart : true);
+    const [showAllYears, setShowAllYears] = useState<boolean>(Boolean(initial.showAllYears));
+    const [hasMounted, setHasMounted] = useState(false);
+    const [loadedToast, setLoadedToast] = useState<string | null>(null);
+    const [isReloadingSource, setIsReloadingSource] = useState(false);
+
+    const initialCapital = Math.max(0, parseDecimalInput(initialCapitalStr));
+    const contributionAmount = Math.max(0, parseDecimalInput(contributionStr));
+    const years = Math.min(50, Math.max(1, Math.round(parseDecimalInput(yearsStr) || 1)));
+    const dividendYield = Math.min(25, Math.max(0, parseDecimalInput(dividendYieldStr)));
+    const priceAppreciation = Math.min(35, Math.max(-20, parseDecimalInput(priceAppreciationStr)));
+    const dipAmount = Math.max(0, parseDecimalInput(dipAmountStr));
+    const dipDropPct = Math.min(60, Math.max(0, parseDecimalInput(dipDropPctStr)));
 
     useEffect(() => {
         setHasMounted(true);
     }, []);
 
-    const portfolioBaseCapital = totals.totalValueStock > 0 ? totals.totalValueStock : totals.totalValue;
-    const portfolioBaseIncome = totals.totalValueStock > 0 ? totals.projectedYearlyDividends : totals.totalProjectedIncome;
-    const portfolioYield = portfolioBaseCapital > 0 ? (portfolioBaseIncome / portfolioBaseCapital) * 100 : 0;
-    const canLoadPortfolio = portfolioBaseCapital > 0;
+    // Auto-collapse Multi-Auswahl when clicking outside or pressing Escape
+    useEffect(() => {
+        if (!isMultiPickerOpen) return;
+        const handleMouseDown = (e: MouseEvent) => {
+            const target = e.target as Node | null;
+            if (
+                target &&
+                !multiPickerRef.current?.contains(target) &&
+                !multiToggleRef.current?.contains(target)
+            ) {
+                setIsMultiPickerOpen(false);
+            }
+        };
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') {
+                setIsMultiPickerOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handleMouseDown);
+        document.addEventListener('keydown', handleKeyDown);
+        return () => {
+            document.removeEventListener('mousedown', handleMouseDown);
+            document.removeEventListener('keydown', handleKeyDown);
+        };
+    }, [isMultiPickerOpen]);
 
-    const handleLoadPortfolioValues = () => {
-        if (!canLoadPortfolio) return;
-        setInitialCapital(Math.round(portfolioBaseCapital));
-        setDividendYield(Number(portfolioYield.toFixed(2)));
-        setLoadedFeedback(true);
-        window.setTimeout(() => setLoadedFeedback(false), 2000);
+    useEffect(() => {
+        if (!openInfoCard) return;
+        const handleEsc = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setOpenInfoCard(null);
+        };
+        document.addEventListener('keydown', handleEsc);
+        return () => document.removeEventListener('keydown', handleEsc);
+    }, [openInfoCard]);
+
+    useEffect(() => {
+        try {
+            const payload: SavedCompoundState = {
+                selectedSourceId,
+                selectedPositionIds,
+                initialCapital,
+                originalInvested,
+                contributionAmount,
+                contributionInterval,
+                years,
+                dividendYield,
+                priceAppreciation,
+                reinvest,
+                dipEnabled,
+                dipAmount,
+                dipDropPct,
+                dipDelayMonths,
+                showTable,
+                showChart,
+                showAllYears
+            };
+            localStorage.setItem(COMPOUND_STORAGE_KEY, JSON.stringify(payload));
+        } catch {}
+    }, [
+        selectedSourceId,
+        selectedPositionIds,
+        initialCapital,
+        originalInvested,
+        contributionAmount,
+        contributionInterval,
+        years,
+        dividendYield,
+        priceAppreciation,
+        reinvest,
+        dipEnabled,
+        dipAmount,
+        dipDropPct,
+        dipDelayMonths,
+        showTable,
+        showChart,
+        showAllYears
+    ]);
+
+    // Build portfolio sources (Depot aggregates, Dividend baskets & individual held ETFs/Stocks)
+    const { sourceMetaMap, selectOptions, positionMetas } = useMemo(() => {
+        const metaMap = new Map<string, SourcePresetMeta>();
+        const opts: PresetSelectOption[] = [];
+        const allPosMetas: SourcePresetMeta[] = [];
+
+        const activePositions = positions.filter(p => p.shares > 0 && p.stock);
+
+        const computePositionDividendChf = (p: typeof activePositions[number]) => {
+            const s = p.stock;
+            if (s.distributionPolicy === 'accumulating' || s.dividendFrequency === 'none') return 0;
+            let divNative = 0;
+            if (s.dividendAmount && s.dividendAmount > 0) {
+                divNative = s.dividendAmount * p.shares * getFrequencyFactor(s.dividendFrequency);
+            } else if (s.dividendYield && s.dividendYield > 0) {
+                divNative = p.currentValue * (s.dividendYield / 100);
+            }
+            return convertToCHF(divNative, s.dividendCurrency || s.currency, rates);
+        };
+
+        const computeGroupGrowth = (groupPos: typeof activePositions, groupValueChf: number, groupYield: number) => {
+            if (groupValueChf <= 0) return Math.max(2, Number((8 - groupYield).toFixed(1)));
+            let weighted = 0;
+            let weightSum = 0;
+            groupPos.forEach(p => {
+                const valChf = convertToCHF(p.currentValue, p.stock.currency, rates);
+                if (valChf <= 0) return;
+                const symUpper = (p.stock.symbol || '').toUpperCase();
+                const isEtf = isEtfAsset(p.stock, null, symUpper);
+                const etfPreset = ETF_PRESETS[symUpper];
+                let g: number;
+                if (etfPreset) {
+                    g = etfPreset.growthA;
+                } else if (p.stock.fairValueParams?.growthRate && p.stock.fairValueParams.growthRate > 0) {
+                    g = Math.min(15, p.stock.fairValueParams.growthRate);
+                } else if (isEtf) {
+                    const dist = getEtfDistributionType(p.stock, null, symUpper, p.stock.dividendYield || 0);
+                    g = dist === 'accumulating' ? 8.0 : 5.5;
+                } else {
+                    const y = p.stock.dividendYield || 0;
+                    g = y >= 4.0 ? 3.5 : y >= 2.0 ? 5.5 : 8.0;
+                }
+                weighted += g * valChf;
+                weightSum += valChf;
+            });
+            return weightSum > 0 ? Number((weighted / weightSum).toFixed(1)) : 6.0;
+        };
+
+        const registerGroupPreset = (
+            id: string,
+            label: string,
+            sublabel: string,
+            groupPos: typeof activePositions,
+            isEtfGroup: boolean,
+            overrideVal?: number,
+            overrideCost?: number,
+            overrideIncome?: number
+        ) => {
+            const valChf = overrideVal !== undefined
+                ? overrideVal
+                : groupPos.reduce((sum, p) => sum + convertToCHF(p.currentValue, p.stock.currency, rates), 0);
+            if (valChf <= 0 || groupPos.length === 0) return;
+            const costChf = overrideCost !== undefined
+                ? overrideCost
+                : groupPos.reduce((sum, p) => sum + p.costBasis * (p.averageEntryFxRate ?? 1), 0);
+            const annualDivChf = overrideIncome !== undefined
+                ? overrideIncome
+                : groupPos.reduce((sum, p) => sum + computePositionDividendChf(p), 0);
+            const mktYield = Number(((annualDivChf / valChf) * 100).toFixed(2));
+            const yoc = costChf > 0 ? Number(((annualDivChf / costChf) * 100).toFixed(2)) : mktYield;
+            const growth = computeGroupGrowth(groupPos, valChf, mktYield);
+            const meta: SourcePresetMeta = {
+                id,
+                label,
+                group: 'Depot-Übersicht',
+                currentValueChf: valChf,
+                costBasisChf: costChf,
+                annualDividendChf: annualDivChf,
+                dividendYield: mktYield,
+                yieldOnCost: yoc,
+                suggestedPriceGrowth: growth,
+                isEtf: isEtfGroup,
+                isAccumulating: isEtfGroup && mktYield === 0,
+                hasDividend: annualDivChf > 0
+            };
+            metaMap.set(id, meta);
+            opts.push({
+                value: id,
+                label,
+                sublabel: mktYield > 0 ? `${sublabel} · ${mktYield.toFixed(2)} %` : sublabel,
+                meta: formatCHF(valChf),
+                group: 'Depot-Übersicht'
+            });
+        };
+
+        const etfPos = activePositions.filter(p => isEtfAsset(p.stock, null, p.stock.symbol));
+        const stockPos = activePositions.filter(p => !isEtfAsset(p.stock, null, p.stock.symbol));
+        const divAllPos = activePositions.filter(p => computePositionDividendChf(p) > 0);
+        const divStockPos = stockPos.filter(p => computePositionDividendChf(p) > 0);
+        const divEtfPos = etfPos.filter(p => computePositionDividendChf(p) > 0);
+
+        // 1. Aggregate presets (Depot + Dividenden-Bestand)
+        const allPortfolioValue = totals.totalValueStock > 0 ? totals.totalValueStock : totals.totalValue;
+        if (allPortfolioValue > 0 && activePositions.length > 0) {
+            const allCost = totals.totalValueStock > 0 ? totals.totalCostStock : totals.totalCost;
+            const allIncome = totals.totalValueStock > 0 ? totals.projectedYearlyDividends : totals.totalProjectedIncome;
+            registerGroupPreset('group:all', 'Gesamt-Depot', `${activePositions.length} Titel`, activePositions, false, allPortfolioValue, allCost, allIncome);
+        }
+        if (divAllPos.length > 0) {
+            registerGroupPreset('group:div_all', 'Alle Dividenden-Titel', `${divAllPos.length} Titel`, divAllPos, false);
+        }
+        if (divStockPos.length > 0) {
+            registerGroupPreset('group:div_stocks', 'Dividenden-Aktien', `${divStockPos.length} Aktien`, divStockPos, false);
+        }
+        if (divEtfPos.length > 0) {
+            registerGroupPreset('group:div_etfs', 'Dividenden-ETFs', `${divEtfPos.length} ETFs`, divEtfPos, true);
+        }
+        if (etfPos.length > 0 && totals.etfValue > 0) {
+            registerGroupPreset('group:etfs', 'Alle ETFs', `${etfPos.length} ETFs`, etfPos, true, totals.etfValue, totals.etfCost);
+        }
+        if (stockPos.length > 0 && totals.stockValue > 0) {
+            registerGroupPreset('group:stocks', 'Alle Aktien', `${stockPos.length} Aktien`, stockPos, false, totals.stockValue, totals.stockCost);
+        }
+
+        // 2. Individual ETFs & Stocks (with exact Yield on Cost + Kurs-Rendite matching DividendPlanner)
+        const mapPosition = (p: typeof activePositions[number], groupName: string) => {
+            const symUpper = (p.stock.symbol || '').toUpperCase();
+            const valChf = convertToCHF(p.currentValue, p.stock.currency, rates);
+            const entryFx = p.averageEntryFxRate ?? 1;
+            const costChf = p.costBasis * entryFx;
+            const isEtf = isEtfAsset(p.stock, null, symUpper);
+            const etfPreset = ETF_PRESETS[symUpper];
+            const distType = isEtf
+                ? (etfPreset?.distribution || getEtfDistributionType(p.stock, null, symUpper, p.stock.dividendYield || 0))
+                : null;
+            const isAccumulating = isEtf && distType === 'accumulating';
+            const divChf = computePositionDividendChf(p);
+
+            const fFactor = getFrequencyFactor(p.stock.dividendFrequency);
+            const annualPayoutNative = (p.stock.dividendAmount && p.stock.dividendAmount > 0 && fFactor > 0)
+                ? p.stock.dividendAmount * fFactor
+                : 0;
+            const divCurSame = !p.stock.dividendCurrency || p.stock.dividendCurrency === p.stock.currency;
+
+            const marketYield = isAccumulating
+                ? 0
+                : (annualPayoutNative > 0 && p.stock.currentPrice > 0 && divCurSame)
+                    ? Number(((annualPayoutNative / p.stock.currentPrice) * 100).toFixed(2))
+                    : (valChf > 0 && divChf > 0
+                        ? Number(((divChf / valChf) * 100).toFixed(2))
+                        : Number((p.stock.dividendYield || 0).toFixed(2)));
+
+            const yieldOnCost = isAccumulating
+                ? 0
+                : (annualPayoutNative > 0 && p.buyPriceAvg > 0 && divCurSame)
+                    ? Number(((annualPayoutNative / p.buyPriceAvg) * 100).toFixed(2))
+                    : (costChf > 0 && divChf > 0
+                        ? Number(((divChf / costChf) * 100).toFixed(2))
+                        : marketYield);
+
+            let suggestedGrowth = 6.0;
+            if (etfPreset) {
+                suggestedGrowth = etfPreset.growthA;
+            } else if (p.stock.fairValueParams?.growthRate && p.stock.fairValueParams.growthRate > 0) {
+                suggestedGrowth = Number(Math.min(15, p.stock.fairValueParams.growthRate).toFixed(1));
+            } else if (isEtf) {
+                suggestedGrowth = isAccumulating ? 8.0 : 5.5;
+            } else {
+                suggestedGrowth = marketYield >= 4.0 ? 3.5 : marketYield >= 2.0 ? 5.5 : 8.0;
+            }
+
+            const fxToChf = p.currentValue > 0 ? valChf / p.currentValue : 1;
+            const id = `pos:${p.id}`;
+            const meta: SourcePresetMeta = {
+                id,
+                label: p.stock.name,
+                symbol: p.stock.symbol,
+                group: groupName,
+                currentValueChf: valChf,
+                costBasisChf: costChf,
+                annualDividendChf: divChf,
+                dividendYield: marketYield,
+                yieldOnCost,
+                suggestedPriceGrowth: suggestedGrowth,
+                isEtf,
+                isAccumulating,
+                hasDividend: !isAccumulating && (divChf > 0 || marketYield > 0),
+                shares: p.shares,
+                currentPriceNative: p.stock.currentPrice,
+                currency: p.stock.currency === 'GBp' ? 'GBP' : p.stock.currency,
+                fxToChf,
+                positionId: p.id,
+                stockId: p.stock.id,
+                logoUrl: p.stock.logoUrl
+            };
+            metaMap.set(id, meta);
+            allPosMetas.push(meta);
+            opts.push({
+                value: id,
+                label: p.stock.name,
+                sublabel: isAccumulating
+                    ? `${p.stock.symbol} · Acc`
+                    : (marketYield > 0 ? `${p.stock.symbol} · ${marketYield.toFixed(2)} %` : p.stock.symbol),
+                meta: formatCHF(valChf),
+                group: groupName
+            });
+        };
+
+        [...etfPos]
+            .sort((a, b) => convertToCHF(b.currentValue, b.stock.currency, rates) - convertToCHF(a.currentValue, a.stock.currency, rates))
+            .forEach(p => mapPosition(p, 'ETFs im Bestand'));
+
+        [...stockPos]
+            .sort((a, b) => convertToCHF(b.currentValue, b.stock.currency, rates) - convertToCHF(a.currentValue, a.stock.currency, rates))
+            .forEach(p => mapPosition(p, 'Aktien im Bestand'));
+
+        return { sourceMetaMap: metaMap, selectOptions: opts, positionMetas: allPosMetas };
+    }, [positions, totals, rates]);
+
+    // Build synthetic activeSource when custom multi-selection is active
+    const customMultiSource = useMemo<SourcePresetMeta | null>(() => {
+        if (selectedSourceId !== 'custom:multi' || selectedPositionIds.length === 0) return null;
+        const picked = selectedPositionIds
+            .map(pid => sourceMetaMap.get(`pos:${pid}`))
+            .filter((m): m is SourcePresetMeta => Boolean(m));
+        if (picked.length === 0) return null;
+        if (picked.length === 1) return picked[0];
+
+        const sumVal = picked.reduce((s, m) => s + m.currentValueChf, 0);
+        const sumCost = picked.reduce((s, m) => s + m.costBasisChf, 0);
+        const sumDiv = picked.reduce((s, m) => s + m.annualDividendChf, 0);
+        const weightedGrowth = sumVal > 0
+            ? Number((picked.reduce((s, m) => s + m.suggestedPriceGrowth * m.currentValueChf, 0) / sumVal).toFixed(1))
+            : 5.5;
+        const mktYield = sumVal > 0 ? Number(((sumDiv / sumVal) * 100).toFixed(2)) : 0;
+        const yoc = sumCost > 0 ? Number(((sumDiv / sumCost) * 100).toFixed(2)) : mktYield;
+        const allAcc = picked.every(m => m.isAccumulating);
+        const allEtf = picked.every(m => m.isEtf);
+
+        return {
+            id: 'custom:multi',
+            label: `Eigene Auswahl · ${picked.length} Titel`,
+            symbol: picked.slice(0, 4).map(m => m.symbol).filter(Boolean).join(', ') + (picked.length > 4 ? ` +${picked.length - 4}` : ''),
+            group: 'Eigene Auswahl',
+            currentValueChf: sumVal,
+            costBasisChf: sumCost,
+            annualDividendChf: sumDiv,
+            dividendYield: mktYield,
+            yieldOnCost: yoc,
+            suggestedPriceGrowth: weightedGrowth,
+            isEtf: allEtf,
+            isAccumulating: allAcc,
+            hasDividend: sumDiv > 0,
+            linkedStocks: picked
+                .filter(m => Boolean(m.stockId && m.symbol))
+                .map(m => ({ stockId: m.stockId!, symbol: m.symbol!, label: m.label }))
+        };
+    }, [selectedSourceId, selectedPositionIds, sourceMetaMap]);
+
+    const activeSource = selectedSourceId === 'custom:multi'
+        ? customMultiSource
+        : (selectedSourceId ? (sourceMetaMap.get(selectedSourceId) || null) : null);
+
+    const applyMetaToInputs = (meta: SourcePresetMeta, toastLabel: string) => {
+        setInitialCapitalStr(String(Math.round(meta.currentValueChf)));
+        setOriginalInvested(meta.costBasisChf > 0 ? Math.round(meta.costBasisChf) : null);
+        setDividendYieldStr(String(meta.dividendYield));
+        setPriceAppreciationStr(String(meta.suggestedPriceGrowth));
+        // Thesaurierer legen intern wieder an; Ausschütter zahlen standardmässig aufs Konto aus
+        setReinvest(meta.isAccumulating);
+        setLoadedToast(toastLabel);
+        window.setTimeout(() => setLoadedToast(null), 2200);
     };
 
-    const projectionData = useMemo(() => {
-        let currentCapital = initialCapital;
-        let totalInvested = initialCapital;
-        const data = [];
+    const handleSelectSource = (sourceId: string) => {
+        setSelectedSourceId(sourceId);
+        setSelectedPositionIds([]);
+        setIsMultiPickerOpen(false);
+        if (!sourceId) {
+            setOriginalInvested(null);
+            return;
+        }
+        const meta = sourceMetaMap.get(sourceId);
+        if (!meta) return;
+        applyMetaToInputs(meta, meta.symbol ? `${meta.symbol} geladen` : `${meta.label} geladen`);
+    };
 
-        for (let year = 0; year <= years; year++) {
-            data.push({
-                year: `J${year}`,
-                capital: currentCapital,
-                invested: totalInvested,
-                dividend: currentCapital * (dividendYield / 100)
+    const handleReloadActiveSource = () => {
+        if (!activeSource) return;
+        setIsReloadingSource(true);
+        applyMetaToInputs(
+            activeSource,
+            activeSource.symbol ? `${activeSource.symbol} neu geladen` : `${activeSource.label} neu geladen`
+        );
+        window.setTimeout(() => setIsReloadingSource(false), 450);
+    };
+
+    const applyCustomSelection = (nextPosIds: string[]) => {
+        setSelectedPositionIds(nextPosIds);
+        if (nextPosIds.length === 0) {
+            if (selectedSourceId === 'custom:multi' || selectedSourceId.startsWith('pos:')) {
+                setSelectedSourceId('');
+                setOriginalInvested(null);
+            }
+            return;
+        }
+        const picked = nextPosIds
+            .map(pid => sourceMetaMap.get(`pos:${pid}`))
+            .filter((m): m is SourcePresetMeta => Boolean(m));
+        if (picked.length === 0) return;
+
+        if (picked.length === 1) {
+            setSelectedSourceId(picked[0].id);
+            applyMetaToInputs(picked[0], picked[0].symbol ? `${picked[0].symbol} geladen` : `${picked[0].label} geladen`);
+            return;
+        }
+
+        const sumVal = picked.reduce((s, m) => s + m.currentValueChf, 0);
+        const sumCost = picked.reduce((s, m) => s + m.costBasisChf, 0);
+        const sumDiv = picked.reduce((s, m) => s + m.annualDividendChf, 0);
+        const weightedGrowth = sumVal > 0
+            ? Number((picked.reduce((s, m) => s + m.suggestedPriceGrowth * m.currentValueChf, 0) / sumVal).toFixed(1))
+            : 5.5;
+        const mktYield = sumVal > 0 ? Number(((sumDiv / sumVal) * 100).toFixed(2)) : 0;
+        const yoc = sumCost > 0 ? Number(((sumDiv / sumCost) * 100).toFixed(2)) : mktYield;
+
+        setSelectedSourceId('custom:multi');
+        applyMetaToInputs({
+            id: 'custom:multi',
+            label: `${picked.length} Titel`,
+            group: 'Eigene Auswahl',
+            currentValueChf: sumVal,
+            costBasisChf: sumCost,
+            annualDividendChf: sumDiv,
+            dividendYield: mktYield,
+            yieldOnCost: yoc,
+            suggestedPriceGrowth: weightedGrowth,
+            isEtf: picked.every(m => m.isEtf),
+            isAccumulating: picked.every(m => m.isAccumulating),
+            hasDividend: sumDiv > 0
+        }, `${picked.length} Titel kombiniert`);
+    };
+
+    const toggleMultiPosition = (posId: string) => {
+        const currentIds = selectedPositionIds.length > 0
+            ? selectedPositionIds
+            : (selectedSourceId.startsWith('pos:') ? [selectedSourceId.slice(4)] : []);
+        const exists = currentIds.includes(posId);
+        const next = exists
+            ? currentIds.filter(id => id !== posId)
+            : [...currentIds, posId];
+        applyCustomSelection(next);
+    };
+
+    const filteredPickerMetas = useMemo(() => {
+        if (multiFilter === 'dividends') return positionMetas.filter(m => m.hasDividend);
+        if (multiFilter === 'div_stocks') return positionMetas.filter(m => !m.isEtf && m.hasDividend);
+        if (multiFilter === 'div_etfs') return positionMetas.filter(m => m.isEtf && m.hasDividend);
+        return positionMetas;
+    }, [positionMetas, multiFilter]);
+
+    const handleApplyGrowthPreset = (priceGrowthPct: number) => {
+        setPriceAppreciationStr(String(priceGrowthPct));
+    };
+
+    const stepContribution = (dir: 1 | -1) => {
+        const current = contributionAmount;
+        if (dir === 1) {
+            const nextPreset = SPARRATE_STEPS.find(s => s > current);
+            if (nextPreset !== undefined) {
+                setContributionStr(String(nextPreset));
+            } else {
+                setContributionStr(String(Math.floor(current / 250) * 250 + 250));
+            }
+        } else {
+            if (current <= 0) return;
+            if (current > 1000) {
+                const prev = Math.ceil(current / 250) * 250 - 250;
+                setContributionStr(String(Math.max(1000, prev)));
+                return;
+            }
+            const prevPresets = SPARRATE_STEPS.filter(s => s < current);
+            const prev = prevPresets.length > 0 ? prevPresets[prevPresets.length - 1] : 0;
+            setContributionStr(String(prev));
+        }
+    };
+
+    const handleResetDefaults = () => {
+        setSelectedSourceId('');
+        setSelectedPositionIds([]);
+        setIsMultiPickerOpen(false);
+        setInitialCapitalStr('10000');
+        setOriginalInvested(null);
+        setContributionStr('500');
+        setContributionInterval('monthly');
+        setYearsStr('10');
+        setDividendYieldStr('2');
+        setPriceAppreciationStr('6');
+        setReinvest(false);
+        setDipEnabled(false);
+        setDipAmountStr('20000');
+        setDipDropPctStr('9');
+        setDipDelayMonths(6);
+    };
+
+    const annualContribution = contributionAmount * INTERVAL_META[contributionInterval].perYear;
+    const isEffectivelyAccumulating = dividendYield <= 0.001;
+    const totalAnnualRatePct = useMemo(() => {
+        const g = priceAppreciation / 100;
+        const d = dividendYield / 100;
+        const mPrice = Math.pow(Math.max(0.01, 1 + g), 1 / 12) - 1;
+        if (reinvest && d > 0) {
+            return (Math.pow(1 + mPrice + d / 12, 12) - 1) * 100;
+        }
+        return priceAppreciation + dividendYield;
+    }, [priceAppreciation, dividendYield, reinvest]);
+
+    // Core monthly simulation engine (exact compounding + no-reinvest comparison + optional dip injection)
+    const simulation = useMemo(() => {
+        const g = priceAppreciation / 100;
+        const d = dividendYield / 100;
+        const mPrice = Math.pow(Math.max(0.01, 1 + g), 1 / 12) - 1;
+        const mDivRate = d / 12;
+
+        // Also run parallel tracks: without reinvest AND without Sparrate (for direct comparison)
+        let capital = initialCapital;
+        let invested = initialCapital;
+        let noReinvestCapital = initialCapital;
+        let noSavingsCapital = initialCapital;
+        let noSavingsNoReinvestCapital = initialCapital;
+        let noSavingsDivPaid = 0;
+        let totalSavingsContrib = 0;
+        let cumulativeDivPaid = 0;
+        let cumulativeDivReinvested = 0;
+        let cumulativePriceGain = 0;
+
+        const dipEffectiveMonth = dipEnabled && dipAmount > 0 ? Math.min(years * 12, Math.max(0, Math.round(dipDelayMonths))) : -1;
+        const dipMultiplier = dipDropPct > 0 && dipDropPct < 90 ? 1 / (1 - dipDropPct / 100) : 1;
+
+        // Apply month-0 immediate dip injection if delay === 0
+        if (dipEffectiveMonth === 0) {
+            const effectiveAdded = dipAmount * dipMultiplier;
+            invested += dipAmount;
+            capital += effectiveAdded;
+            noReinvestCapital += effectiveAdded;
+            noSavingsCapital += effectiveAdded;
+            noSavingsNoReinvestCapital += effectiveAdded;
+            cumulativePriceGain += (effectiveAdded - dipAmount);
+        }
+
+        const hasExistingProfitBand = Boolean(originalInvested && originalInvested > 0 && initialCapital > originalInvested);
+        const existingGainBandRounded = hasExistingProfitBand ? Math.round(initialCapital - originalInvested!) : 0;
+
+        const rows: Array<{
+            yearIndex: number;
+            yearLabel: string;
+            capital: number;
+            invested: number;
+            chartBaseInvested: number;
+            chartExistingGain: number;
+            priceGainPart: number;
+            divGainPart: number;
+            totalGain: number;
+            totalGainSincePurchase: number | null;
+            yearlyGrowth: number;
+            annualDividend: number;
+            cumulativeDivPaid: number;
+            noReinvestTotal: number;
+            projectedSharePriceNative: number | null;
+        }> = [];
+
+        const pushYear = (yr: number, yearlyGrowth: number, annualDiv: number) => {
+            const depotGainRounded = Math.round(capital - invested);
+            const paidDivRounded = Math.round(cumulativeDivPaid);
+            // In Auszahlen mode, Depot Gewinn & Zuwachs count ONLY Kursgewinn (+ Sparrate); Dividende stays separate in KPI 4
+            const totalGainRounded = depotGainRounded;
+            const divGainRounded = reinvest && d > 0
+                ? Math.min(Math.max(0, depotGainRounded), Math.round(Math.max(0, capital - noReinvestCapital)))
+                : 0;
+            const priceGainRounded = reinvest
+                ? Math.max(0, depotGainRounded - divGainRounded)
+                : depotGainRounded;
+            const sharePriceNative = activeSource?.currentPriceNative && activeSource.currentPriceNative > 0
+                ? activeSource.currentPriceNative * Math.pow(Math.max(0.01, 1 + g), yr)
+                : null;
+            const freshAdded = invested - initialCapital;
+            const chartBaseInvested = hasExistingProfitBand
+                ? Math.round(originalInvested! + freshAdded)
+                : Math.round(invested);
+            const totalGainSincePurchase = originalInvested && originalInvested > 0
+                ? Math.round(capital - (originalInvested + freshAdded))
+                : null;
+
+            rows.push({
+                yearIndex: yr,
+                yearLabel: yr === 0 ? 'Heute' : (years <= 10 ? `Jahr ${yr}` : `J${yr}`),
+                capital: Math.round(capital),
+                invested: Math.round(invested),
+                chartBaseInvested,
+                chartExistingGain: existingGainBandRounded,
+                priceGainPart: priceGainRounded,
+                divGainPart: divGainRounded,
+                totalGain: totalGainRounded,
+                totalGainSincePurchase,
+                yearlyGrowth: Math.round(yearlyGrowth),
+                annualDividend: Math.round(annualDiv),
+                cumulativeDivPaid: paidDivRounded,
+                noReinvestTotal: Math.round(noReinvestCapital),
+                projectedSharePriceNative: sharePriceNative
             });
+        };
 
-            // Calculate next year
-            const annualContribution = monthlyContribution * 12;
-            totalInvested += annualContribution;
+        pushYear(0, 0, capital * d);
 
-            // 1. Price Appreciation
-            currentCapital = currentCapital * (1 + priceAppreciation / 100);
+        for (let yr = 1; yr <= years; yr++) {
+            const startYearCapital = capital;
+            let yearContrib = 0;
+            let yearDivSum = 0;
 
-            // 2. New Money
-            currentCapital += annualContribution;
+            for (let mInYr = 1; mInYr <= 12; mInYr++) {
+                const absMonth = (yr - 1) * 12 + mInYr;
 
-            // 3. Dividends (if reinvested)
-            if (reinvest) {
-                const dividends = currentCapital * (dividendYield / 100); // Simplify: Dividends on new capital
-                currentCapital += dividends;
+                // Regular contribution at start of period
+                let contribThisMonth = 0;
+                if (contributionAmount > 0) {
+                    if (contributionInterval === 'monthly') {
+                        contribThisMonth = contributionAmount;
+                    } else if (contributionInterval === 'quarterly' && (mInYr - 1) % 3 === 0) {
+                        contribThisMonth = contributionAmount;
+                    } else if (contributionInterval === 'yearly' && mInYr === 1) {
+                        contribThisMonth = contributionAmount;
+                    }
+                }
+                if (contribThisMonth > 0) {
+                    invested += contribThisMonth;
+                    capital += contribThisMonth;
+                    noReinvestCapital += contribThisMonth;
+                    totalSavingsContrib += contribThisMonth;
+                    yearContrib += contribThisMonth;
+                }
+
+                // Optional dip / one-time lump sum injection
+                if (dipEffectiveMonth === absMonth) {
+                    const effectiveAdded = dipAmount * dipMultiplier;
+                    invested += dipAmount;
+                    capital += effectiveAdded;
+                    noReinvestCapital += effectiveAdded;
+                    noSavingsCapital += effectiveAdded;
+                    noSavingsNoReinvestCapital += effectiveAdded;
+                    cumulativePriceGain += (effectiveAdded - dipAmount);
+                    yearContrib += dipAmount;
+                }
+
+                // Monthly return (exact Kursgewinn + exact Dividendenrendite d/12)
+                const monthPriceGain = capital * mPrice;
+                const monthDiv = capital * mDivRate;
+
+                capital += monthPriceGain;
+                cumulativePriceGain += monthPriceGain;
+
+                if (reinvest) {
+                    capital += monthDiv;
+                    cumulativeDivReinvested += monthDiv;
+                } else {
+                    cumulativeDivPaid += monthDiv;
+                }
+                yearDivSum += monthDiv;
+
+                // Parallel non-reinvested portfolio (price appreciation only)
+                noReinvestCapital += noReinvestCapital * mPrice;
+
+                // Parallel portfolio without Sparrate (same returns, reinvest & dip)
+                const noSavPriceGain = noSavingsCapital * mPrice;
+                const noSavDiv = noSavingsCapital * mDivRate;
+                noSavingsCapital += noSavPriceGain;
+                if (reinvest) {
+                    noSavingsCapital += noSavDiv;
+                } else {
+                    noSavingsDivPaid += noSavDiv;
+                }
+                noSavingsNoReinvestCapital += noSavingsNoReinvestCapital * mPrice;
+            }
+
+            // Pure investment growth in this year (excluding fresh money added during the year)
+            const pureYearlyGrowth = (capital - startYearCapital) - yearContrib;
+            pushYear(yr, pureYearlyGrowth, yearDivSum);
+        }
+
+        // Dedicated Rücksetzer vs. Sofort comparison (isolated on dipAmount over the chosen horizon)
+        const effRateAnnual = Math.max(0.0001, (priceAppreciation + (reinvest ? dividendYield : 0)) / 100);
+        const sofortEnd = dipAmount * Math.pow(1 + effRateAnnual, years);
+        const remainingYears = Math.max(0, years - dipDelayMonths / 12);
+        const dipEnd = dipDelayMonths / 12 <= years
+            ? (dipAmount * dipMultiplier) * Math.pow(1 + effRateAnnual, remainingYears)
+            : dipAmount;
+        const dipDiff = dipEnd - sofortEnd;
+        const breakEvenMonths = dipDropPct > 0 && effRateAnnual > 0
+            ? (12 * Math.log(dipMultiplier)) / Math.log(1 + effRateAnnual)
+            : 0;
+
+        // Extra shares calculation if a single position with price/FX is selected
+        let extraSharesNow: number | null = null;
+        let sharesAtCurrent: number | null = null;
+        let sharesAtDip: number | null = null;
+        let dipTargetPriceNative: number | null = null;
+        if (activeSource?.currentPriceNative && activeSource.currentPriceNative > 0 && activeSource.fxToChf && activeSource.fxToChf > 0) {
+            const dipAmountNative = dipAmount / activeSource.fxToChf;
+            const targetPrice = activeSource.currentPriceNative * (1 - dipDropPct / 100);
+            dipTargetPriceNative = targetPrice;
+            sharesAtCurrent = dipAmountNative / activeSource.currentPriceNative;
+            sharesAtDip = targetPrice > 0 ? dipAmountNative / targetPrice : null;
+            if (sharesAtDip !== null) {
+                extraSharesNow = sharesAtDip - sharesAtCurrent;
             }
         }
-        return data;
-    }, [initialCapital, monthlyContribution, years, dividendYield, priceAppreciation, reinvest]);
 
-    const finalYear = projectionData[projectionData.length - 1];
-    const displayDividendYear = finalYear;
+        // Nachkauf-Dividenden-Rendite & neuer Misch-YoC (Einkauf vs. Nachkauf heute vs. Rücksetzer)
+        const dipBuyYieldPct = dividendYield > 0 ? dividendYield * dipMultiplier : 0;
+        const extraAnnualDivAtCurrent = dipAmount * (dividendYield / 100);
+        const extraAnnualDivAtDip = dipAmount * (dipBuyYieldPct / 100);
+        const baseAnnualDivNow = activeSource?.annualDividendChf && activeSource.annualDividendChf > 0
+            ? activeSource.annualDividendChf
+            : initialCapital * (dividendYield / 100);
+        const baseCostForYoC = originalInvested && originalInvested > 0 ? originalInvested : initialCapital;
+        const currentYoCPct = baseCostForYoC > 0 ? (baseAnnualDivNow / baseCostForYoC) * 100 : dividendYield;
+        const blendedYoCAtCurrent = (baseCostForYoC + dipAmount) > 0
+            ? ((baseAnnualDivNow + extraAnnualDivAtCurrent) / (baseCostForYoC + dipAmount)) * 100
+            : dividendYield;
+        const blendedYoCAtDip = (baseCostForYoC + dipAmount) > 0
+            ? ((baseAnnualDivNow + extraAnnualDivAtDip) / (baseCostForYoC + dipAmount)) * 100
+            : dipBuyYieldPct;
+
+        const depotGainWithoutSavingsRounded = Math.round(noSavingsCapital - (invested - totalSavingsContrib));
+        const divPaidWithoutSavingsRounded = Math.round(noSavingsDivPaid);
+        const gainWithoutSavingsRounded = depotGainWithoutSavingsRounded;
+        const divGainWithoutSavingsRounded = reinvest && d > 0
+            ? Math.min(Math.max(0, depotGainWithoutSavingsRounded), Math.round(Math.max(0, noSavingsCapital - noSavingsNoReinvestCapital)))
+            : 0;
+        const priceGainWithoutSavingsRounded = reinvest
+            ? Math.max(0, depotGainWithoutSavingsRounded - divGainWithoutSavingsRounded)
+            : depotGainWithoutSavingsRounded;
+        const finalRowObj = rows[rows.length - 1];
+
+        return {
+            rows,
+            finalRow: finalRowObj,
+            cumulativeDivReinvested: Math.round(cumulativeDivReinvested),
+            cumulativeDivPaid: Math.round(cumulativeDivPaid),
+            totalSavingsContrib: Math.round(totalSavingsContrib),
+            endCapitalWithoutSavings: Math.round(noSavingsCapital),
+            gainWithoutSavings: gainWithoutSavingsRounded,
+            priceGainWithoutSavings: priceGainWithoutSavingsRounded,
+            divGainWithoutSavings: divGainWithoutSavingsRounded,
+            divPaidWithoutSavings: divPaidWithoutSavingsRounded,
+            savingsEndDiff: Math.round(capital - noSavingsCapital),
+            savingsCompoundBonus: finalRowObj.totalGain - gainWithoutSavingsRounded,
+            reinvestAdvantage: finalRowObj.divGainPart,
+            dipComparison: {
+                sofortEnd: Math.round(sofortEnd),
+                dipEnd: Math.round(dipEnd),
+                diff: Math.round(dipDiff),
+                breakEvenMonths: Math.round(breakEvenMonths),
+                dipTargetPriceNative,
+                sharesAtCurrent,
+                sharesAtDip,
+                extraSharesNow,
+                dipBuyYieldPct,
+                extraAnnualDivAtCurrent: Math.round(extraAnnualDivAtCurrent),
+                extraAnnualDivAtDip: Math.round(extraAnnualDivAtDip),
+                currentYoCPct,
+                blendedYoCAtCurrent,
+                blendedYoCAtDip
+            }
+        };
+    }, [
+        initialCapital,
+        originalInvested,
+        contributionAmount,
+        contributionInterval,
+        years,
+        dividendYield,
+        priceAppreciation,
+        reinvest,
+        dipEnabled,
+        dipAmount,
+        dipDropPct,
+        dipDelayMonths,
+        activeSource
+    ]);
+
+    const finalRow = simulation.finalRow;
+    const gainSharePct = finalRow.capital > 0 ? (Math.max(0, finalRow.totalGain) / finalRow.capital) * 100 : 0;
+    const totalSinceOriginalCost = originalInvested && originalInvested > 0
+        ? finalRow.capital - (originalInvested + (finalRow.invested - initialCapital))
+        : null;
+    const yieldOnInvestedPct = finalRow.invested > 0 && finalRow.yearlyGrowth > 0
+        ? (finalRow.yearlyGrowth / finalRow.invested) * 100
+        : 0;
+
+    const existingProfitChf = originalInvested && originalInvested > 0 ? initialCapital - originalInvested : null;
+    const existingProfitPct = originalInvested && originalInvested > 0 ? ((initialCapital - originalInvested) / originalInvested) * 100 : null;
+
+    const hasPriorPositionDiff = existingProfitChf !== null && Math.abs(existingProfitChf) >= 1;
+
+    const visibleTableRows = useMemo(() => {
+        const includeStart = hasPriorPositionDiff;
+        if (showAllYears || years <= 10) {
+            return simulation.rows.filter(r => includeStart ? r.yearIndex >= 0 : r.yearIndex > 0);
+        }
+        const milestones = new Set([1, 2, 3, 5, 10, 15, 20, 25, 30, 40, 50, years]);
+        return simulation.rows.filter(r => (includeStart && r.yearIndex === 0) || (r.yearIndex > 0 && milestones.has(r.yearIndex)));
+    }, [simulation.rows, showAllYears, years, hasPriorPositionDiff]);
+
+    const activeGrowthPresets = isEffectivelyAccumulating ? ACCUMULATING_RETURN_PRESETS : DISTRIBUTING_GROWTH_PRESETS;
+    const growthPresetMatch = (target: number) => Math.abs(priceAppreciation - target) < 0.05;
 
     return (
-        <div className="p-5 rounded-xl bg-card border border-border shadow-sm">
-            <div className="flex items-center justify-between gap-2 flex-wrap mb-4">
-                <div className="flex items-center gap-2 text-primary">
-                    <Calculator className="size-5 shrink-0" />
-                    <h3 className="font-semibold text-lg">Zinseszins Projektion</h3>
+        <div className="p-4 sm:p-5 rounded-xl bg-card border border-border shadow-sm space-y-4">
+            {/* Header Row: Title + Portfolio Source Picker + Reset */}
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 flex-wrap">
+                    <div className="p-2 rounded-lg bg-primary/15 text-primary shrink-0">
+                        <Calculator className="size-5" />
+                    </div>
+                    <div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                            <h3 className="font-bold text-lg text-foreground leading-tight">Zinseszins Rechner</h3>
+                            <span
+                                className="h-6 px-2 py-0 rounded-md bg-blue-500/15 border border-blue-500/30 text-blue-600 dark:text-blue-400 text-xs font-bold inline-flex items-center justify-center leading-none"
+                                title={!isEffectivelyAccumulating
+                                    ? (reinvest
+                                        ? `Reinvest aktiv\nKursgewinn ${formatNumber(priceAppreciation, 1)} % + wieder angelegte Dividende ${formatNumber(dividendYield, 2)} %\n= effektiv ${formatNumber(totalAnnualRatePct, 1)} % p.a.`
+                                        : `Auszahlen aktiv\nDepot wächst mit ${formatNumber(priceAppreciation, 1)} % Kursgewinn p.a.\nZusätzlich fliessen ${formatNumber(dividendYield, 2)} % Dividende bar aufs Konto\n(= ${formatNumber(priceAppreciation + dividendYield, 2)} % Gesamtrendite).`)
+                                    : `Reines Kurswachstum ${formatNumber(priceAppreciation, 1)} % p.a.`}
+                            >
+                                {!isEffectivelyAccumulating
+                                    ? (reinvest
+                                        ? `Gesamt ${formatNumber(totalAnnualRatePct, 1)} % p.a. · Reinvest`
+                                        : `Depot ${formatNumber(priceAppreciation, 1)} % · Konto-Div. ${formatNumber(dividendYield, 2)} %`)
+                                    : `Gesamt ${formatNumber(totalAnnualRatePct, 1)} % p.a.`}
+                            </span>
+                            {loadedToast && (
+                                <span className="h-6 px-2 py-0 rounded-md bg-emerald-500/15 border border-emerald-500/35 text-emerald-600 dark:text-emerald-400 text-xs font-semibold inline-flex items-center justify-center gap-1 leading-none">
+                                    <Check className="size-3" />
+                                    <span>{loadedToast}</span>
+                                </span>
+                            )}
+                        </div>
+                        <p className="text-xs text-muted-foreground mt-0.5">
+                            Depot, einzelne ETFs oder Aktien direkt übernehmen – inkl. Sparrate, Reinvest und Rücksetzer-Check
+                        </p>
+                    </div>
                 </div>
-                {canLoadPortfolio && (
+
+                {/* Source Selector + Multi-Picker + Reset */}
+                <div className="flex items-center gap-2 w-full lg:w-auto lg:min-w-[520px]">
+                    {selectOptions.length > 0 && (
+                        <div className="flex-1 min-w-0 flex items-center gap-1.5">
+                            <Wallet className="size-4 text-primary shrink-0 hidden sm:block" />
+                            <CalculatorPresetSelect
+                                value={selectedSourceId === 'custom:multi' ? '' : selectedSourceId}
+                                onChange={handleSelectSource}
+                                options={selectOptions}
+                                placeholder={selectedSourceId === 'custom:multi'
+                                    ? `Eigene Auswahl · ${selectedPositionIds.length} Titel`
+                                    : 'Aus Bestand übernehmen · Depot, Dividenden, ETFs...'}
+                                ariaLabel="Bestandsposition oder Depot in Zinseszins-Rechner laden"
+                                menuClassName="sm:left-auto sm:right-0 sm:w-[440px] lg:w-[480px] max-w-[calc(100vw-2rem)]"
+                            />
+                        </div>
+                    )}
+                    {positionMetas.length > 0 && (
+                        <button
+                            ref={multiToggleRef}
+                            type="button"
+                            onClick={() => setIsMultiPickerOpen(v => !v)}
+                            aria-expanded={isMultiPickerOpen}
+                            title={'Einzelne oder mehrere Dividenden-Aktien\n& ETFs aus dem Bestand kombinieren'}
+                            className={cn(
+                                "h-8 px-2.5 py-0 rounded-lg border text-xs font-semibold inline-flex items-center justify-center gap-1.5 leading-none transition-colors cursor-pointer shrink-0 whitespace-nowrap shadow-xs",
+                                isMultiPickerOpen || selectedSourceId === 'custom:multi'
+                                    ? "bg-blue-600 text-white border-blue-500"
+                                    : "bg-white hover:bg-slate-50 border-slate-300 hover:border-slate-400 dark:bg-slate-900/85 dark:hover:bg-slate-800/95 dark:border-slate-500/75 dark:hover:border-blue-400/70 text-foreground"
+                            )}
+                        >
+                            <ListChecks className="size-3.5" />
+                            <span>
+                                {selectedPositionIds.length > 1 ? `Auswahl ${selectedPositionIds.length}` : 'Multi-Auswahl'}
+                            </span>
+                            {isMultiPickerOpen ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+                        </button>
+                    )}
                     <button
                         type="button"
-                        onClick={handleLoadPortfolioValues}
-                        title={`Übernimmt Depotwert ${Math.round(portfolioBaseCapital).toLocaleString('de-CH')} CHF und Dividendenrendite ${portfolioYield.toFixed(2)}%`}
-                        className={cn(
-                            "h-7 inline-flex items-center justify-center leading-none gap-1.5 px-2.5 py-0 rounded-lg border text-xs font-semibold transition-all cursor-pointer whitespace-nowrap active:scale-95",
-                            loadedFeedback
-                                ? "bg-green-500/15 border-green-500/40 text-green-600 dark:text-green-400"
-                                : "bg-muted/40 hover:bg-primary/10 border-border/80 hover:border-primary/40 text-foreground hover:text-primary"
-                        )}
+                        onClick={handleResetDefaults}
+                        title="Standardwerte wiederherstellen"
+                        className="h-8 px-2.5 py-0 rounded-lg border bg-white hover:bg-slate-50 border-slate-300 hover:border-slate-400 dark:bg-slate-900/85 dark:hover:bg-slate-800/95 dark:border-slate-500/75 dark:hover:border-blue-400/70 text-foreground text-xs font-semibold inline-flex items-center justify-center gap-1.5 leading-none transition-colors cursor-pointer shrink-0 shadow-xs"
                     >
-                        {loadedFeedback ? <Check className="size-3.5" /> : <Wallet className="size-3.5" />}
-                        <span>{loadedFeedback ? 'Depot-Werte geladen' : 'Depot-Werte laden'}</span>
-                    </button>
-                )}
-            </div>
-
-            {/* Compact Inputs for Projection */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-6">
-                <div className="space-y-1">
-                    <label className="text-xs font-medium text-muted-foreground">Startkapital</label>
-                    <input
-                        type="number"
-                        value={initialCapital}
-                        onChange={(e) => setInitialCapital(Number(e.target.value))}
-                        onKeyDown={preventArrowStep}
-                        onFocus={(e) => e.target.select()}
-                        className="w-full px-2 py-1.5 text-sm rounded border border-input bg-background/50 text-right no-spinner"
-                    />
-                </div>
-                <div className="space-y-1">
-                    <label className="text-xs font-medium text-muted-foreground">Sparrate / Mt.</label>
-                    <input
-                        type="number"
-                        value={monthlyContribution}
-                        onChange={(e) => setMonthlyContribution(Number(e.target.value))}
-                        onKeyDown={preventArrowStep}
-                        onFocus={(e) => e.target.select()}
-                        className="w-full px-2 py-1.5 text-sm rounded border border-input bg-background/50 text-right no-spinner"
-                    />
-                </div>
-                <div className="space-y-1">
-                    <label className="text-xs font-medium text-muted-foreground">Jahre</label>
-                    <input
-                        type="number"
-                        value={years}
-                        onChange={(e) => setYears(Number(e.target.value))}
-                        onKeyDown={preventArrowStep}
-                        onFocus={(e) => e.target.select()}
-                        className="w-full px-2 py-1.5 text-sm rounded border border-input bg-background/50 text-right no-spinner"
-                    />
-                </div>
-                <div className="space-y-1">
-                    <label className="text-xs font-medium text-muted-foreground">Div. Rendite %</label>
-                    <input
-                        type="number"
-                        step="0.1"
-                        value={dividendYield}
-                        onChange={(e) => setDividendYield(Number(e.target.value))}
-                        onKeyDown={preventArrowStep}
-                        onFocus={(e) => e.target.select()}
-                        className="w-full px-2 py-1.5 text-sm rounded border border-input bg-background/50 text-right no-spinner"
-                    />
-                </div>
-                <div className="space-y-1">
-                    <label className="text-xs font-medium text-muted-foreground">Kursgewinn %</label>
-                    <input
-                        type="number"
-                        step="0.1"
-                        value={priceAppreciation}
-                        onChange={(e) => setPriceAppreciation(Number(e.target.value))}
-                        onKeyDown={preventArrowStep}
-                        onFocus={(e) => e.target.select()}
-                        className="w-full px-2 py-1.5 text-sm rounded border border-input bg-background/50 text-right no-spinner"
-                    />
-                </div>
-                <div className="space-y-1">
-                    <label className="text-xs font-medium text-muted-foreground">Reinvest?</label>
-                    <button
-                        onClick={() => setReinvest(!reinvest)}
-                        className={cn(
-                            "w-full py-1.5 text-xs rounded border transition-colors",
-                            reinvest ? 'bg-primary/20 border-primary text-primary font-bold' : 'bg-background border-input text-muted-foreground'
-                        )}
-                    >
-                        {reinvest ? 'JA' : 'NEIN'}
+                        <RotateCcw className="size-3.5" />
+                        <span className="hidden sm:inline">Reset</span>
                     </button>
                 </div>
             </div>
 
-            <div className="h-[300px] w-full min-h-[300px] min-w-0">
-                {hasMounted && (
-                    <ResponsiveContainer width="100%" height="100%" debounce={100} minWidth={1} minHeight={1}>
-                        <AreaChart data={projectionData} margin={{ top: 5, right: 0, left: 0, bottom: 0 }}>
-                            <defs>
-                                <linearGradient id="colorCapital" x1="0" y1="0" x2="0" y2="1">
-                                    <stop offset="5%" stopColor="hsl(var(--primary))" stopOpacity={0.3} />
-                                    <stop offset="95%" stopColor="hsl(var(--primary))" stopOpacity={0} />
-                                </linearGradient>
-                            </defs>
-                            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
-                            <XAxis dataKey="year" stroke="hsl(var(--muted-foreground))" fontSize={12} tickLine={false} axisLine={false} />
-                            <YAxis stroke="hsl(var(--muted-foreground))" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(val) => `${(val / 1000).toFixed(0)}k`} />
-                            <Tooltip
-                                contentStyle={{ backgroundColor: 'hsl(var(--popover))', borderColor: 'hsl(var(--border))', borderRadius: '8px', fontSize: '12px' }}
-                                formatter={(val: number) => val.toLocaleString('de-CH', { style: 'currency', currency: 'CHF', maximumFractionDigits: 0 })}
+            {/* Collapsible Multi-Select Portfolio Picker (especially for Dividend Stocks & ETFs) */}
+            {isMultiPickerOpen && positionMetas.length > 0 && (
+                <div
+                    ref={multiPickerRef}
+                    className="p-3 rounded-xl border border-blue-500/45 bg-muted/25 dark:bg-slate-900/55 space-y-2.5"
+                >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                            {([
+                                { key: 'dividends', label: 'Nur Dividenden' },
+                                { key: 'div_stocks', label: 'Div.-Aktien' },
+                                { key: 'div_etfs', label: 'Div.-ETFs' },
+                                { key: 'all', label: 'Alle Bestandstitel' }
+                            ] as Array<{ key: MultiPickerFilter; label: string }>).map(tab => (
+                                <button
+                                    key={tab.key}
+                                    type="button"
+                                    onClick={() => setMultiFilter(tab.key)}
+                                    className={cn(
+                                        "h-7 px-2.5 py-0 rounded-lg border text-xs font-semibold inline-flex items-center justify-center leading-none transition-colors cursor-pointer whitespace-nowrap",
+                                        multiFilter === tab.key
+                                            ? "bg-blue-600 text-white border-blue-500"
+                                            : "bg-white hover:bg-slate-50 border-slate-300 dark:bg-slate-900/85 dark:hover:bg-slate-800 dark:border-slate-600/75 text-foreground"
+                                    )}
+                                >
+                                    {tab.label}
+                                </button>
+                            ))}
+                        </div>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                            <button
+                                type="button"
+                                onClick={() => applyCustomSelection(filteredPickerMetas.map(m => m.positionId!).filter(Boolean))}
+                                className="h-7 px-2.5 py-0 rounded-lg border border-slate-300 dark:border-slate-600/75 bg-white hover:bg-slate-50 dark:bg-slate-900/85 dark:hover:bg-slate-800 text-xs font-semibold text-foreground inline-flex items-center justify-center leading-none transition-colors cursor-pointer whitespace-nowrap"
+                            >
+                                Alle {filteredPickerMetas.length} wählen
+                            </button>
+                            {(selectedPositionIds.length > 0 || selectedSourceId.startsWith('pos:')) && (
+                                <button
+                                    type="button"
+                                    onClick={() => applyCustomSelection([])}
+                                    className="h-7 px-2.5 py-0 rounded-lg border border-slate-300 dark:border-slate-600/75 bg-white hover:bg-slate-50 dark:bg-slate-900/85 dark:hover:bg-slate-800 text-xs font-semibold text-muted-foreground hover:text-foreground inline-flex items-center justify-center leading-none transition-colors cursor-pointer whitespace-nowrap"
+                                >
+                                    Leeren
+                                </button>
+                            )}
+                            <button
+                                type="button"
+                                onClick={() => setIsMultiPickerOpen(false)}
+                                title={'Auswahl übernehmen und\nMulti-Auswahl einklappen'}
+                                className="h-7 px-2.5 py-0 rounded-lg border border-emerald-500 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center justify-center gap-1 leading-none transition-colors cursor-pointer whitespace-nowrap shadow-xs"
+                            >
+                                <ChevronUp className="size-3.5" />
+                                <span>Fertig</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    {filteredPickerMetas.length === 0 ? (
+                        <div className="text-xs text-muted-foreground py-2 text-center">
+                            Keine Titel in dieser Filter-Auswahl vorhanden.
+                        </div>
+                    ) : (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2 max-h-56 overflow-y-auto pr-0.5">
+                            {filteredPickerMetas.map(m => {
+                                const pid = m.positionId!;
+                                const isChecked = selectedPositionIds.includes(pid) || selectedSourceId === m.id;
+                                const showYoCDiff = m.hasDividend && Math.abs(m.yieldOnCost - m.dividendYield) > 0.05;
+                                return (
+                                    <button
+                                        key={m.id}
+                                        type="button"
+                                        onClick={() => toggleMultiPosition(pid)}
+                                        className={cn(
+                                            "p-2 rounded-lg border text-left transition-colors cursor-pointer flex items-start justify-between gap-2",
+                                            isChecked
+                                                ? "bg-blue-500/15 border-blue-500/60 text-foreground"
+                                                : "bg-background/80 hover:bg-muted/60 border-slate-300/80 dark:border-slate-600/65 dark:bg-slate-900/70 dark:hover:bg-slate-800/80 text-foreground"
+                                        )}
+                                    >
+                                        <div className="flex items-start gap-2 min-w-0">
+                                            <span className={cn(
+                                                "mt-0.5 size-4 rounded border inline-flex items-center justify-center shrink-0 transition-colors",
+                                                isChecked
+                                                    ? "bg-blue-600 border-blue-500 text-white"
+                                                    : "bg-background dark:bg-slate-900 border-slate-400 dark:border-slate-500"
+                                            )}>
+                                                {isChecked && <Check className="size-3" />}
+                                            </span>
+                                            <div className="min-w-0">
+                                                <div className="text-xs font-bold truncate leading-tight">{m.label}</div>
+                                                <div className="text-xs font-mono text-muted-foreground truncate mt-0.5">
+                                                    {m.symbol} · {formatCHF(m.currentValueChf)}
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div className="text-right shrink-0 tabular-nums">
+                                            {m.hasDividend ? (
+                                                <>
+                                                    <div className="text-xs font-bold text-emerald-600 dark:text-emerald-400 leading-tight">
+                                                        {m.yieldOnCost.toFixed(2)} %
+                                                    </div>
+                                                    {showYoCDiff && (
+                                                        <div className="text-xs text-amber-600 dark:text-amber-400 leading-tight mt-0.5">
+                                                            Kurs {m.dividendYield.toFixed(2)} %
+                                                        </div>
+                                                    )}
+                                                </>
+                                            ) : (
+                                                <span className="text-xs text-muted-foreground">
+                                                    {m.isAccumulating ? 'Acc' : '0 %'}
+                                                </span>
+                                            )}
+                                        </div>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    )}
+                </div>
+            )}
+
+            {/* Active Position Context Banner (when a portfolio item/group/multi is loaded) */}
+            {activeSource && (
+                <div className="px-3.5 py-2.5 rounded-xl bg-muted/35 dark:bg-slate-900/45 border border-slate-300/80 dark:border-slate-600/60 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0 flex-1 flex-wrap">
+                        {activeSource.positionId && (
+                            activeSource.stockId ? (
+                                <Link
+                                    to={`/stock/${encodeURIComponent(activeSource.stockId)}?from=exchange-rates`}
+                                    title={`Zur Detailansicht\n${activeSource.label}`}
+                                    className="shrink-0 rounded-lg hover:opacity-85 transition-opacity focus:outline-none focus:ring-2 focus:ring-primary/40"
+                                >
+                                    <Logo
+                                        url={activeSource.logoUrl}
+                                        alt={activeSource.label}
+                                        fallback={(activeSource.symbol || activeSource.label).slice(0, 2)}
+                                        size="size-9"
+                                    />
+                                </Link>
+                            ) : (
+                                <Logo
+                                    url={activeSource.logoUrl}
+                                    alt={activeSource.label}
+                                    fallback={(activeSource.symbol || activeSource.label).slice(0, 2)}
+                                    size="size-9"
+                                    className="shrink-0"
+                                />
+                            )
+                        )}
+                        <div className="flex flex-col gap-1 min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                                {activeSource.stockId ? (
+                                    <Link
+                                        to={`/stock/${encodeURIComponent(activeSource.stockId)}?from=exchange-rates`}
+                                        title={`Zur Detailansicht\n${activeSource.label}`}
+                                        className="text-base sm:text-lg font-extrabold text-foreground hover:text-primary tracking-tight leading-snug transition-colors"
+                                    >
+                                        {activeSource.label}
+                                    </Link>
+                                ) : (
+                                    <span className="text-base sm:text-lg font-extrabold text-foreground tracking-tight leading-snug">
+                                        {activeSource.label}
+                                    </span>
+                                )}
+                                {activeSource.stockId && activeSource.symbol ? (
+                                    <Link
+                                        to={`/stock/${encodeURIComponent(activeSource.stockId)}?from=exchange-rates`}
+                                        title={`Zur Detailansicht\n${activeSource.label}`}
+                                        className="h-6 px-2 py-0 rounded-md font-mono text-xs font-bold bg-background border border-border text-foreground hover:border-primary/60 hover:text-primary hover:bg-primary/5 inline-flex items-center justify-center leading-none shrink-0 transition-colors cursor-pointer"
+                                    >
+                                        {activeSource.symbol}
+                                    </Link>
+                                ) : activeSource.linkedStocks && activeSource.linkedStocks.length > 0 ? (
+                                    <div className="flex items-center gap-1 flex-wrap">
+                                        {activeSource.linkedStocks.slice(0, 4).map(item => (
+                                            <Link
+                                                key={item.stockId}
+                                                to={`/stock/${encodeURIComponent(item.stockId)}?from=exchange-rates`}
+                                                title={`Zur Detailansicht\n${item.label}`}
+                                                className="h-6 px-2 py-0 rounded-md font-mono text-xs font-bold bg-background border border-border text-foreground hover:border-primary/60 hover:text-primary hover:bg-primary/5 inline-flex items-center justify-center leading-none shrink-0 transition-colors cursor-pointer"
+                                            >
+                                                {item.symbol}
+                                            </Link>
+                                        ))}
+                                        {activeSource.linkedStocks.length > 4 && (
+                                            <span className="h-6 px-2 py-0 rounded-md font-mono text-xs font-bold bg-background border border-border text-muted-foreground inline-flex items-center justify-center leading-none shrink-0">
+                                                +{activeSource.linkedStocks.length - 4}
+                                            </span>
+                                        )}
+                                    </div>
+                                ) : activeSource.symbol ? (
+                                    <span className="h-6 px-2 py-0 rounded-md font-mono text-xs font-bold bg-background border border-border text-foreground inline-flex items-center justify-center leading-none shrink-0">
+                                        {activeSource.symbol}
+                                    </span>
+                                ) : null}
+                                {activeSource.shares && (
+                                    <span className="text-xs sm:text-sm font-semibold text-muted-foreground tabular-nums">
+                                        {formatNumber(activeSource.shares, activeSource.shares % 1 === 0 ? 0 : 2)} Stk.
+                                    </span>
+                                )}
+                            </div>
+                            <div className="flex items-center gap-1.5 flex-wrap tabular-nums">
+                                {activeSource.isEtf && (
+                                    <span className={cn(
+                                        "h-6 px-2 py-0 rounded-md text-xs font-semibold border inline-flex items-center justify-center leading-none",
+                                        activeSource.isAccumulating
+                                            ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/35"
+                                            : "bg-blue-500/15 text-blue-600 dark:text-blue-400 border-blue-500/35"
+                                    )}>
+                                        {activeSource.isAccumulating ? 'Thesaurierend · Dividenden im Kurs' : 'Ausschüttend'}
+                                    </span>
+                                )}
+                                {activeSource.hasDividend && (
+                                    <>
+                                        <span
+                                            className="h-6 px-2 py-0 rounded-md text-xs font-bold border bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/35 inline-flex items-center justify-center leading-none"
+                                            title={'Dividendenrendite auf deinen Kaufkurs\nHeutige Jahresdividende bezogen auf\ndeinen ursprünglichen Kaufpreis.'}
+                                        >
+                                            Div. % Kauf {activeSource.yieldOnCost.toFixed(2)} %
+                                        </span>
+                                        <span
+                                            className="h-6 px-2 py-0 rounded-md text-xs font-bold border bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/35 inline-flex items-center justify-center leading-none"
+                                            title={'Aktuelle Dividendenrendite zum heutigen Kurs\nGilt für Nachkäufe und Sparraten – ergibt auf\nden heutigen Marktwert dieselbe CHF-Dividende\nwie Div. % Kauf auf deinen ursprünglichen Einsatz.'}
+                                        >
+                                            Div. % Nachkauf Kurs {activeSource.dividendYield.toFixed(2)} %
+                                        </span>
+                                    </>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                    <div className="flex items-center gap-3 flex-wrap tabular-nums text-xs sm:text-sm shrink-0">
+                        {originalInvested && originalInvested > 0 && existingProfitChf !== null && existingProfitPct !== null && (
+                            <>
+                                <span className="text-muted-foreground">
+                                    Einsatz: <strong className="text-foreground font-mono">{formatCHF(originalInvested)}</strong>
+                                </span>
+                                <span className={cn(
+                                    "font-bold font-mono",
+                                    existingProfitChf >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-500"
+                                )}>
+                                    Bisher {formatSignedCHF(existingProfitChf)} · {existingProfitPct.toFixed(1)} %
+                                </span>
+                            </>
+                        )}
+                        <button
+                            type="button"
+                            onClick={handleReloadActiveSource}
+                            title={`Aktuelle Werte für ${activeSource.symbol || activeSource.label}\naus dem Bestand neu einlesen`}
+                            className="h-7 px-2.5 py-0 rounded-lg border border-blue-500/45 bg-blue-500/15 hover:bg-blue-500/25 text-blue-600 dark:text-blue-300 text-xs font-semibold inline-flex items-center justify-center gap-1.5 leading-none transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                        >
+                            <RefreshCw className={cn("size-3.5", isReloadingSource && "animate-spin")} />
+                            <span>Neu laden</span>
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            {/* Quick Scenario & Horizon Bar (uniform h-7 buttons) */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-xs font-semibold text-muted-foreground mr-0.5">
+                        {isEffectivelyAccumulating ? 'Rendite p.a.:' : 'Kursgewinn p.a.:'}
+                    </span>
+                    {activeGrowthPresets.map(preset => (
+                        <button
+                            key={preset.priceGrowth}
+                            type="button"
+                            onClick={() => handleApplyGrowthPreset(preset.priceGrowth)}
+                            title={isEffectivelyAccumulating
+                                ? `Setzt jährliches Wachstum auf ${formatNumber(preset.priceGrowth, 1)} % p.a.`
+                                : `Setzt Kursgewinn p.a. direkt auf ${formatNumber(preset.priceGrowth, 1)} %\nZusammen mit ${formatNumber(dividendYield, 2)} % Dividende\n= ${formatNumber(preset.priceGrowth + dividendYield, 2)} % Gesamtrendite p.a.`}
+                            className={cn(
+                                "h-7 px-2.5 py-0 rounded-lg border text-xs font-semibold inline-flex items-center justify-center leading-none transition-colors cursor-pointer whitespace-nowrap",
+                                growthPresetMatch(preset.priceGrowth)
+                                    ? "bg-blue-600 text-white border-blue-500 shadow-xs"
+                                    : "bg-white hover:bg-slate-50 border-slate-300 dark:bg-slate-900/75 dark:hover:bg-slate-800 dark:border-slate-600/70 text-foreground"
+                            )}
+                        >
+                            {preset.label}
+                        </button>
+                    ))}
+                </div>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-xs font-semibold text-muted-foreground mr-0.5">Laufzeit:</span>
+                    {YEAR_PRESETS.map(y => (
+                        <button
+                            key={y}
+                            type="button"
+                            onClick={() => setYearsStr(String(y))}
+                            className={cn(
+                                "h-7 px-2.5 py-0 rounded-lg border text-xs font-semibold inline-flex items-center justify-center leading-none transition-colors cursor-pointer whitespace-nowrap tabular-nums",
+                                years === y
+                                    ? "bg-blue-600 text-white border-blue-500 shadow-xs"
+                                    : "bg-white hover:bg-slate-50 border-slate-300 dark:bg-slate-900/75 dark:hover:bg-slate-800 dark:border-slate-600/70 text-foreground"
+                            )}
+                        >
+                            {y} J
+                        </button>
+                    ))}
+                </div>
+            </div>
+
+            {/* Primary Inputs Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+                {/* 1. Startkapital */}
+                <div className="space-y-1 lg:col-span-2">
+                    <div className="h-5 flex items-center justify-between gap-1">
+                        <label className="text-xs font-semibold text-foreground leading-none">
+                            Startkapital CHF
+                        </label>
+                    </div>
+                    <div className="relative">
+                        <input
+                            type="text"
+                            inputMode="decimal"
+                            value={initialCapitalStr}
+                            onChange={(e) => {
+                                setInitialCapitalStr(e.target.value);
+                                if (selectedSourceId) setSelectedSourceId('');
+                                if (selectedPositionIds.length > 0) setSelectedPositionIds([]);
+                                if (originalInvested !== null) setOriginalInvested(null);
+                            }}
+                            onKeyDown={preventArrowStep}
+                            onFocus={(e) => e.target.select()}
+                            className="w-full h-9 pl-2.5 pr-11 text-sm font-mono font-semibold rounded-lg border border-slate-300 dark:border-slate-600/75 bg-background/70 dark:bg-slate-900/80 text-foreground text-right focus:outline-none focus:ring-2 focus:ring-primary/30"
+                        />
+                        <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground pointer-events-none">
+                            CHF
+                        </span>
+                    </div>
+                </div>
+
+                {/* 2. Sparrate + Stepper Arrows (0, 50, 100, 200, 250, 500, 750, 1000...) + Interval Toggle */}
+                <div className="space-y-1 lg:col-span-3">
+                    <div className="h-5 flex items-center justify-between gap-2">
+                        <label className="text-xs font-semibold text-foreground leading-none">
+                            Sparrate CHF
+                        </label>
+                        <span className="text-xs text-muted-foreground tabular-nums leading-none whitespace-nowrap">
+                            {annualContribution > 0
+                                ? `${formatCHF(annualContribution)} / Jahr${years > 1 ? ` · ${years} Jahre: ${formatCHF(simulation.totalSavingsContrib)}` : ''}`
+                                : 'Keine Sparrate'}
+                        </span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                        <div className="relative flex-1 min-w-0 flex items-center">
+                            <input
+                                type="text"
+                                inputMode="decimal"
+                                value={contributionStr}
+                                onChange={(e) => setContributionStr(e.target.value)}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'ArrowUp') {
+                                        e.preventDefault();
+                                        stepContribution(1);
+                                    } else if (e.key === 'ArrowDown') {
+                                        e.preventDefault();
+                                        stepContribution(-1);
+                                    }
+                                }}
+                                onFocus={(e) => e.target.select()}
+                                className="w-full h-9 pl-2.5 pr-[4.5rem] text-sm font-mono font-semibold rounded-lg border border-slate-300 dark:border-slate-600/75 bg-background/70 dark:bg-slate-900/80 text-foreground text-right focus:outline-none focus:ring-2 focus:ring-primary/30"
                             />
-                            <Area type="monotone" dataKey="capital" stroke="hsl(var(--primary))" fill="url(#colorCapital)" />
-                        </AreaChart>
-                    </ResponsiveContainer>
+                            <span className="absolute right-9 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground pointer-events-none">
+                                CHF
+                            </span>
+                            <div className="absolute right-0.5 top-0.5 bottom-0.5 w-7 flex flex-col border-l border-slate-300/80 dark:border-slate-600/70 rounded-r-md overflow-hidden">
+                                <button
+                                    type="button"
+                                    onClick={() => stepContribution(1)}
+                                    title={'Sparrate erhöhen\nStufen: 50 · 100 · 200 · 250 · 500 · 750 · 1\'000'}
+                                    aria-label="Sparrate erhöhen"
+                                    className="flex-1 flex items-center justify-center text-foreground/75 hover:text-foreground hover:bg-slate-200/80 dark:hover:bg-slate-700/80 transition-colors cursor-pointer"
+                                >
+                                    <ChevronUp className="size-3.5" />
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => stepContribution(-1)}
+                                    disabled={contributionAmount <= 0}
+                                    title={'Sparrate verringern\nStufen: 1\'000 · 750 · 500 · 250 · 200 · 100 · 50 · 0'}
+                                    aria-label="Sparrate verringern"
+                                    className="flex-1 flex items-center justify-center border-t border-slate-300/70 dark:border-slate-600/60 text-foreground/75 hover:text-foreground hover:bg-slate-200/80 dark:hover:bg-slate-700/80 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                                >
+                                    <ChevronDown className="size-3.5" />
+                                </button>
+                            </div>
+                        </div>
+                        <div className="inline-flex rounded-lg border border-slate-300 dark:border-slate-600/75 bg-muted/40 dark:bg-slate-900/80 p-0.5 h-9 shrink-0">
+                            {(['monthly', 'quarterly', 'yearly'] as ContributionInterval[]).map(iv => (
+                                <button
+                                    key={iv}
+                                    type="button"
+                                    onClick={() => setContributionInterval(iv)}
+                                    className={cn(
+                                        "h-full px-2 py-0 rounded-md text-xs font-semibold inline-flex items-center justify-center leading-none transition-colors cursor-pointer whitespace-nowrap",
+                                        contributionInterval === iv
+                                            ? "bg-blue-600 text-white shadow-2xs"
+                                            : "text-foreground/80 hover:text-foreground hover:bg-muted"
+                                    )}
+                                >
+                                    {INTERVAL_META[iv].short}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+
+                {/* 3. Jahre (with Up/Down stepper arrows for 1-50 J) */}
+                <div className="space-y-1 lg:col-span-2">
+                    <div className="h-5 flex items-center justify-between gap-1">
+                        <label className="text-xs font-semibold text-foreground leading-none">
+                            Jahre
+                        </label>
+                    </div>
+                    <div className="relative flex items-center">
+                        <input
+                            type="text"
+                            inputMode="numeric"
+                            value={yearsStr}
+                            onChange={(e) => setYearsStr(e.target.value)}
+                            onKeyDown={(e) => {
+                                if (e.key === 'ArrowUp') {
+                                    e.preventDefault();
+                                    setYearsStr(String(Math.min(50, years + 1)));
+                                } else if (e.key === 'ArrowDown') {
+                                    e.preventDefault();
+                                    setYearsStr(String(Math.max(1, years - 1)));
+                                }
+                            }}
+                            onFocus={(e) => e.target.select()}
+                            className="w-full h-9 pl-2.5 pr-14 text-sm font-mono font-semibold rounded-lg border border-slate-300 dark:border-slate-600/75 bg-background/70 dark:bg-slate-900/80 text-foreground text-right focus:outline-none focus:ring-2 focus:ring-primary/30"
+                        />
+                        <span className="absolute right-9 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground pointer-events-none">
+                            J
+                        </span>
+                        <div className="absolute right-0.5 top-0.5 bottom-0.5 w-7 flex flex-col border-l border-slate-300/80 dark:border-slate-600/70 rounded-r-md overflow-hidden">
+                            <button
+                                type="button"
+                                onClick={() => setYearsStr(String(Math.min(50, years + 1)))}
+                                disabled={years >= 50}
+                                title="1 Jahr erhöhen"
+                                aria-label="1 Jahr erhöhen"
+                                className="flex-1 flex items-center justify-center text-foreground/75 hover:text-foreground hover:bg-slate-200/80 dark:hover:bg-slate-700/80 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                            >
+                                <ChevronUp className="size-3.5" />
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setYearsStr(String(Math.max(1, years - 1)))}
+                                disabled={years <= 1}
+                                title="1 Jahr verringern"
+                                aria-label="1 Jahr verringern"
+                                className="flex-1 flex items-center justify-center border-t border-slate-300/70 dark:border-slate-600/60 text-foreground/75 hover:text-foreground hover:bg-slate-200/80 dark:hover:bg-slate-700/80 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                            >
+                                <ChevronDown className="size-3.5" />
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                {/* 4. Kursgewinn % */}
+                <div className="space-y-1 lg:col-span-2">
+                    <div className="h-5 flex items-center justify-between gap-1">
+                        <label className="text-xs font-semibold text-foreground leading-none">
+                            Kursgewinn % p.a.
+                        </label>
+                    </div>
+                    <div className="relative">
+                        <input
+                            type="text"
+                            inputMode="decimal"
+                            value={priceAppreciationStr}
+                            onChange={(e) => setPriceAppreciationStr(e.target.value)}
+                            onKeyDown={preventArrowStep}
+                            onFocus={(e) => e.target.select()}
+                            className="w-full h-9 pl-2.5 pr-7 text-sm font-mono font-semibold rounded-lg border border-slate-300 dark:border-slate-600/75 bg-background/70 dark:bg-slate-900/80 text-foreground text-right focus:outline-none focus:ring-2 focus:ring-primary/30"
+                        />
+                        <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground pointer-events-none">
+                            %
+                        </span>
+                    </div>
+                </div>
+
+                {/* 5. Div. Rendite % + clear Auszahlen | Reinvest segmented toggle */}
+                <div className="space-y-1 lg:col-span-3">
+                    <div className="h-5 flex items-center justify-between gap-1">
+                        <label className="text-xs font-semibold text-foreground leading-none">
+                            Div. Rendite %
+                        </label>
+                        {!isEffectivelyAccumulating && (
+                            <span className="text-xs text-muted-foreground leading-none whitespace-nowrap">
+                                {reinvest ? 'Wieder anlegen' : 'Aufs Konto'}
+                            </span>
+                        )}
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                        <div className="relative flex-1 min-w-0">
+                            <input
+                                type="text"
+                                inputMode="decimal"
+                                value={dividendYieldStr}
+                                onChange={(e) => setDividendYieldStr(e.target.value)}
+                                onKeyDown={preventArrowStep}
+                                onFocus={(e) => e.target.select()}
+                                className="w-full h-9 pl-2.5 pr-7 text-sm font-mono font-semibold rounded-lg border border-slate-300 dark:border-slate-600/75 bg-background/70 dark:bg-slate-900/80 text-foreground text-right focus:outline-none focus:ring-2 focus:ring-primary/30"
+                            />
+                            <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground pointer-events-none">
+                                %
+                            </span>
+                        </div>
+                        {!isEffectivelyAccumulating && (
+                            <div className="inline-flex rounded-lg border border-slate-300 dark:border-slate-600/75 bg-muted/40 dark:bg-slate-900/80 p-0.5 h-9 shrink-0">
+                                <button
+                                    type="button"
+                                    onClick={() => setReinvest(false)}
+                                    title={'Standard für Ausschütter\nDividenden werden bar aufs Konto ausgezahlt\nund nicht automatisch wieder angelegt.'}
+                                    className={cn(
+                                        "h-full px-2 py-0 rounded-md text-xs font-semibold inline-flex items-center justify-center leading-none transition-colors cursor-pointer whitespace-nowrap",
+                                        !reinvest
+                                            ? "bg-amber-600 text-white shadow-2xs"
+                                            : "text-foreground/80 hover:text-foreground hover:bg-muted"
+                                    )}
+                                >
+                                    Auszahlen
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setReinvest(true)}
+                                    title={'Dividenden-Reinvest (DRIP)\nAusschüttungen werden sofort wieder angelegt\nund erzeugen zusätzlichen Zinseszins.'}
+                                    className={cn(
+                                        "h-full px-2 py-0 rounded-md text-xs font-semibold inline-flex items-center justify-center leading-none transition-colors cursor-pointer whitespace-nowrap",
+                                        reinvest
+                                            ? "bg-emerald-600 text-white shadow-2xs"
+                                            : "text-foreground/80 hover:text-foreground hover:bg-muted"
+                                    )}
+                                >
+                                    Reinvest
+                                </button>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            </div>
+
+            {/* Optional Einmal-Zukauf / Rücksetzer-Check (Collapsible) */}
+            <div className={cn(
+                "rounded-xl border overflow-hidden transition-colors",
+                dipEnabled
+                    ? "border-amber-500/35 bg-amber-500/5"
+                    : "border-slate-500/30 bg-muted/30 hover:border-amber-500/35"
+            )}>
+                <div className="px-3 py-2 flex items-center justify-between gap-2 flex-wrap">
+                    <button
+                        type="button"
+                        onClick={() => setDipEnabled(v => !v)}
+                        className="inline-flex items-center gap-2 text-xs font-semibold text-foreground cursor-pointer"
+                    >
+                        <span className={cn(
+                            "size-4 rounded border inline-flex items-center justify-center transition-colors",
+                            dipEnabled
+                                ? "bg-blue-600 border-blue-500 text-white"
+                                : "bg-background dark:bg-slate-900 border-slate-400 dark:border-slate-500"
+                        )}>
+                            {dipEnabled && <Check className="size-3" />}
+                        </span>
+                        <ArrowDownRight className="size-4 text-amber-500 shrink-0" />
+                        <span>Einmal-Zukauf & Rücksetzer-Check</span>
+                        <span className="text-muted-foreground font-normal hidden sm:inline">
+                            Sofort kaufen vs. auf Rücksetzer warten direkt vergleichen
+                        </span>
+                    </button>
+                    {dipEnabled && dipAmount > 0 && (
+                        <span className={cn(
+                            "h-6 px-2 py-0 rounded-md text-xs font-bold border inline-flex items-center justify-center leading-none tabular-nums",
+                            simulation.dipComparison.diff >= 0
+                                ? "bg-emerald-500/15 border-emerald-500/35 text-emerald-600 dark:text-emerald-400"
+                                : "bg-blue-500/15 border-blue-500/35 text-blue-600 dark:text-blue-400"
+                        )}>
+                            {simulation.dipComparison.diff >= 0
+                                ? `Rücksetzer ${formatSignedCHF(simulation.dipComparison.diff)} besser`
+                                : `Sofort ${formatSignedCHF(Math.abs(simulation.dipComparison.diff))} besser`}
+                        </span>
+                    )}
+                </div>
+
+                {dipEnabled && (
+                    <div className="px-3 pb-3 pt-2 border-t border-border/60 space-y-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div className="space-y-1">
+                                <label className="text-xs font-semibold text-foreground block">Einmal-Zukauf CHF</label>
+                                <div className="relative">
+                                    <input
+                                        type="text"
+                                        inputMode="decimal"
+                                        value={dipAmountStr}
+                                        onChange={(e) => setDipAmountStr(e.target.value)}
+                                        onKeyDown={preventArrowStep}
+                                        onFocus={(e) => e.target.select()}
+                                        className="w-full h-8 pl-2.5 pr-11 text-sm font-mono font-semibold rounded-lg border border-input bg-background text-foreground text-right focus:outline-none focus:ring-2 focus:ring-primary/30"
+                                    />
+                                    <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground pointer-events-none">
+                                        CHF
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div className="space-y-1">
+                                <div className="flex items-center justify-between gap-1">
+                                    <label className="text-xs font-semibold text-foreground">Rücksetzer-Rabatt %</label>
+                                    {simulation.dipComparison.dipTargetPriceNative !== null && activeSource?.currency && (
+                                        <span className="text-xs font-mono font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
+                                            Ziel ~{formatNumber(simulation.dipComparison.dipTargetPriceNative, 2)} {activeSource.currency}
+                                        </span>
+                                    )}
+                                </div>
+                                <div className="relative">
+                                    <input
+                                        type="text"
+                                        inputMode="decimal"
+                                        value={dipDropPctStr}
+                                        onChange={(e) => setDipDropPctStr(e.target.value)}
+                                        onKeyDown={preventArrowStep}
+                                        onFocus={(e) => e.target.select()}
+                                        className="w-full h-8 pl-2.5 pr-7 text-sm font-mono font-semibold rounded-lg border border-input bg-background text-foreground text-right focus:outline-none focus:ring-2 focus:ring-primary/30"
+                                    />
+                                    <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground pointer-events-none">
+                                        %
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div className="space-y-1">
+                                <label className="text-xs font-semibold text-foreground block">Wartezeit bis Rücksetzer</label>
+                                <div className="flex items-center gap-1 flex-wrap">
+                                    {DIP_DELAY_PRESETS.map(p => (
+                                        <button
+                                            key={p.months}
+                                            type="button"
+                                            onClick={() => setDipDelayMonths(p.months)}
+                                            className={cn(
+                                                "h-8 px-2 py-0 rounded-lg border text-xs font-semibold inline-flex items-center justify-center leading-none transition-colors cursor-pointer whitespace-nowrap",
+                                                dipDelayMonths === p.months
+                                                    ? "bg-blue-600 text-white border-blue-500"
+                                                    : "bg-background hover:bg-muted text-foreground border-border"
+                                            )}
+                                        >
+                                            {p.label}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
+
+                        {dipAmount > 0 && (
+                            <div className="space-y-2.5">
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
+                                    <div className="p-2.5 rounded-lg bg-background/80 border border-border/70">
+                                        <div className="text-muted-foreground font-medium">Sofort investieren · 0 % Rabatt</div>
+                                        <div className="text-base font-bold text-foreground tabular-nums mt-0.5">
+                                            {formatCHF(simulation.dipComparison.sofortEnd)}
+                                        </div>
+                                        <div className="text-muted-foreground mt-0.5 tabular-nums">
+                                            {simulation.dipComparison.sharesAtCurrent !== null
+                                                ? `≈ ${formatNumber(simulation.dipComparison.sharesAtCurrent, 1)} Stk. · volle ${years} J Laufzeit`
+                                                : `Volle ${years} J Zinseszins ab Tag 1`}
+                                        </div>
+                                    </div>
+
+                                    <div className="p-2.5 rounded-lg bg-background/80 border border-border/70">
+                                        <div className="text-muted-foreground font-medium">
+                                            Rücksetzer -{formatNumber(dipDropPct, 1)} % nach {dipDelayMonths} Mt.
+                                        </div>
+                                        <div className="text-base font-bold text-foreground tabular-nums mt-0.5">
+                                            {formatCHF(simulation.dipComparison.dipEnd)}
+                                        </div>
+                                        <div className="text-muted-foreground mt-0.5 tabular-nums">
+                                            {simulation.dipComparison.sharesAtDip !== null && simulation.dipComparison.extraSharesNow !== null
+                                                ? `≈ ${formatNumber(simulation.dipComparison.sharesAtDip, 1)} Stk. · +${formatNumber(simulation.dipComparison.extraSharesNow, 1)} Extra-Stk.`
+                                                : `+${formatNumber((1 / Math.max(0.1, 1 - dipDropPct / 100) - 1) * 100, 1)} % mehr Anteile`}
+                                        </div>
+                                    </div>
+
+                                    <div className={cn(
+                                        "p-2.5 rounded-lg border",
+                                        simulation.dipComparison.diff >= 0
+                                            ? "bg-emerald-500/10 border-emerald-500/35"
+                                            : "bg-blue-500/10 border-blue-500/35"
+                                    )}>
+                                        <div className="font-semibold text-foreground">Fazit nach {years} J</div>
+                                        <div className={cn(
+                                            "text-base font-bold tabular-nums mt-0.5",
+                                            simulation.dipComparison.diff >= 0
+                                                ? "text-emerald-600 dark:text-emerald-400"
+                                                : "text-blue-600 dark:text-blue-400"
+                                        )}>
+                                            {simulation.dipComparison.diff >= 0
+                                                ? `Warten ${formatSignedCHF(simulation.dipComparison.diff)}`
+                                                : `Sofort ${formatSignedCHF(Math.abs(simulation.dipComparison.diff))}`}
+                                        </div>
+                                        <div className="text-foreground/80 mt-0.5">
+                                            {simulation.dipComparison.breakEvenMonths > 0
+                                                ? `Break-Even bei ~${simulation.dipComparison.breakEvenMonths} Mt. Wartezeit`
+                                                : 'Ohne Rabatt lohnt sich Warten nicht'}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {dividendYield > 0 && (
+                                    <div className="px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/30 flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
+                                        <div className="flex items-center gap-3 flex-wrap text-foreground">
+                                            <span>
+                                                Nachkauf heute: <strong className="text-amber-600 dark:text-amber-400">{dividendYield.toFixed(2)} %</strong> · +{formatCHF(simulation.dipComparison.extraAnnualDivAtCurrent)} / J
+                                            </span>
+                                            {dipDropPct > 0 && (
+                                                <span>
+                                                    Bei -{formatNumber(dipDropPct, 1)} %: <strong className="text-emerald-600 dark:text-emerald-400">{simulation.dipComparison.dipBuyYieldPct.toFixed(2)} %</strong> · +{formatCHF(simulation.dipComparison.extraAnnualDivAtDip)} / J
+                                                </span>
+                                            )}
+                                        </div>
+                                        <div className="text-foreground/90 font-semibold">
+                                            Misch-YoC auf Gesamteinsatz: <span className="text-muted-foreground">{simulation.dipComparison.currentYoCPct.toFixed(2)} %</span> →{' '}
+                                            <strong className="text-emerald-600 dark:text-emerald-400">
+                                                {(dipDropPct > 0 ? simulation.dipComparison.blendedYoCAtDip : simulation.dipComparison.blendedYoCAtCurrent).toFixed(2)} %
+                                            </strong>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                    </div>
                 )}
             </div>
 
-            {/* Stats Footer */}
-            <div className="flex justify-between items-end pt-4 mt-2 border-t border-border/50">
-                <div>
-                    <span className="text-xs text-muted-foreground block">Endkapital (in {years} Jahren)</span>
-                    <span className="text-xl font-bold text-primary">{finalYear.capital.toLocaleString('de-CH', { style: 'currency', currency: 'CHF', maximumFractionDigits: 0 })}</span>
+            {/* 4 Key Result KPI Cards (always visible above chart) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+                {/* KPI 1: Endkapital (Links: Ohne Sparrate | Rechts: Mit Sparrate in Grün) */}
+                {(() => {
+                    const hasSavings = simulation.totalSavingsContrib > 0;
+                    const baseInvestedWithoutSavings = finalRow.invested - simulation.totalSavingsContrib;
+                    const factorWithSavings = finalRow.invested > 0 ? finalRow.capital / finalRow.invested : 1;
+                    const factorWithoutSavings = baseInvestedWithoutSavings > 0
+                        ? simulation.endCapitalWithoutSavings / baseInvestedWithoutSavings
+                        : 1;
+
+                    return (
+                        <div className="p-3 rounded-xl bg-blue-500/10 border border-blue-500/30 flex flex-col">
+                            <div className="min-h-[22px] flex items-center justify-between gap-2 text-[13px] font-semibold text-foreground/85">
+                                <span className="inline-flex items-center gap-1.5">
+                                    <span>Endkapital nach {years === 1 ? '1 Jahr' : `${years} Jahren`}</span>
+                                    <button
+                                        type="button"
+                                        onClick={() => setOpenInfoCard(c => c === 'end' ? null : 'end')}
+                                        title="Erklärung zu allen Werten in diesem Feld anzeigen"
+                                        aria-label="Info zu Endkapital"
+                                        className={cn(
+                                            "size-5 rounded-full inline-flex items-center justify-center transition-colors cursor-pointer shrink-0",
+                                            openInfoCard === 'end'
+                                                ? "bg-blue-600 text-white"
+                                                : "text-blue-600/80 dark:text-blue-400/80 hover:bg-blue-500/20 hover:text-blue-600 dark:hover:text-blue-300"
+                                        )}
+                                    >
+                                        <Info className="size-3.5" />
+                                    </button>
+                                </span>
+                                <span
+                                    className="text-sm sm:text-[15px] font-mono font-bold text-blue-600 dark:text-blue-400 tabular-nums shrink-0"
+                                    title={hasSavings
+                                        ? `Faktor auf eingesetztes Kapital\nOhne Sparrate: × ${factorWithoutSavings.toFixed(2)}\nMit Sparrate: × ${factorWithSavings.toFixed(2)}`
+                                        : 'Faktor auf das eingesetzte Kapital\nEndkapital geteilt durch alle Einzahlungen'}
+                                >
+                                    × {(hasSavings ? factorWithSavings : factorWithoutSavings).toFixed(2)}
+                                </span>
+                            </div>
+
+                            {hasSavings ? (
+                                <>
+                                    <div className="mt-1.5 flex items-baseline justify-between gap-2 tabular-nums leading-tight">
+                                        <span
+                                            className="text-xl sm:text-2xl font-extrabold text-blue-600 dark:text-blue-400 whitespace-nowrap"
+                                            title={`Endkapital ohne Sparrate nach ${years} Jahren\nBasis: ${formatCHF(baseInvestedWithoutSavings)}`}
+                                        >
+                                            {formatCHF(simulation.endCapitalWithoutSavings)}
+                                        </span>
+                                        <span
+                                            className="text-xl sm:text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 whitespace-nowrap"
+                                            title={`Endkapital mit Sparrate nach ${years} Jahren\nEingezahlt: ${formatCHF(finalRow.invested)} (davon +${formatCHF(simulation.totalSavingsContrib)} Sparrate)\nMehr Endkapital: ${formatSignedCHF(simulation.savingsEndDiff)}\nDavon Extra-Zinseszins: ${formatSignedCHF(simulation.savingsCompoundBonus)}`}
+                                        >
+                                            {formatCHF(finalRow.capital)}
+                                        </span>
+                                    </div>
+                                    <div className="mt-2 grid grid-cols-[auto_auto_auto_auto_minmax(0,1fr)_auto_auto_auto_auto] items-baseline gap-x-1 gap-y-0.5 text-xs tabular-nums">
+                                        {/* Row 1: Ohne Sparrate | Sparrate pro Jahr */}
+                                        <span className="col-span-4 text-foreground/75 whitespace-nowrap pr-2">Ohne Sparrate</span>
+                                        <span />
+                                        <span className="text-emerald-600/90 dark:text-emerald-400/90 text-right whitespace-nowrap">
+                                            Sparrate 1 Jahr
+                                        </span>
+                                        <span className="text-emerald-600/80 dark:text-emerald-400/80 text-center">·</span>
+                                        <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-right whitespace-nowrap">
+                                            CHF
+                                        </span>
+                                        <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-right whitespace-nowrap">
+                                            {formatNumber(annualContribution, 0)}
+                                        </span>
+
+                                        {/* Row 2: Startkapital/Eingezahlt ohne | Sparrate eingezahlt über X Jahre */}
+                                        <span className="text-foreground/80 whitespace-nowrap">
+                                            {hasPriorPositionDiff ? 'Startkapital' : 'Eingezahlt'}
+                                        </span>
+                                        <span className="text-foreground/50 text-center">·</span>
+                                        <span className="font-mono font-bold text-foreground text-right whitespace-nowrap">CHF</span>
+                                        <span className="font-mono font-bold text-foreground text-right whitespace-nowrap pr-2">
+                                            {formatNumber(baseInvestedWithoutSavings, 0)}
+                                        </span>
+                                        <span />
+                                        <span
+                                            className="text-emerald-600/90 dark:text-emerald-400/90 text-right whitespace-nowrap"
+                                            title={`Eingezahlte Sparrate in ${years === 1 ? '1 Jahr' : `${years} Jahren`}: ${formatCHF(simulation.totalSavingsContrib)}\nGesamt eingezahlt inkl. Startkapital: ${formatCHF(finalRow.invested)}`}
+                                        >
+                                            Eingezahlt {years === 1 ? '1 Jahr' : `${years} Jahre`}
+                                        </span>
+                                        <span className="text-emerald-600/80 dark:text-emerald-400/80 text-center">·</span>
+                                        <span
+                                            className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-right whitespace-nowrap"
+                                            title={`Eingezahlte Sparrate in ${years === 1 ? '1 Jahr' : `${years} Jahren`}: ${formatCHF(simulation.totalSavingsContrib)}\nGesamt eingezahlt inkl. Startkapital: ${formatCHF(finalRow.invested)}`}
+                                        >
+                                            CHF
+                                        </span>
+                                        <span
+                                            className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-right whitespace-nowrap"
+                                            title={`Eingezahlte Sparrate in ${years === 1 ? '1 Jahr' : `${years} Jahren`}: ${formatCHF(simulation.totalSavingsContrib)}\nGesamt eingezahlt inkl. Startkapital: ${formatCHF(finalRow.invested)}`}
+                                        >
+                                            {formatNumber(simulation.totalSavingsContrib, 0)}
+                                        </span>
+
+                                        {/* Row 3: Mehr Endkapital durch Sparrate (= Sparrate + Kursgewinn darauf) */}
+                                        <span className="col-span-5" />
+                                        <span
+                                            className="text-emerald-600 dark:text-emerald-400 font-semibold text-right whitespace-nowrap"
+                                            title={`Gesamter Effekt der Sparrate auf das Endkapital\nEingezahlte Sparrate ${formatCHF(simulation.totalSavingsContrib)} + Gewinn darauf ${formatCHF(simulation.savingsCompoundBonus)} = ${formatCHF(simulation.savingsEndDiff)}`}
+                                        >
+                                            Mehr Endkapital
+                                        </span>
+                                        <span className="text-emerald-600/80 dark:text-emerald-400/80 text-center">·</span>
+                                        <span
+                                            className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-right whitespace-nowrap"
+                                            title={`Gesamter Effekt der Sparrate auf das Endkapital\nEingezahlte Sparrate ${formatCHF(simulation.totalSavingsContrib)} + Gewinn darauf ${formatCHF(simulation.savingsCompoundBonus)} = ${formatCHF(simulation.savingsEndDiff)}`}
+                                        >
+                                            {simulation.savingsEndDiff < 0 ? '-CHF' : 'CHF'}
+                                        </span>
+                                        <span
+                                            className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-right whitespace-nowrap"
+                                            title={`Gesamter Effekt der Sparrate auf das Endkapital\nEingezahlte Sparrate ${formatCHF(simulation.totalSavingsContrib)} + Gewinn darauf ${formatCHF(simulation.savingsCompoundBonus)} = ${formatCHF(simulation.savingsEndDiff)}`}
+                                        >
+                                            {formatNumber(Math.abs(simulation.savingsEndDiff), 0)}
+                                        </span>
+                                    </div>
+                                </>
+                            ) : (
+                                <>
+                                    <div className="mt-1.5 text-xl sm:text-2xl font-extrabold text-blue-600 dark:text-blue-400 tabular-nums leading-tight">
+                                        {formatCHF(finalRow.capital)}
+                                    </div>
+                                    <div className="mt-2 text-xs text-foreground/85 tabular-nums">
+                                        <div className="flex items-baseline justify-between gap-2">
+                                            <span>
+                                                {hasPriorPositionDiff ? 'Startkapital' : 'Eingezahlt'}: <strong className="font-mono">{formatCHF(finalRow.invested)}</strong>
+                                            </span>
+                                            <span className="text-muted-foreground whitespace-nowrap">ohne Sparrate</span>
+                                        </div>
+                                    </div>
+                                </>
+                            )}
+                        </div>
+                    );
+                })()}
+
+                {/* KPI 2: Reiner Gewinn / Zinseszins (Links: Ohne Sparrate | Rechts: Mit Sparrate) */}
+                {(() => {
+                    const hasSavings = simulation.totalSavingsContrib > 0;
+                    const baseInvestedWithoutSavings = finalRow.invested - simulation.totalSavingsContrib;
+                    const returnWithSavingsPct = finalRow.invested > 0
+                        ? (finalRow.totalGain / finalRow.invested) * 100
+                        : 0;
+                    const returnWithoutSavingsPct = baseInvestedWithoutSavings > 0
+                        ? (simulation.gainWithoutSavings / baseInvestedWithoutSavings) * 100
+                        : 0;
+                    const gainTooltipLines = [
+                        `Gewinn ohne Sparrate in ${years} ${years === 1 ? 'Jahr' : 'Jahren'}: ${formatSignedCHF(simulation.gainWithoutSavings)} (${returnWithoutSavingsPct >= 0 ? '+' : ''}${returnWithoutSavingsPct.toFixed(1)} %)`,
+                        ...(hasSavings ? [
+                            `Gewinn mit Sparrate in ${years} ${years === 1 ? 'Jahr' : 'Jahren'}: ${formatSignedCHF(finalRow.totalGain)} (${returnWithSavingsPct >= 0 ? '+' : ''}${returnWithSavingsPct.toFixed(1)} %)`,
+                            `Extra-Zinseszins durch Sparrate: ${formatSignedCHF(simulation.savingsCompoundBonus)}`
+                        ] : []),
+                        `Gewinn-Anteil am Endkapital: ${gainSharePct.toFixed(0)} %`
+                    ];
+                    if (totalSinceOriginalCost !== null && existingProfitChf !== null) {
+                        gainTooltipLines.push(`Inkl. bisheriger Differenz (${formatSignedCHF(existingProfitChf)}): ${formatSignedCHF(totalSinceOriginalCost)}`);
+                    }
+                    const gainTooltip = gainTooltipLines.join('\n');
+                    const divBonusValue = reinvest ? finalRow.divGainPart : 0;
+                    const priceBonusValue = finalRow.priceGainPart;
+                    const divBonusWithoutSavings = reinvest ? simulation.divGainWithoutSavings : 0;
+                    const priceBonusWithoutSavings = simulation.priceGainWithoutSavings;
+
+                    return (
+                        <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex flex-col">
+                            <div className="min-h-[22px] flex items-center justify-between gap-2 text-[13px] font-semibold text-foreground/85">
+                                <span className="inline-flex items-center gap-1.5">
+                                    <Sparkles className="size-3.5 text-emerald-500 shrink-0" />
+                                    <span>Gewinn in {years === 1 ? '1 Jahr' : `${years} Jahren`}</span>
+                                    <button
+                                        type="button"
+                                        onClick={() => setOpenInfoCard(c => c === 'gain' ? null : 'gain')}
+                                        title="Erklärung zu allen Werten in diesem Feld anzeigen"
+                                        aria-label="Info zu Gewinn"
+                                        className={cn(
+                                            "size-5 rounded-full inline-flex items-center justify-center transition-colors cursor-pointer shrink-0",
+                                            openInfoCard === 'gain'
+                                                ? "bg-emerald-600 text-white"
+                                                : "text-emerald-600/80 dark:text-emerald-400/80 hover:bg-emerald-500/20 hover:text-emerald-600 dark:hover:text-emerald-300"
+                                        )}
+                                    >
+                                        <Info className="size-3.5" />
+                                    </button>
+                                </span>
+                                <span
+                                    className={cn(
+                                        "text-sm sm:text-[15px] font-mono font-bold tabular-nums shrink-0",
+                                        returnWithSavingsPct >= 0
+                                            ? "text-emerald-600 dark:text-emerald-400"
+                                            : "text-rose-500"
+                                    )}
+                                    title={gainTooltip}
+                                >
+                                    {returnWithSavingsPct.toFixed(1)} %
+                                </span>
+                            </div>
+
+                            {hasSavings ? (
+                                <>
+                                    <div className="mt-1.5 flex items-baseline justify-between gap-2 tabular-nums leading-tight">
+                                        <span
+                                            className={cn(
+                                                "text-xl sm:text-2xl font-extrabold whitespace-nowrap",
+                                                simulation.gainWithoutSavings >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-500"
+                                            )}
+                                            title={gainTooltip}
+                                        >
+                                            {simulation.gainWithoutSavings < 0 ? `-${formatCHF(Math.abs(simulation.gainWithoutSavings))}` : formatCHF(simulation.gainWithoutSavings)}
+                                        </span>
+                                        <span
+                                            className={cn(
+                                                "text-xl sm:text-2xl font-extrabold whitespace-nowrap",
+                                                finalRow.totalGain >= 0 ? "text-emerald-500 dark:text-emerald-300" : "text-rose-500"
+                                            )}
+                                            title={gainTooltip}
+                                        >
+                                            {finalRow.totalGain < 0 ? `-${formatCHF(Math.abs(finalRow.totalGain))}` : formatCHF(finalRow.totalGain)}
+                                        </span>
+                                    </div>
+                                    <div className="mt-2 grid grid-cols-[auto_auto_auto_auto_minmax(0,1fr)_auto_auto_auto_auto] items-baseline gap-x-1 gap-y-0.5 text-xs tabular-nums">
+                                        {/* Row 1: Ohne Sparrate | Extra-Gewinn durch Sparrate */}
+                                        <span className="col-span-4 text-foreground/75 whitespace-nowrap pr-2">Ohne Sparrate</span>
+                                        <span />
+                                        <span
+                                            className="text-emerald-600 dark:text-emerald-400 font-semibold text-right whitespace-nowrap"
+                                            title={`Zusätzlicher Gewinn durch deine Sparrate in ${years === 1 ? '1 Jahr' : `${years} Jahren`}`}
+                                        >
+                                            Extra-Gewinn
+                                        </span>
+                                        <span className="text-emerald-600/80 dark:text-emerald-400/80 text-center">·</span>
+                                        <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-right whitespace-nowrap">
+                                            {simulation.savingsCompoundBonus < 0 ? '-CHF' : 'CHF'}
+                                        </span>
+                                        <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-right whitespace-nowrap">
+                                            {formatNumber(Math.abs(simulation.savingsCompoundBonus), 0)}
+                                        </span>
+
+                                        {/* Row 2: Kursgewinn ohne | Kursgewinn mit */}
+                                        <span className="text-foreground/80 whitespace-nowrap">Kursgewinn</span>
+                                        <span className="text-emerald-600/80 dark:text-emerald-400/80 text-center">·</span>
+                                        <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-right whitespace-nowrap">
+                                            {priceBonusWithoutSavings < 0 ? '-CHF' : 'CHF'}
+                                        </span>
+                                        <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-right whitespace-nowrap pr-2">
+                                            {formatNumber(Math.abs(priceBonusWithoutSavings), 0)}
+                                        </span>
+                                        <span />
+                                        <span className="text-foreground/80 text-right whitespace-nowrap">Kursgewinn</span>
+                                        <span className="text-emerald-600/80 dark:text-emerald-400/80 text-center">·</span>
+                                        <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-right whitespace-nowrap">
+                                            {priceBonusValue < 0 ? '-CHF' : 'CHF'}
+                                        </span>
+                                        <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-right whitespace-nowrap">
+                                            {formatNumber(Math.abs(priceBonusValue), 0)}
+                                        </span>
+
+                                        {/* Row 3: Reinvest/Ausgezahlt ohne | Reinvest/Ausgezahlt mit */}
+                                        {!isEffectivelyAccumulating && (divBonusValue > 0 || divBonusWithoutSavings > 0) && (
+                                            <>
+                                                <span className="text-foreground/80 whitespace-nowrap">
+                                                    {reinvest ? 'Reinvest' : 'Ausgezahlt'}
+                                                </span>
+                                                <span className="text-emerald-600/80 dark:text-emerald-400/80 text-center">·</span>
+                                                <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-right whitespace-nowrap">
+                                                    CHF
+                                                </span>
+                                                <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-right whitespace-nowrap pr-2">
+                                                    {formatNumber(divBonusWithoutSavings, 0)}
+                                                </span>
+                                                <span />
+                                                <span className="text-foreground/80 text-right whitespace-nowrap">
+                                                    {reinvest ? 'Reinvest' : 'Ausgezahlt'}
+                                                </span>
+                                                <span className="text-emerald-600/80 dark:text-emerald-400/80 text-center">·</span>
+                                                <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-right whitespace-nowrap">
+                                                    CHF
+                                                </span>
+                                                <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-right whitespace-nowrap">
+                                                    {formatNumber(divBonusValue, 0)}
+                                                </span>
+                                            </>
+                                        )}
+                                    </div>
+                                </>
+                            ) : (
+                                <>
+                                    <div
+                                        className={cn(
+                                            "mt-1.5 text-xl sm:text-2xl font-extrabold tabular-nums leading-tight",
+                                            finalRow.totalGain >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-500"
+                                        )}
+                                        title={gainTooltip}
+                                    >
+                                        {finalRow.totalGain < 0 ? `-${formatCHF(Math.abs(finalRow.totalGain))}` : formatCHF(finalRow.totalGain)}
+                                    </div>
+                                    <div className="mt-2 text-xs text-foreground/85 tabular-nums">
+                                        <div className="flex items-baseline justify-between gap-2">
+                                            {!isEffectivelyAccumulating && divBonusValue > 0 ? (
+                                                <>
+                                                    <span className="whitespace-nowrap">
+                                                        Kursgewinn ·{' '}
+                                                        <strong className="font-mono text-emerald-600 dark:text-emerald-400">
+                                                            {priceBonusValue < 0 ? `-${formatCHF(Math.abs(priceBonusValue))}` : formatCHF(priceBonusValue)}
+                                                        </strong>
+                                                    </span>
+                                                    <span className="whitespace-nowrap">
+                                                        {reinvest ? 'Reinvest' : 'Ausgezahlt'} ·{' '}
+                                                        <strong className="font-mono text-emerald-600 dark:text-emerald-400">
+                                                            {formatCHF(divBonusValue)}
+                                                        </strong>
+                                                    </span>
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <span className="whitespace-nowrap">Nur Kursgewinn</span>
+                                                    <span className="text-muted-foreground whitespace-nowrap">
+                                                        {!isEffectivelyAccumulating && !reinvest
+                                                            ? 'ohne Dividende'
+                                                            : `Anteil ${gainSharePct.toFixed(0)} %`}
+                                                    </span>
+                                                </>
+                                            )}
+                                        </div>
+                                    </div>
+                                </>
+                            )}
+                        </div>
+                    );
+                })()}
+
+                {/* KPI 3: Jahreszuwachs im Zieljahr (Schneeball-Geschwindigkeit) */}
+                <div className="p-3 rounded-xl bg-purple-500/10 border border-purple-500/30 flex flex-col">
+                    <div className="min-h-[22px] flex items-center justify-between gap-2 text-[13px] font-semibold text-foreground/85">
+                        <span className="inline-flex items-center gap-1.5">
+                            <TrendingUp className="size-3.5 text-purple-500 shrink-0" />
+                            <span>Zuwachs im {years}. Jahr</span>
+                            <button
+                                type="button"
+                                onClick={() => setOpenInfoCard(c => c === 'growth' ? null : 'growth')}
+                                title="Erklärung zu allen Werten in diesem Feld anzeigen"
+                                aria-label="Info zu Jahreszuwachs"
+                                className={cn(
+                                    "size-5 rounded-full inline-flex items-center justify-center transition-colors cursor-pointer shrink-0",
+                                    openInfoCard === 'growth'
+                                        ? "bg-purple-600 text-white"
+                                        : "text-purple-600/80 dark:text-purple-400/80 hover:bg-purple-500/20 hover:text-purple-600 dark:hover:text-purple-300"
+                                )}
+                            >
+                                <Info className="size-3.5" />
+                            </button>
+                        </span>
+                        <span className="text-sm sm:text-[15px] font-mono font-bold text-purple-600 dark:text-purple-400 tabular-nums shrink-0">
+                            {yieldOnInvestedPct.toFixed(1)} % / Einz.
+                        </span>
+                    </div>
+                    <div className="mt-1.5 text-xl sm:text-2xl font-extrabold text-purple-600 dark:text-purple-400 tabular-nums leading-tight">
+                        {finalRow.yearlyGrowth < 0 ? `-${formatCHF(Math.abs(finalRow.yearlyGrowth))}` : formatCHF(finalRow.yearlyGrowth)}
+                    </div>
+                    <div className="mt-2 text-xs text-foreground/80 tabular-nums">
+                        im {years}. Jahr · <strong>{formatCHF(finalRow.yearlyGrowth / 12)} / Mt.</strong>
+                    </div>
                 </div>
-                <div className="text-right">
-                    <span className="text-xs text-muted-foreground block">Passives Einkommen / Jahr</span>
-                    <span className="text-xl font-bold text-green-500 dark:text-green-400">{displayDividendYear.dividend.toLocaleString('de-CH', { style: 'currency', currency: 'CHF', maximumFractionDigits: 0 })}</span>
+
+                {/* KPI 4: Dividenden / Passives Einkommen ODER Thesaurierend */}
+                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 flex flex-col">
+                    <div className="min-h-[22px] flex items-center justify-between gap-2 text-[13px] font-semibold text-foreground/85">
+                        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                            <Coins className="size-3.5 text-amber-500 shrink-0" />
+                            <span>{isEffectivelyAccumulating ? 'Ausschüttung' : `Dividende in ${years === 1 ? '1 Jahr' : `${years} Jahren`}`}</span>
+                            <button
+                                type="button"
+                                onClick={() => setOpenInfoCard(c => c === 'div' ? null : 'div')}
+                                title="Erklärung zu allen Werten in diesem Feld anzeigen"
+                                aria-label="Info zu Dividende"
+                                className={cn(
+                                    "size-5 rounded-full inline-flex items-center justify-center transition-colors cursor-pointer shrink-0",
+                                    openInfoCard === 'div'
+                                        ? "bg-amber-600 text-white"
+                                        : "text-amber-600/80 dark:text-amber-400/80 hover:bg-amber-500/20 hover:text-amber-600 dark:hover:text-amber-300"
+                                )}
+                            >
+                                <Info className="size-3.5" />
+                            </button>
+                        </span>
+                        {!isEffectivelyAccumulating && (
+                            <span
+                                className="text-sm sm:text-[15px] font-mono font-bold text-amber-600 dark:text-amber-400 tabular-nums shrink-0 whitespace-nowrap"
+                                title={`Erwartete Jahresdividende im ${years}. Jahr`}
+                            >
+                                {formatCHF(finalRow.annualDividend)} / J
+                            </span>
+                        )}
+                    </div>
+                    {isEffectivelyAccumulating ? (
+                        <>
+                            <div className="mt-1.5 text-xl sm:text-2xl font-extrabold text-amber-600 dark:text-amber-400 leading-tight">
+                                {activeSource?.isAccumulating ? 'Thesaurierend' : 'Keine Dividende'}
+                            </div>
+                            <div className="mt-2 text-xs text-foreground/80">
+                                Reines Kurswachstum · 0 CHF Ausschüttung
+                            </div>
+                        </>
+                    ) : (
+                        <>
+                            <div className="mt-1.5 text-xl sm:text-2xl font-extrabold text-amber-600 dark:text-amber-400 tabular-nums leading-tight">
+                                {formatCHF(reinvest ? simulation.reinvestAdvantage : simulation.cumulativeDivPaid)}
+                            </div>
+                            <div className="mt-2 text-xs text-foreground/80 tabular-nums">
+                                im {years}. Jahr · <strong>{formatCHF(finalRow.annualDividend / 12)} / Mt.</strong>
+                                {finalRow.invested > 0 && (
+                                    <> · <strong>{((finalRow.annualDividend / finalRow.invested) * 100).toFixed(1)} %</strong></>
+                                )}
+                                {' · '}{reinvest ? 'reinvestiert' : 'bar aufs Konto'}
+                            </div>
+                        </>
+                    )}
                 </div>
+            </div>
+
+            {/* Live Contextual Info-Box for the selected KPI Card */}
+            {openInfoCard && (() => {
+                const hasSavings = simulation.totalSavingsContrib > 0;
+                const baseInvestedWithoutSavings = finalRow.invested - simulation.totalSavingsContrib;
+                const factorVal = finalRow.invested > 0 ? finalRow.capital / finalRow.invested : 1;
+                const returnPctVal = finalRow.invested > 0 ? (finalRow.totalGain / finalRow.invested) * 100 : 0;
+                const divYoCVal = finalRow.invested > 0 ? (finalRow.annualDividend / finalRow.invested) * 100 : 0;
+                const reinvestExtraPriceGain = Math.max(0, simulation.reinvestAdvantage - simulation.cumulativeDivReinvested);
+
+                const themeMap = {
+                    end: {
+                        wrap: 'bg-blue-500/10 border-blue-500/40',
+                        title: 'text-blue-600 dark:text-blue-400',
+                        heading: `Erklärung · Endkapital nach ${years} ${years === 1 ? 'Jahr' : 'Jahren'}`
+                    },
+                    gain: {
+                        wrap: 'bg-emerald-500/10 border-emerald-500/40',
+                        title: 'text-emerald-600 dark:text-emerald-400',
+                        heading: `Erklärung · Gewinn in ${years} ${years === 1 ? 'Jahr' : 'Jahren'}`
+                    },
+                    growth: {
+                        wrap: 'bg-purple-500/10 border-purple-500/40',
+                        title: 'text-purple-600 dark:text-purple-400',
+                        heading: `Erklärung · Zuwachs im ${years}. Jahr`
+                    },
+                    div: {
+                        wrap: 'bg-amber-500/10 border-amber-500/40',
+                        title: 'text-amber-600 dark:text-amber-400',
+                        heading: isEffectivelyAccumulating
+                            ? 'Erklärung · Ausschüttung'
+                            : `Erklärung · Dividende in ${years} ${years === 1 ? 'Jahr' : 'Jahren'}`
+                    }
+                }[openInfoCard];
+
+                return (
+                    <div className={cn("p-3.5 rounded-xl border text-xs space-y-2 animate-in fade-in duration-150", themeMap.wrap)}>
+                        <div className="flex items-center justify-between gap-2">
+                            <div className={cn("font-bold text-sm inline-flex items-center gap-1.5", themeMap.title)}>
+                                <Info className="size-4 shrink-0" />
+                                <span>{themeMap.heading}</span>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setOpenInfoCard(null)}
+                                className="h-6 px-2 py-0 rounded-md border border-slate-300 dark:border-slate-600/75 bg-background/80 hover:bg-muted text-foreground text-xs font-semibold inline-flex items-center justify-center gap-1 leading-none transition-colors cursor-pointer"
+                            >
+                                <X className="size-3.5" />
+                                <span>Schliessen</span>
+                            </button>
+                        </div>
+
+                        {openInfoCard === 'end' && (
+                            <ul className="space-y-1.5 text-foreground/90 leading-relaxed list-disc pl-4">
+                                <li>
+                                    <strong>Endkapital {formatCHF(finalRow.capital)}:</strong> Erwarteter Depotwert nach {years} {years === 1 ? 'Jahr' : 'Jahren'} bei{' '}
+                                    <strong>{priceAppreciation} %</strong> Kursgewinn
+                                    {isEffectivelyAccumulating
+                                        ? ' (ohne Dividenden-Ausschüttung).'
+                                        : <> und <strong>{dividendYield} %</strong> Dividende ({reinvest ? 'wieder angelegt' : 'bar aufs Konto ausgezahlt'}).</>}
+                                    {!reinvest && simulation.cumulativeDivPaid > 0 && (
+                                        <> Inkl. <strong className="font-mono text-emerald-600 dark:text-emerald-400">+{formatCHF(simulation.cumulativeDivPaid)}</strong> ausgezahlter Konto-Dividenden ergibt das gesamt <strong className="font-mono">{formatCHF(finalRow.capital + simulation.cumulativeDivPaid)}</strong>.</>
+                                    )}
+                                </li>
+                                <li>
+                                    <strong>Faktor × {factorVal.toFixed(2)}:</strong> Endkapital geteilt durch alle Einzahlungen (
+                                    <span className="font-mono">{formatCHF(finalRow.capital)} ÷ {formatCHF(finalRow.invested)} = × {factorVal.toFixed(2)}</span>
+                                    ). Zeigt, mit welchem Faktor sich dein eingesetztes Geld vermehrt.
+                                </li>
+                                <li>
+                                    <strong>Eingezahlt {formatCHF(finalRow.invested)}:</strong> Startkapital{' '}
+                                    <span className="font-mono">{formatCHF(baseInvestedWithoutSavings)}</span>
+                                    {hasSavings
+                                        ? <> plus Sparrate <span className="font-mono">+{formatCHF(simulation.totalSavingsContrib)}</span> über {years} J.</>
+                                        : ' ohne zusätzliche Sparrate.'}
+                                </li>
+                                {hasSavings && (
+                                    <li>
+                                        <strong>Links vs. Rechts:</strong> Links steht dein Ergebnis <strong>ohne Sparrate</strong> ({formatCHF(simulation.endCapitalWithoutSavings)}),
+                                        rechts in Grün <strong>mit Sparrate</strong> ({formatCHF(finalRow.capital)}) – das sind{' '}
+                                        <strong className="text-emerald-600 dark:text-emerald-400">{formatSignedCHF(simulation.savingsEndDiff)}</strong> mehr Endkapital
+                                        ({formatCHF(simulation.totalSavingsContrib)} eigene Einzahlung + {formatSignedCHF(simulation.savingsCompoundBonus)} Extra-Zinseszins).
+                                    </li>
+                                )}
+                            </ul>
+                        )}
+
+                        {openInfoCard === 'gain' && (
+                            <ul className="space-y-1.5 text-foreground/90 leading-relaxed list-disc pl-4">
+                                <li>
+                                    <strong>Gewinn {formatSignedCHF(finalRow.totalGain)}:</strong> Reiner Depot-Gewinn ab heute (
+                                    <span className="font-mono">{formatCHF(finalRow.capital)} − {formatCHF(finalRow.invested)}</span>
+                                    ).{' '}
+                                    {reinvest
+                                        ? <><strong>Wichtig:</strong> Kursgewinn und Reinvest sind darin <strong>bereits zusammen enthalten</strong> – sie werden nicht noch einmal dazugerechnet!</>
+                                        : <>Im Modus <strong>Auszahlen</strong> wächst das Depot nur durch Kursgewinn und Sparrate – deine Dividenden werden separat im Feld <strong>Dividende</strong> ausgewiesen und nicht ins Depot hochgerechnet.</>}
+                                </li>
+                                <li>
+                                    <strong>Rendite {returnPctVal >= 0 ? '+' : ''}{returnPctVal.toFixed(1)} %:</strong> Gewinn bezogen auf dein eingesetztes Kapital (
+                                    <span className="font-mono">{formatSignedCHF(finalRow.totalGain)} ÷ {formatCHF(finalRow.invested)}</span>
+                                    ). Mit laufender Sparrate ist dieser Prozentsatz etwas tiefer als ohne Sparrate, weil spätere Einzahlungen kürzer angelegt sind.
+                                </li>
+                                <li>
+                                    <strong>Aufteilung:</strong> Reines Kurswachstum{' '}
+                                    <strong className="font-mono text-emerald-600 dark:text-emerald-400">{formatSignedCHF(finalRow.priceGainPart)}</strong>
+                                    {reinvest && !isEffectivelyAccumulating && dividendYield > 0 && (
+                                        <> plus Dividenden-Reinvest{' '}
+                                        <strong className="font-mono text-emerald-600 dark:text-emerald-400">
+                                            +{formatCHF(finalRow.divGainPart)}
+                                        </strong>
+                                        {` = exakt ${formatSignedCHF(finalRow.totalGain)}.`}</>
+                                    )}
+                                    {!reinvest && !isEffectivelyAccumulating && dividendYield > 0 && (
+                                        <> (zusätzliche Bar-Dividenden aufs Konto: <strong className="font-mono text-amber-600 dark:text-amber-400">+{formatCHF(simulation.cumulativeDivPaid)}</strong> in {years} J).</>
+                                    )}
+                                </li>
+                                {hasSavings && (
+                                    <li>
+                                        <strong>Links vs. Rechts:</strong> Links dein Gewinn <strong>ohne Sparrate</strong> ({formatSignedCHF(simulation.gainWithoutSavings)}),
+                                        rechts <strong>mit Sparrate</strong> ({formatSignedCHF(finalRow.totalGain)}) – der Unterschied{' '}
+                                        <strong className="text-emerald-600 dark:text-emerald-400">{formatSignedCHF(simulation.savingsCompoundBonus)}</strong> ist reiner Zusatz-Zinseszins durch deine Sparrate.
+                                    </li>
+                                )}
+                            </ul>
+                        )}
+
+                        {openInfoCard === 'growth' && (
+                            <ul className="space-y-1.5 text-foreground/90 leading-relaxed list-disc pl-4">
+                                <li>
+                                    <strong>Zuwachs im {years}. Jahr ({formatSignedCHF(finalRow.yearlyGrowth)}):</strong> Der reine Anlagegewinn <strong>nur im {years}. Jahr</strong>{' '}
+                                    (ohne neue Sparraten-Einzahlungen). Bei 1 Jahr Laufzeit identisch mit dem Gesamtgewinn.
+                                </li>
+                                <li>
+                                    <strong>{yieldOnInvestedPct.toFixed(1)} % / Einz.:</strong> Dieser Jahreszuwachs bezogen auf dein gesamtes eingezahltes Kapital (
+                                    <span className="font-mono">{formatCHF(finalRow.yearlyGrowth)} ÷ {formatCHF(finalRow.invested)} = {yieldOnInvestedPct.toFixed(1)} %</span>
+                                    ). Über viele Jahre steigt diese Zahl stark an (Schneeball-Effekt).
+                                </li>
+                                <li>
+                                    <strong>im {years}. Jahr · {formatCHF(finalRow.yearlyGrowth / 12)} / Mt.:</strong> Durchschnittlicher monatlicher Vermögenszuwachs im {years}. Jahr (
+                                    <span className="font-mono">{formatCHF(finalRow.yearlyGrowth)} ÷ 12</span>).
+                                </li>
+                            </ul>
+                        )}
+
+                        {openInfoCard === 'div' && (
+                            isEffectivelyAccumulating ? (
+                                <ul className="space-y-1.5 text-foreground/90 leading-relaxed list-disc pl-4">
+                                    <li>
+                                        <strong>{activeSource?.isAccumulating ? 'Thesaurierend' : 'Keine Dividende'}:</strong> Es werden keine Dividenden aufs Konto ausgeschüttet – der gesamte Ertrag entsteht über den Kursgewinn.
+                                    </li>
+                                </ul>
+                            ) : (
+                                <ul className="space-y-1.5 text-foreground/90 leading-relaxed list-disc pl-4">
+                                    {reinvest ? (
+                                        <li>
+                                            <strong>Gesamt-Reinvest in {years === 1 ? '1 Jahr' : `${years} Jahren`} ({formatCHF(simulation.reinvestAdvantage)}):</strong>{' '}
+                                            Gesamter Mehrwert durch wieder angelegte Dividenden über alle {years === 1 ? '12 Monate' : `${years} Jahre`} – bestehend aus{' '}
+                                            <span className="font-mono">{formatCHF(simulation.cumulativeDivReinvested)}</span> wieder angelegten Dividenden plus{' '}
+                                            <span className="font-mono">{formatCHF(reinvestExtraPriceGain)}</span> Kursgewinn auf diese nachgekauften Anteile.
+                                        </li>
+                                    ) : (
+                                        <li>
+                                            <strong>Gesamt-Dividende in {years === 1 ? '1 Jahr' : `${years} Jahren`} ({formatCHF(simulation.cumulativeDivPaid)}):</strong>{' '}
+                                            Aufsummierte Bar-Dividenden, die über {years === 1 ? '1 Jahr' : `alle ${years} Jahre`} direkt auf dein Konto ausgezahlt werden (ohne automatisches Reinvestieren).
+                                        </li>
+                                    )}
+                                    <li>
+                                        <strong>im {years}. Jahr · {formatCHF(finalRow.annualDividend)} / J ({formatCHF(finalRow.annualDividend / 12)} / Mt.):</strong>{' '}
+                                        Erwarteter Dividenden-Ertrag <strong>nur im {years}. Jahr</strong> bei <strong>{dividendYield} %</strong> Rendite auf das im Jahresverlauf wachsende Depotkapital.
+                                    </li>
+                                    <li>
+                                        <strong>Dividendenrendite im {years}. Jahr ({divYoCVal.toFixed(1)} %):</strong> Deine Jahresdividende im {years}. Jahr bezogen auf dein eingesetztes Kapital (
+                                        <span className="font-mono">{formatCHF(finalRow.annualDividend)} ÷ {formatCHF(finalRow.invested)} = {divYoCVal.toFixed(1)} %</span>).
+                                    </li>
+                                </ul>
+                            )
+                        )}
+                    </div>
+                );
+            })()}
+
+            {/* 1. Collapsible Year-by-Year Milestone Table (now above Chart) */}
+            <div className="rounded-xl border border-slate-300/80 dark:border-slate-600/60 overflow-hidden bg-background/40">
+                <div className="px-3 py-2 bg-muted/35 dark:bg-slate-900/50 border-b border-border/70 flex items-center justify-between gap-2 flex-wrap">
+                    <button
+                        type="button"
+                        onClick={() => setShowTable(v => !v)}
+                        className="inline-flex items-center gap-2 text-xs font-bold text-foreground cursor-pointer hover:text-primary transition-colors"
+                    >
+                        <Table2 className="size-3.5 text-primary shrink-0" />
+                        <span>
+                            Jahresübersicht · {showAllYears || years <= 10 ? 'Alle Jahre' : 'Meilensteine'}
+                        </span>
+                    </button>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                        {showTable && years > 10 && (
+                            <button
+                                type="button"
+                                onClick={() => setShowAllYears(v => !v)}
+                                className="h-7 px-2.5 py-0 rounded-lg border border-slate-300 dark:border-slate-600/75 bg-white hover:bg-slate-50 dark:bg-slate-900/80 dark:hover:bg-slate-800 text-xs font-semibold text-foreground inline-flex items-center justify-center leading-none transition-colors cursor-pointer"
+                            >
+                                {showAllYears ? 'Nur Meilensteine' : `Alle ${years} Jahre zeigen`}
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            onClick={() => setShowTable(v => !v)}
+                            className="h-7 px-2.5 py-0 rounded-lg border border-slate-300 dark:border-slate-600/75 bg-white hover:bg-slate-50 dark:bg-slate-900/80 dark:hover:bg-slate-800 text-foreground text-xs font-semibold inline-flex items-center justify-center gap-1.5 leading-none transition-colors cursor-pointer"
+                        >
+                            <span>{showTable ? 'Einklappen' : 'Anzeigen'}</span>
+                            {showTable ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+                        </button>
+                    </div>
+                </div>
+                {showTable && (
+                    <div className="overflow-x-auto max-h-[320px] overflow-y-auto">
+                        <table className="w-full text-xs">
+                            <thead className="bg-muted/30 text-foreground/90 sticky top-0 z-10 border-b border-border/70">
+                                <tr>
+                                    <th className="py-2 px-3 text-left font-bold whitespace-nowrap">Jahr</th>
+                                    <th className="py-2 px-3 text-right font-bold whitespace-nowrap">
+                                        {existingProfitChf !== null && existingProfitChf > 0 ? 'Einsatz & Sparrate' : 'Eingezahlt'}
+                                    </th>
+                                    <th className="py-2 px-3 text-right font-bold whitespace-nowrap">Jahreszuwachs</th>
+                                    <th className="py-2 px-3 text-right font-bold whitespace-nowrap">Rendite p.a.</th>
+                                    <th className="py-2 px-3 text-right font-bold whitespace-nowrap">Gewinn ab heute</th>
+                                    {hasPriorPositionDiff && (
+                                        <>
+                                            <th className="py-2 px-3 text-right font-bold whitespace-nowrap">Gesamtgewinn</th>
+                                            <th className="py-2 px-3 text-right font-bold whitespace-nowrap">Gesamt %</th>
+                                        </>
+                                    )}
+                                    {!isEffectivelyAccumulating && (
+                                        <th className="py-2 px-3 text-right font-bold whitespace-nowrap">Dividende / J</th>
+                                    )}
+                                    {activeSource?.currentPriceNative && activeSource.currency && (
+                                        <th className="py-2 px-3 text-right font-bold whitespace-nowrap">Kurs {activeSource.symbol}</th>
+                                    )}
+                                    <th className="py-2 px-3 text-right font-bold whitespace-nowrap">Endkapital</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-border/50 tabular-nums font-mono">
+                                {visibleTableRows.map(row => {
+                                    const isTodayRow = row.yearIndex === 0;
+                                    const yearlyPct = !isTodayRow && row.invested > 0
+                                        ? (row.yearlyGrowth / row.invested) * 100
+                                        : null;
+                                    const totalSinceBase = row.chartBaseInvested > 0 && row.totalGainSincePurchase !== null
+                                        ? (row.totalGainSincePurchase / row.chartBaseInvested) * 100
+                                        : null;
+                                    const renderAlignedChf = (v: number) => (
+                                        <span className="inline-flex items-baseline justify-between gap-1.5 min-w-[11.5ch]">
+                                            <span>{v < 0 ? '-CHF' : 'CHF'}</span>
+                                            <span className="text-right">{formatNumber(Math.abs(v), 0)}</span>
+                                        </span>
+                                    );
+                                    return (
+                                        <tr
+                                            key={row.yearIndex}
+                                            className={cn(
+                                                "transition-colors",
+                                                isTodayRow ? "bg-teal-500/10 hover:bg-teal-500/15" : "hover:bg-muted/30"
+                                            )}
+                                        >
+                                            <td className="py-2 px-3 font-sans font-bold text-foreground whitespace-nowrap">
+                                                {isTodayRow ? 'Heute' : `Jahr ${row.yearIndex}`}
+                                            </td>
+                                            <td className="py-2 px-3 text-right text-foreground/85 whitespace-nowrap">
+                                                {renderAlignedChf(row.chartBaseInvested)}
+                                            </td>
+                                            <td className="py-2 px-3 text-right font-semibold text-purple-600 dark:text-purple-400 whitespace-nowrap">
+                                                {isTodayRow ? (
+                                                    <span className="text-muted-foreground font-normal">–</span>
+                                                ) : (
+                                                    renderAlignedChf(row.yearlyGrowth)
+                                                )}
+                                            </td>
+                                            <td className="py-2 px-3 text-right font-medium text-purple-500 dark:text-purple-300 whitespace-nowrap">
+                                                {yearlyPct !== null ? `${yearlyPct.toFixed(1)} %` : (
+                                                    <span className="text-muted-foreground font-normal">–</span>
+                                                )}
+                                            </td>
+                                            <td className={cn(
+                                                "py-2 px-3 text-right font-bold whitespace-nowrap",
+                                                isTodayRow
+                                                    ? "text-muted-foreground font-normal"
+                                                    : row.totalGain >= 0
+                                                        ? "text-emerald-600 dark:text-emerald-400"
+                                                        : "text-rose-500"
+                                            )}>
+                                                {isTodayRow ? '–' : renderAlignedChf(row.totalGain)}
+                                            </td>
+                                            {hasPriorPositionDiff && (
+                                                <>
+                                                    <td className={cn(
+                                                        "py-2 px-3 text-right font-bold whitespace-nowrap",
+                                                        (row.totalGainSincePurchase ?? 0) >= 0 ? "text-teal-600 dark:text-teal-400" : "text-rose-500"
+                                                    )}>
+                                                        {row.totalGainSincePurchase !== null ? renderAlignedChf(row.totalGainSincePurchase) : '–'}
+                                                    </td>
+                                                    <td className={cn(
+                                                        "py-2 px-3 text-right font-medium whitespace-nowrap",
+                                                        (totalSinceBase ?? 0) >= 0 ? "text-teal-600/90 dark:text-teal-300" : "text-rose-500"
+                                                    )}>
+                                                        {totalSinceBase !== null ? `${totalSinceBase.toFixed(1)} %` : '–'}
+                                                    </td>
+                                                </>
+                                            )}
+                                            {!isEffectivelyAccumulating && (
+                                                <td className="py-2 px-3 text-right font-semibold text-amber-600 dark:text-amber-400 whitespace-nowrap">
+                                                    {renderAlignedChf(row.annualDividend)}
+                                                </td>
+                                            )}
+                                            {activeSource?.currentPriceNative && activeSource.currency && (
+                                                <td className="py-2 px-3 text-right text-foreground/85 whitespace-nowrap">
+                                                    {row.projectedSharePriceNative !== null
+                                                        ? `${formatNumber(row.projectedSharePriceNative, 2)} ${activeSource.currency}`
+                                                        : '–'}
+                                                </td>
+                                            )}
+                                            <td className="py-2 px-3 text-right font-bold text-blue-600 dark:text-blue-400 whitespace-nowrap">
+                                                {renderAlignedChf(row.capital)}
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+            </div>
+
+            {/* 2. Collapsible Stacked Compounding Chart (now below Table) */}
+            <div className="rounded-xl border border-slate-300/80 dark:border-slate-600/60 overflow-hidden bg-background/40">
+                <div className="px-3 py-2 bg-muted/35 dark:bg-slate-900/50 border-b border-border/70 flex items-center justify-between gap-2 flex-wrap text-xs">
+                    <div className="flex items-center gap-4 flex-wrap text-foreground/90">
+                        <button
+                            type="button"
+                            onClick={() => setShowChart(v => !v)}
+                            className="inline-flex items-center gap-2 font-bold text-foreground cursor-pointer hover:text-primary transition-colors"
+                        >
+                            <TrendingUp className="size-3.5 text-primary shrink-0" />
+                            <span>Verlaufs-Chart</span>
+                        </button>
+                        <span className="inline-flex items-center gap-1.5">
+                            <span className="size-2.5 rounded-sm bg-slate-500/80" />
+                            <span>{existingProfitChf !== null && existingProfitChf > 0 ? 'Einsatz & Sparrate' : 'Eingezahlt'}</span>
+                        </span>
+                        {existingProfitChf !== null && existingProfitChf > 0 && (
+                            <span className="inline-flex items-center gap-1.5">
+                                <span className="size-2.5 rounded-sm bg-teal-500" />
+                                <span>Bisheriger Gewinn</span>
+                            </span>
+                        )}
+                        <span className="inline-flex items-center gap-1.5">
+                            <span className="size-2.5 rounded-sm bg-blue-500" />
+                            <span>{existingProfitChf !== null && existingProfitChf > 0 ? 'Kursgewinn ab heute' : 'Kursgewinn & Zinseszins'}</span>
+                        </span>
+                        {reinvest && dividendYield > 0 && (
+                            <>
+                                <span className="inline-flex items-center gap-1.5">
+                                    <span className="size-2.5 rounded-sm bg-emerald-500" />
+                                    <span>Dividenden-Reinvest</span>
+                                </span>
+                                <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                                    <span className="w-4 h-0.5 border-t-2 border-dashed border-amber-400" />
+                                    <span>Ohne Reinvest</span>
+                                </span>
+                            </>
+                        )}
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => setShowChart(v => !v)}
+                        className="h-7 px-2.5 py-0 rounded-lg border border-slate-300 dark:border-slate-600/75 bg-white hover:bg-slate-50 dark:bg-slate-900/80 dark:hover:bg-slate-800 text-foreground text-xs font-semibold inline-flex items-center justify-center gap-1.5 leading-none transition-colors cursor-pointer"
+                    >
+                        <span>{showChart ? 'Einklappen' : 'Anzeigen'}</span>
+                        {showChart ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+                    </button>
+                </div>
+
+                {showChart && (
+                    <div className="p-3 pt-2">
+                        <div className="h-[300px] w-full min-h-[300px] min-w-0">
+                            {hasMounted && (
+                                <ResponsiveContainer width="100%" height="100%" debounce={100} minWidth={1} minHeight={1}>
+                                    <ComposedChart data={simulation.rows} margin={{ top: 8, right: 8, left: 4, bottom: 0 }}>
+                                        <defs>
+                                            <linearGradient id="compoundInvested" x1="0" y1="0" x2="0" y2="1">
+                                                <stop offset="5%" stopColor="#64748b" stopOpacity={0.45} />
+                                                <stop offset="95%" stopColor="#64748b" stopOpacity={0.12} />
+                                            </linearGradient>
+                                            <linearGradient id="compoundExistingGain" x1="0" y1="0" x2="0" y2="1">
+                                                <stop offset="5%" stopColor="#14b8a6" stopOpacity={0.48} />
+                                                <stop offset="95%" stopColor="#14b8a6" stopOpacity={0.16} />
+                                            </linearGradient>
+                                            <linearGradient id="compoundPriceGain" x1="0" y1="0" x2="0" y2="1">
+                                                <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.55} />
+                                                <stop offset="95%" stopColor="#3b82f6" stopOpacity={0.15} />
+                                            </linearGradient>
+                                            <linearGradient id="compoundDivGain" x1="0" y1="0" x2="0" y2="1">
+                                                <stop offset="5%" stopColor="#10b981" stopOpacity={0.6} />
+                                                <stop offset="95%" stopColor="#10b981" stopOpacity={0.15} />
+                                            </linearGradient>
+                                        </defs>
+                                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
+                                        <XAxis
+                                            dataKey="yearLabel"
+                                            stroke="hsl(var(--muted-foreground))"
+                                            fontSize={12}
+                                            tickLine={false}
+                                            axisLine={false}
+                                        />
+                                        <YAxis
+                                            stroke="hsl(var(--muted-foreground))"
+                                            fontSize={12}
+                                            tickLine={false}
+                                            axisLine={false}
+                                            width={58}
+                                            tickFormatter={(val: number) =>
+                                                val >= 1_000_000
+                                                    ? `${(val / 1_000_000).toFixed(1)}M`
+                                                    : `${Math.round(val / 1000)}k`
+                                            }
+                                        />
+                                        <Tooltip
+                                            content={({ active, payload }) => {
+                                                if (!active || !payload || !payload.length) return null;
+                                                const row = payload[0].payload as typeof simulation.rows[number];
+                                                const gainPct = row.invested > 0 ? (row.totalGain / row.invested) * 100 : 0;
+                                                const yearlyPct = row.yearIndex > 0 && row.invested > 0 ? (row.yearlyGrowth / row.invested) * 100 : null;
+                                                const hasPrior = existingProfitChf !== null && Math.abs(existingProfitChf) >= 1 && row.totalGainSincePurchase !== null;
+                                                const totalSincePct = hasPrior && row.chartBaseInvested > 0 && row.totalGainSincePurchase !== null
+                                                    ? (row.totalGainSincePurchase / row.chartBaseInvested) * 100
+                                                    : null;
+                                                const renderChfCols = (val: number, colorClass: string) => (
+                                                    <>
+                                                        <span className={cn("font-mono font-bold text-right whitespace-nowrap pl-2", colorClass)}>
+                                                            {val < 0 ? '-CHF' : 'CHF'}
+                                                        </span>
+                                                        <span className={cn("font-mono font-bold text-right whitespace-nowrap", colorClass)}>
+                                                            {formatNumber(Math.abs(val), 0)}
+                                                        </span>
+                                                    </>
+                                                );
+                                                return (
+                                                    <div className="rounded-xl border border-border bg-card/95 backdrop-blur-sm px-3 py-2.5 shadow-xl text-xs min-w-[265px] tabular-nums">
+                                                        <div className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-baseline gap-x-1.5 gap-y-1">
+                                                            {/* Header row */}
+                                                            <span className="col-span-2 font-bold text-foreground whitespace-nowrap pb-1 border-b border-border/60">
+                                                                {row.yearIndex === 0 ? 'Heute' : `Nach ${row.yearIndex === 1 ? '1 Jahr' : `${row.yearIndex} Jahren`}`}
+                                                            </span>
+                                                            <span className="font-mono font-bold text-blue-600 dark:text-blue-400 text-right whitespace-nowrap pl-2 pb-1 border-b border-border/60">
+                                                                CHF
+                                                            </span>
+                                                            <span className="font-mono font-bold text-blue-600 dark:text-blue-400 text-right whitespace-nowrap pb-1 border-b border-border/60">
+                                                                {formatNumber(row.capital, 0)}
+                                                            </span>
+
+                                                            {/* Einsatz & Sparrate */}
+                                                            <span className="text-muted-foreground whitespace-nowrap pr-2">
+                                                                {hasPrior && existingProfitChf! > 0 ? 'Einsatz & Sparrate' : 'Eingezahlt'}
+                                                            </span>
+                                                            <span />
+                                                            {renderChfCols(row.chartBaseInvested, 'text-foreground font-semibold')}
+
+                                                            {/* Bisheriger Gewinn */}
+                                                            {hasPrior && (
+                                                                <>
+                                                                    <span className="text-muted-foreground whitespace-nowrap pr-2">Bisheriger Gewinn</span>
+                                                                    <span className={cn(
+                                                                        "font-mono text-right whitespace-nowrap",
+                                                                        existingProfitChf! >= 0 ? "text-teal-600/85 dark:text-teal-400/85" : "text-rose-500"
+                                                                    )}>
+                                                                        {existingProfitPct !== null ? `${existingProfitPct.toFixed(1)} %` : ''}
+                                                                    </span>
+                                                                    {renderChfCols(existingProfitChf!, existingProfitChf! >= 0 ? 'text-teal-600 dark:text-teal-400 font-semibold' : 'text-rose-500 font-semibold')}
+                                                                </>
+                                                            )}
+
+                                                            {/* Gewinn ab heute */}
+                                                            <span className="text-muted-foreground whitespace-nowrap pr-2">Gewinn ab heute</span>
+                                                            <span className={cn(
+                                                                "font-mono text-right whitespace-nowrap",
+                                                                row.totalGain >= 0 ? "text-emerald-600/90 dark:text-emerald-400/90" : "text-rose-500"
+                                                            )}>
+                                                                {gainPct.toFixed(1)} %
+                                                            </span>
+                                                            {renderChfCols(row.totalGain, row.totalGain >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500')}
+
+                                                            {/* Gesamtgewinn */}
+                                                            {hasPrior && row.totalGainSincePurchase !== null && (
+                                                                <>
+                                                                    <span className="font-semibold text-foreground whitespace-nowrap pr-2 pt-1 border-t border-border/50">
+                                                                        Gesamtgewinn
+                                                                    </span>
+                                                                    <span className={cn(
+                                                                        "font-mono text-right whitespace-nowrap pt-1 border-t border-border/50",
+                                                                        row.totalGainSincePurchase >= 0 ? "text-emerald-600/90 dark:text-emerald-400/90" : "text-rose-500"
+                                                                    )}>
+                                                                        {totalSincePct !== null ? `${totalSincePct.toFixed(1)} %` : ''}
+                                                                    </span>
+                                                                    <span className={cn(
+                                                                        "font-mono font-bold text-right whitespace-nowrap pl-2 pt-1 border-t border-border/50",
+                                                                        row.totalGainSincePurchase >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-500"
+                                                                    )}>
+                                                                        {row.totalGainSincePurchase < 0 ? '-CHF' : 'CHF'}
+                                                                    </span>
+                                                                    <span className={cn(
+                                                                        "font-mono font-bold text-right whitespace-nowrap pt-1 border-t border-border/50",
+                                                                        row.totalGainSincePurchase >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-500"
+                                                                    )}>
+                                                                        {formatNumber(Math.abs(row.totalGainSincePurchase), 0)}
+                                                                    </span>
+                                                                </>
+                                                            )}
+
+                                                            {/* Zuwachs im X. Jahr */}
+                                                            {row.yearIndex > 0 && (
+                                                                <>
+                                                                    <span className="text-muted-foreground whitespace-nowrap pr-2">
+                                                                        Zuwachs im {row.yearIndex}. Jahr
+                                                                    </span>
+                                                                    <span className="font-mono text-right text-purple-600/85 dark:text-purple-400/85 whitespace-nowrap">
+                                                                        {yearlyPct !== null ? `${yearlyPct.toFixed(1)} %` : ''}
+                                                                    </span>
+                                                                    {renderChfCols(row.yearlyGrowth, 'text-purple-600 dark:text-purple-400 font-semibold')}
+                                                                </>
+                                                            )}
+
+                                                            {/* Dividende im X. Jahr */}
+                                                            {!isEffectivelyAccumulating && (
+                                                                <>
+                                                                    <span className="text-muted-foreground whitespace-nowrap pr-2">
+                                                                        Dividende im {row.yearIndex || 1}. Jahr
+                                                                    </span>
+                                                                    <span />
+                                                                    {renderChfCols(row.annualDividend, 'text-amber-600 dark:text-amber-400 font-semibold')}
+                                                                </>
+                                                            )}
+
+                                                            {/* Kurs */}
+                                                            {row.projectedSharePriceNative !== null && activeSource?.currency && (
+                                                                <>
+                                                                    <span className="col-span-2 text-muted-foreground whitespace-nowrap pr-2 pt-1 border-t border-border/60">
+                                                                        Kurs {activeSource.symbol}
+                                                                    </span>
+                                                                    <span className="col-span-2 font-mono font-semibold text-foreground text-right whitespace-nowrap pt-1 border-t border-border/60">
+                                                                        ~{formatNumber(row.projectedSharePriceNative, 2)} {activeSource.currency}
+                                                                    </span>
+                                                                </>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                );
+                                            }}
+                                        />
+                                        <Area
+                                            type="monotone"
+                                            dataKey="chartBaseInvested"
+                                            stackId="total"
+                                            stroke="#64748b"
+                                            strokeWidth={1.5}
+                                            fill="url(#compoundInvested)"
+                                            isAnimationActive={false}
+                                        />
+                                        {existingProfitChf !== null && existingProfitChf > 0 && (
+                                            <Area
+                                                type="monotone"
+                                                dataKey="chartExistingGain"
+                                                stackId="total"
+                                                stroke="#14b8a6"
+                                                strokeWidth={1.5}
+                                                fill="url(#compoundExistingGain)"
+                                                isAnimationActive={false}
+                                            />
+                                        )}
+                                        <Area
+                                            type="monotone"
+                                            dataKey="priceGainPart"
+                                            stackId="total"
+                                            stroke="#3b82f6"
+                                            strokeWidth={2}
+                                            fill="url(#compoundPriceGain)"
+                                            isAnimationActive={false}
+                                        />
+                                        {reinvest && dividendYield > 0 && (
+                                            <Area
+                                                type="monotone"
+                                                dataKey="divGainPart"
+                                                stackId="total"
+                                                stroke="#10b981"
+                                                strokeWidth={2}
+                                                fill="url(#compoundDivGain)"
+                                                isAnimationActive={false}
+                                            />
+                                        )}
+                                        {reinvest && dividendYield > 0 && (
+                                            <Line
+                                                type="monotone"
+                                                dataKey="noReinvestTotal"
+                                                stroke="#f59e0b"
+                                                strokeWidth={1.75}
+                                                strokeDasharray="4 4"
+                                                dot={false}
+                                                isAnimationActive={false}
+                                            />
+                                        )}
+                                    </ComposedChart>
+                                </ResponsiveContainer>
+                            )}
+                        </div>
+                    </div>
+                )}
             </div>
         </div>
     );

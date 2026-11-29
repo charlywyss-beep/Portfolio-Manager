@@ -6,6 +6,7 @@
 
 ## 2. Deutsche Bezeichnungen ohne unnötige Klammern
 - Keine runden Klammern `(...)` um Abkürzungen oder Kennwerte bei kompakten Labels und Badges (z. B. `Kaufpreis Manuell`, `1 M`, `Rendite 1 M`, `Risiko-Abschlag C`).
+- **Einheitliche, menschliche Formulierungen in benachbarten Kacheln und Leisten:** Niemals verschiedene Schreibweisen oder Abkürzungen für dasselbe mischen (z. B. kein Mix aus `J5`, `5 J`, `in Jahr 5`, `im Jahr 5`, `Entspricht ...`). Stattdessen durchgängig natürlich und identisch formulieren (z. B. `nach 5 Jahren`, `in 5 Jahren`, `im 5. Jahr · CHF 93 / Mt.`).
 
 ## 3. Build- & Push-Workflow (Lokal vs. „Run Build“)
 - **Standard bei normalen Änderungen am PC:** Nur Quelldateien (`src/...`) ändern und die Version in `package.json` trotzdem jedes Mal hochzählen. **Kein** `npm run build` (`docs/`) und **kein** `git push`, solange der User am PC lokal testet (`localhost:5173` lädt Änderungen per Vite direkt nach; maximal optional ein schnelles `npx tsc --noEmit` falls nötig).
