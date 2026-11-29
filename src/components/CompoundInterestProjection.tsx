@@ -15,7 +15,8 @@ import {
     Wallet,
     ListChecks,
     Info,
-    X
+    X,
+    Calendar
 } from 'lucide-react';
 import {
     ComposedChart,
@@ -178,11 +179,16 @@ const DISTRIBUTING_GROWTH_PRESETS = [
 
 const YEAR_PRESETS = [1, 3, 5, 10, 15, 20, 30];
 const SPARRATE_STEPS = [0, 50, 100, 200, 250, 500, 750, 1000];
+const GAIN_TONE_POS = 'text-emerald-600 dark:text-emerald-400';
+const GAIN_TONE_NEG = 'text-rose-600 dark:text-rose-400';
+const gainTone = (v: number) => (v < 0 ? GAIN_TONE_NEG : GAIN_TONE_POS);
+
 const DIP_DELAY_PRESETS = [
     { months: 0, label: 'Sofort' },
     { months: 3, label: '3 Mt.' },
     { months: 6, label: '6 Mt.' },
     { months: 12, label: '12 Mt.' },
+    { months: 18, label: '18 Mt.' },
     { months: 24, label: '24 Mt.' }
 ];
 
@@ -199,6 +205,9 @@ export function CompoundInterestProjection() {
     const [isMultiPickerOpen, setIsMultiPickerOpen] = useState<boolean>(false);
     const [multiFilter, setMultiFilter] = useState<MultiPickerFilter>('dividends');
     const [openInfoCard, setOpenInfoCard] = useState<'end' | 'gain' | 'growth' | 'div' | null>(null);
+    const [isDipInfoOpen, setIsDipInfoOpen] = useState<boolean>(false);
+    const [isRhythmOpen, setIsRhythmOpen] = useState<boolean>(false);
+    const [isRhythmInfoOpen, setIsRhythmInfoOpen] = useState<boolean>(false);
     const multiPickerRef = useRef<HTMLDivElement>(null);
     const multiToggleRef = useRef<HTMLButtonElement>(null);
     const [initialCapitalStr, setInitialCapitalStr] = useState<string>(
@@ -286,13 +295,17 @@ export function CompoundInterestProjection() {
     }, [isMultiPickerOpen]);
 
     useEffect(() => {
-        if (!openInfoCard) return;
+        if (!openInfoCard && !isDipInfoOpen && !isRhythmInfoOpen) return;
         const handleEsc = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') setOpenInfoCard(null);
+            if (e.key === 'Escape') {
+                setOpenInfoCard(null);
+                setIsDipInfoOpen(false);
+                setIsRhythmInfoOpen(false);
+            }
         };
         document.addEventListener('keydown', handleEsc);
         return () => document.removeEventListener('keydown', handleEsc);
-    }, [openInfoCard]);
+    }, [openInfoCard, isDipInfoOpen, isRhythmInfoOpen]);
 
     useEffect(() => {
         try {
@@ -773,7 +786,9 @@ export function CompoundInterestProjection() {
         let cumulativeDivReinvested = 0;
         let cumulativePriceGain = 0;
 
-        const dipEffectiveMonth = dipEnabled && dipAmount > 0 ? Math.min(years * 12, Math.max(0, Math.round(dipDelayMonths))) : -1;
+        const dipEffectiveMonth = dipEnabled && dipAmount > 0 && Math.round(dipDelayMonths) <= years * 12
+            ? Math.max(0, Math.round(dipDelayMonths))
+            : -1;
         const dipMultiplier = dipDropPct > 0 && dipDropPct < 90 ? 1 / (1 - dipDropPct / 100) : 1;
 
         // Apply month-0 immediate dip injection if delay === 0
@@ -878,8 +893,8 @@ export function CompoundInterestProjection() {
                     yearContrib += contribThisMonth;
                 }
 
-                // Optional dip / one-time lump sum injection
-                if (dipEffectiveMonth === absMonth) {
+                // Optional dip / one-time lump sum injection after dipEffectiveMonth full months
+                if (dipEffectiveMonth > 0 && dipEffectiveMonth < years * 12 && absMonth === dipEffectiveMonth + 1) {
                     const effectiveAdded = dipAmount * dipMultiplier;
                     invested += dipAmount;
                     capital += effectiveAdded;
@@ -918,6 +933,18 @@ export function CompoundInterestProjection() {
                     noSavingsDivPaid += noSavDiv;
                 }
                 noSavingsNoReinvestCapital += noSavingsNoReinvestCapital * mPrice;
+
+                // Edge case: dip arrives exactly at end of horizon (e.g. 12 Mt. on 1-year horizon)
+                if (dipEffectiveMonth === years * 12 && absMonth === years * 12) {
+                    const effectiveAdded = dipAmount * dipMultiplier;
+                    invested += dipAmount;
+                    capital += effectiveAdded;
+                    noReinvestCapital += effectiveAdded;
+                    noSavingsCapital += effectiveAdded;
+                    noSavingsNoReinvestCapital += effectiveAdded;
+                    cumulativePriceGain += (effectiveAdded - dipAmount);
+                    yearContrib += dipAmount;
+                }
             }
 
             // Pure investment growth in this year (excluding fresh money added during the year)
@@ -925,17 +952,68 @@ export function CompoundInterestProjection() {
             pushYear(yr, pureYearlyGrowth, yearDivSum);
         }
 
-        // Dedicated Rücksetzer vs. Sofort comparison (isolated on dipAmount over the chosen horizon)
+        // Isolated monthly simulator (exact same mPrice / mDivRate / reinvest logic as main engine)
+        const runIsolated = (contribForMonth: (absMonth: number, mInYr: number) => number, finalInjection = 0) => {
+            let cap = 0;
+            let paid = 0;
+            for (let yr = 1; yr <= years; yr++) {
+                for (let mInYr = 1; mInYr <= 12; mInYr++) {
+                    const absMonth = (yr - 1) * 12 + mInYr;
+                    cap += contribForMonth(absMonth, mInYr);
+                    const pGain = cap * mPrice;
+                    const dGain = cap * mDivRate;
+                    cap += pGain;
+                    if (reinvest) {
+                        cap += dGain;
+                    } else {
+                        paid += dGain;
+                    }
+                }
+            }
+            cap += finalInjection;
+            return {
+                capital: cap,
+                paidDiv: paid,
+                total: cap + (reinvest ? 0 : paid)
+            };
+        };
+
+        // Dedicated Sofort vs. Monatlich gestaffelt vs. Rücksetzer comparison (isolated on dipAmount)
         const effRateAnnual = Math.max(0.0001, (priceAppreciation + (reinvest ? dividendYield : 0)) / 100);
-        const sofortEnd = dipAmount * Math.pow(1 + effRateAnnual, years);
-        const remainingYears = Math.max(0, years - dipDelayMonths / 12);
-        const dipEnd = dipDelayMonths / 12 <= years
-            ? (dipAmount * dipMultiplier) * Math.pow(1 + effRateAnnual, remainingYears)
-            : dipAmount;
-        const dipDiff = dipEnd - sofortEnd;
+        const sofortSim = runIsolated((absMonth) => (absMonth === 1 ? dipAmount : 0));
+        const staggeredMonthlySlice = dipAmount / 12;
+        const staggeredSim = runIsolated((absMonth) => (absMonth <= 12 ? staggeredMonthlySlice : 0));
+        const dipSim = dipDelayMonths / 12 < years
+            ? runIsolated((absMonth) => (absMonth === dipDelayMonths + 1 ? dipAmount * dipMultiplier : 0))
+            : dipDelayMonths === years * 12
+                ? runIsolated(() => 0, dipAmount * dipMultiplier)
+                : { capital: dipAmount, paidDiv: 0, total: dipAmount };
+        const sofortEnd = sofortSim.total;
+        const staggeredEnd = staggeredSim.total;
+        const dipEnd = dipSim.total;
+        const dipDiff = Math.round(dipEnd) - Math.round(sofortEnd);
+        const staggeredDiffVsSofort = Math.round(staggeredEnd) - Math.round(sofortEnd);
         const breakEvenMonths = dipDropPct > 0 && effRateAnnual > 0
             ? (12 * Math.log(dipMultiplier)) / Math.log(1 + effRateAnnual)
             : 0;
+
+        // Sparplan-Vergleich bei gleicher Jahressumme: Monatlich vs. Quartalsweise vs. Jährlich
+        const rhythmPaidIn = Math.round(annualContribution * years);
+        const rhythmMonthlySim = annualContribution > 0
+            ? runIsolated(() => annualContribution / 12)
+            : { capital: 0, paidDiv: 0, total: 0 };
+        const rhythmQuarterlySim = annualContribution > 0
+            ? runIsolated((_, mInYr) => ((mInYr - 1) % 3 === 0 ? annualContribution / 4 : 0))
+            : { capital: 0, paidDiv: 0, total: 0 };
+        const rhythmYearlySim = annualContribution > 0
+            ? runIsolated((_, mInYr) => (mInYr === 1 ? annualContribution : 0))
+            : { capital: 0, paidDiv: 0, total: 0 };
+        const rhythmMonthlyEnd = Math.round(rhythmMonthlySim.total);
+        const rhythmQuarterlyEnd = Math.round(rhythmQuarterlySim.total);
+        const rhythmYearlyEnd = Math.round(rhythmYearlySim.total);
+        const rhythmYearlyDiffVsMonthly = rhythmYearlyEnd - rhythmMonthlyEnd;
+        const rhythmQuarterlyDiffVsMonthly = rhythmQuarterlyEnd - rhythmMonthlyEnd;
+        const rhythmYearlyExtraPct = rhythmPaidIn > 0 ? (rhythmYearlyDiffVsMonthly / rhythmPaidIn) * 100 : 0;
 
         // Extra shares calculation if a single position with price/FX is selected
         let extraSharesNow: number | null = null;
@@ -996,8 +1074,14 @@ export function CompoundInterestProjection() {
             reinvestAdvantage: finalRowObj.divGainPart,
             dipComparison: {
                 sofortEnd: Math.round(sofortEnd),
+                sofortPaidDiv: Math.round(sofortSim.paidDiv),
+                staggeredEnd: Math.round(staggeredEnd),
+                staggeredPaidDiv: Math.round(staggeredSim.paidDiv),
+                staggeredMonthlySlice,
+                staggeredDiffVsSofort,
                 dipEnd: Math.round(dipEnd),
-                diff: Math.round(dipDiff),
+                dipPaidDiv: Math.round(dipSim.paidDiv),
+                diff: dipDiff,
                 breakEvenMonths: Math.round(breakEvenMonths),
                 dipTargetPriceNative,
                 sharesAtCurrent,
@@ -1009,6 +1093,21 @@ export function CompoundInterestProjection() {
                 currentYoCPct,
                 blendedYoCAtCurrent,
                 blendedYoCAtDip
+            },
+            rhythmComparison: {
+                totalPaidIn: rhythmPaidIn,
+                monthlyEnd: rhythmMonthlyEnd,
+                monthlyGain: rhythmMonthlyEnd - rhythmPaidIn,
+                monthlyPaidDiv: Math.round(rhythmMonthlySim.paidDiv),
+                quarterlyEnd: rhythmQuarterlyEnd,
+                quarterlyGain: rhythmQuarterlyEnd - rhythmPaidIn,
+                quarterlyPaidDiv: Math.round(rhythmQuarterlySim.paidDiv),
+                quarterlyDiffVsMonthly: rhythmQuarterlyDiffVsMonthly,
+                yearlyEnd: rhythmYearlyEnd,
+                yearlyGain: rhythmYearlyEnd - rhythmPaidIn,
+                yearlyPaidDiv: Math.round(rhythmYearlySim.paidDiv),
+                yearlyDiffVsMonthly: rhythmYearlyDiffVsMonthly,
+                yearlyExtraPct: rhythmYearlyExtraPct
             }
         };
     }, [
@@ -1016,6 +1115,7 @@ export function CompoundInterestProjection() {
         originalInvested,
         contributionAmount,
         contributionInterval,
+        annualContribution,
         years,
         dividendYield,
         priceAppreciation,
@@ -1265,8 +1365,8 @@ export function CompoundInterestProjection() {
 
             {/* Active Position Context Banner (when a portfolio item/group/multi is loaded) */}
             {activeSource && (
-                <div className="px-3.5 py-2.5 rounded-xl bg-muted/35 dark:bg-slate-900/45 border border-slate-300/80 dark:border-slate-600/60 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0 flex-1 flex-wrap">
+                <div className="px-3.5 py-2.5 rounded-xl bg-muted/35 dark:bg-slate-900/45 border border-slate-300/80 dark:border-slate-600/60 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
+                    <div className="flex items-center gap-3 min-w-0 flex-wrap">
                         {activeSource.positionId && (
                             activeSource.stockId ? (
                                 <Link
@@ -1373,7 +1473,22 @@ export function CompoundInterestProjection() {
                             </div>
                         </div>
                     </div>
-                    <div className="flex items-center gap-3 flex-wrap tabular-nums text-xs sm:text-sm shrink-0">
+                    {activeSource.currentPriceNative && activeSource.currentPriceNative > 0 && activeSource.currency ? (
+                        <div className="lg:justify-self-center px-3 py-1.5 rounded-lg bg-background/80 dark:bg-slate-900/80 border border-slate-300/80 dark:border-slate-600/70 inline-flex items-center gap-2 flex-wrap tabular-nums shrink-0">
+                            <span className="text-xs font-semibold text-muted-foreground">Aktueller Kurs</span>
+                            <span className="text-sm sm:text-base font-extrabold font-mono text-foreground whitespace-nowrap">
+                                {formatNumber(activeSource.currentPriceNative, 2)} {activeSource.currency}
+                            </span>
+                            {activeSource.currency !== 'CHF' && activeSource.fxToChf && activeSource.fxToChf > 0 && (
+                                <span className="text-xs sm:text-sm font-mono font-semibold text-blue-600 dark:text-blue-400 whitespace-nowrap">
+                                    · {formatNumber(activeSource.currentPriceNative * activeSource.fxToChf, 2)} CHF
+                                </span>
+                            )}
+                        </div>
+                    ) : (
+                        <div className="hidden lg:block" />
+                    )}
+                    <div className="flex items-center lg:justify-end gap-3 flex-wrap tabular-nums text-xs sm:text-sm shrink-0">
                         {originalInvested && originalInvested > 0 && existingProfitChf !== null && existingProfitPct !== null && (
                             <>
                                 <span className="text-muted-foreground">
@@ -1692,42 +1807,98 @@ export function CompoundInterestProjection() {
             <div className={cn(
                 "rounded-xl border overflow-hidden transition-colors",
                 dipEnabled
-                    ? "border-amber-500/35 bg-amber-500/5"
-                    : "border-slate-500/30 bg-muted/30 hover:border-amber-500/35"
+                    ? "border-amber-500/40 bg-amber-500/5"
+                    : "border-slate-300/80 dark:border-slate-600/60 bg-muted/30 hover:border-amber-500/40"
             )}>
                 <div className="px-3 py-2 flex items-center justify-between gap-2 flex-wrap">
-                    <button
-                        type="button"
-                        onClick={() => setDipEnabled(v => !v)}
-                        className="inline-flex items-center gap-2 text-xs font-semibold text-foreground cursor-pointer"
-                    >
-                        <span className={cn(
-                            "size-4 rounded border inline-flex items-center justify-center transition-colors",
-                            dipEnabled
-                                ? "bg-blue-600 border-blue-500 text-white"
-                                : "bg-background dark:bg-slate-900 border-slate-400 dark:border-slate-500"
-                        )}>
-                            {dipEnabled && <Check className="size-3" />}
-                        </span>
-                        <ArrowDownRight className="size-4 text-amber-500 shrink-0" />
-                        <span>Einmal-Zukauf & Rücksetzer-Check</span>
-                        <span className="text-muted-foreground font-normal hidden sm:inline">
-                            Sofort kaufen vs. auf Rücksetzer warten direkt vergleichen
-                        </span>
-                    </button>
+                    <div className="inline-flex items-center gap-2 flex-wrap">
+                        <button
+                            type="button"
+                            onClick={() => setDipEnabled(v => !v)}
+                            className="inline-flex items-center gap-2 text-xs font-semibold text-foreground cursor-pointer"
+                        >
+                            <span className={cn(
+                                "size-4 rounded border inline-flex items-center justify-center transition-colors",
+                                dipEnabled
+                                    ? "bg-blue-600 border-blue-500 text-white"
+                                    : "bg-background dark:bg-slate-900 border-slate-400 dark:border-slate-500"
+                            )}>
+                                {dipEnabled && <Check className="size-3" />}
+                            </span>
+                            <ArrowDownRight className="size-4 text-amber-500 shrink-0" />
+                            <span>Einmal-Zukauf & Rücksetzer-Check</span>
+                            <span className="text-muted-foreground font-normal hidden sm:inline">
+                                Sofort, monatlich gestaffelt oder auf Rücksetzer warten vergleichen
+                            </span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setIsDipInfoOpen(v => !v)}
+                            title="Erklärung zu Einmal-Zukauf, Rücksetzer-Rabatt und maximaler Wartezeit anzeigen"
+                            aria-label="Info zu Einmal-Zukauf & Rücksetzer-Check"
+                            className={cn(
+                                "size-5 rounded-full inline-flex items-center justify-center transition-colors cursor-pointer shrink-0",
+                                isDipInfoOpen
+                                    ? "bg-amber-600 text-white"
+                                    : "text-amber-600/85 dark:text-amber-400/85 hover:bg-amber-500/20 hover:text-amber-600 dark:hover:text-amber-300"
+                            )}
+                        >
+                            <Info className="size-3.5" />
+                        </button>
+                    </div>
                     {dipEnabled && dipAmount > 0 && (
                         <span className={cn(
                             "h-6 px-2 py-0 rounded-md text-xs font-bold border inline-flex items-center justify-center leading-none tabular-nums",
-                            simulation.dipComparison.diff >= 0
+                            simulation.dipComparison.diff > 0
                                 ? "bg-emerald-500/15 border-emerald-500/35 text-emerald-600 dark:text-emerald-400"
-                                : "bg-blue-500/15 border-blue-500/35 text-blue-600 dark:text-blue-400"
+                                : simulation.dipComparison.diff < 0
+                                    ? "bg-rose-500/15 border-rose-500/35 text-rose-600 dark:text-rose-400"
+                                    : "bg-muted/60 border-border text-muted-foreground"
                         )}>
-                            {simulation.dipComparison.diff >= 0
-                                ? `Rücksetzer ${formatSignedCHF(simulation.dipComparison.diff)} besser`
-                                : `Sofort ${formatSignedCHF(Math.abs(simulation.dipComparison.diff))} besser`}
+                            {simulation.dipComparison.diff > 0
+                                ? `Warten ${formatCHF(simulation.dipComparison.diff)} besser`
+                                : simulation.dipComparison.diff < 0
+                                    ? `Warten ${formatCHF(Math.abs(simulation.dipComparison.diff))} schlechter`
+                                    : 'Kein Unterschied'}
                         </span>
                     )}
                 </div>
+
+                {isDipInfoOpen && (
+                    <div className="mx-3 mb-3 p-3.5 rounded-xl border border-amber-500/40 bg-amber-500/10 text-xs space-y-2 animate-in fade-in duration-150">
+                        <div className="flex items-center justify-between gap-2">
+                            <div className="font-bold text-sm text-amber-600 dark:text-amber-400 inline-flex items-center gap-1.5">
+                                <Info className="size-4 shrink-0" />
+                                <span>Erklärung · Einmal-Zukauf & Rücksetzer-Check</span>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setIsDipInfoOpen(false)}
+                                className="h-6 px-2 py-0 rounded-md border border-slate-300 dark:border-slate-600/75 bg-background/80 hover:bg-muted text-foreground text-xs font-semibold inline-flex items-center justify-center gap-1 leading-none transition-colors cursor-pointer"
+                            >
+                                <X className="size-3.5" />
+                                <span>Schliessen</span>
+                            </button>
+                        </div>
+                        <ul className="space-y-1.5 text-foreground/90 leading-relaxed list-disc pl-4">
+                            <li>
+                                <strong>Einmal-Zukauf CHF:</strong> Zusätzlicher einmaliger Anlagebetrag.
+                            </li>
+                            <li>
+                                <strong>Rücksetzer-Rabatt %:</strong> Erwarteter Kursrückgang in Prozent – der berechnete Zielkurs steht direkt über dem Feld.
+                            </li>
+                            <li>
+                                <strong>Wartezeit bis Rücksetzer:</strong> Monate bis zum erwarteten Rücksetzer wählen.
+                            </li>
+                            <li>
+                                <strong>Sofort kaufen / Monatlich / Rücksetzer / Fazit:</strong> Die vier Kacheln darunter vergleichen denselben Betrag bei Sofortkauf, monatlich verteilt über 12 Monate und Kauf nach Rücksetzer. Im Fazit steht zudem, bis zu wie vielen Monaten sich das Warten maximal lohnt.
+                            </li>
+                            <li>
+                                <strong>Häkchen oben links:</strong> Schaltet den Einmal-Zukauf zusätzlich zu Startkapital und Sparrate ein (in den 4 Hauptkacheln, der Jahresübersicht und im Chart) oder wieder aus.
+                            </li>
+                        </ul>
+                    </div>
+                )}
 
                 {dipEnabled && (
                     <div className="px-3 pb-3 pt-2 border-t border-border/60 space-y-3">
@@ -1742,7 +1913,7 @@ export function CompoundInterestProjection() {
                                         onChange={(e) => setDipAmountStr(e.target.value)}
                                         onKeyDown={preventArrowStep}
                                         onFocus={(e) => e.target.select()}
-                                        className="w-full h-8 pl-2.5 pr-11 text-sm font-mono font-semibold rounded-lg border border-input bg-background text-foreground text-right focus:outline-none focus:ring-2 focus:ring-primary/30"
+                                        className="w-full h-8 pl-2.5 pr-11 text-sm font-mono font-semibold rounded-lg border border-slate-300 dark:border-slate-600/75 bg-background/70 dark:bg-slate-900/80 text-foreground text-right focus:outline-none focus:ring-2 focus:ring-primary/30"
                                     />
                                     <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground pointer-events-none">
                                         CHF
@@ -1755,7 +1926,7 @@ export function CompoundInterestProjection() {
                                     <label className="text-xs font-semibold text-foreground">Rücksetzer-Rabatt %</label>
                                     {simulation.dipComparison.dipTargetPriceNative !== null && activeSource?.currency && (
                                         <span className="text-xs font-mono font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
-                                            Ziel ~{formatNumber(simulation.dipComparison.dipTargetPriceNative, 2)} {activeSource.currency}
+                                            Zielkurs ~{formatNumber(simulation.dipComparison.dipTargetPriceNative, 2)} {activeSource.currency}
                                         </span>
                                     )}
                                 </div>
@@ -1767,7 +1938,7 @@ export function CompoundInterestProjection() {
                                         onChange={(e) => setDipDropPctStr(e.target.value)}
                                         onKeyDown={preventArrowStep}
                                         onFocus={(e) => e.target.select()}
-                                        className="w-full h-8 pl-2.5 pr-7 text-sm font-mono font-semibold rounded-lg border border-input bg-background text-foreground text-right focus:outline-none focus:ring-2 focus:ring-primary/30"
+                                        className="w-full h-8 pl-2.5 pr-7 text-sm font-mono font-semibold rounded-lg border border-slate-300 dark:border-slate-600/75 bg-background/70 dark:bg-slate-900/80 text-foreground text-right focus:outline-none focus:ring-2 focus:ring-primary/30"
                                     />
                                     <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground pointer-events-none">
                                         %
@@ -1787,7 +1958,7 @@ export function CompoundInterestProjection() {
                                                 "h-8 px-2 py-0 rounded-lg border text-xs font-semibold inline-flex items-center justify-center leading-none transition-colors cursor-pointer whitespace-nowrap",
                                                 dipDelayMonths === p.months
                                                     ? "bg-blue-600 text-white border-blue-500"
-                                                    : "bg-background hover:bg-muted text-foreground border-border"
+                                                    : "bg-white hover:bg-slate-50 border-slate-300 dark:bg-slate-900/80 dark:hover:bg-slate-800 dark:border-slate-600/75 text-foreground"
                                             )}
                                         >
                                             {p.label}
@@ -1799,54 +1970,110 @@ export function CompoundInterestProjection() {
 
                         {dipAmount > 0 && (
                             <div className="space-y-2.5">
-                                <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
-                                    <div className="p-2.5 rounded-lg bg-background/80 border border-border/70">
-                                        <div className="text-muted-foreground font-medium">Sofort investieren · 0 % Rabatt</div>
-                                        <div className="text-base font-bold text-foreground tabular-nums mt-0.5">
+                                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-2.5 text-xs">
+                                    <div className="p-2.5 rounded-lg flex flex-col bg-background/80 dark:bg-slate-900/60 border border-slate-300/80 dark:border-slate-600/60">
+                                        <div className="text-muted-foreground font-medium tabular-nums">
+                                            Sofort kaufen · {formatCHF(dipAmount)}
+                                        </div>
+                                        <div className="text-base font-bold text-foreground tabular-nums order-last mt-auto pt-1.5">
                                             {formatCHF(simulation.dipComparison.sofortEnd)}
                                         </div>
                                         <div className="text-muted-foreground mt-0.5 tabular-nums">
+                                            Gewinn{' '}
+                                            <span className={cn("font-semibold", gainTone(simulation.dipComparison.sofortEnd - Math.round(dipAmount)))}>
+                                                {formatCHF(simulation.dipComparison.sofortEnd - Math.round(dipAmount))}
+                                            </span>
                                             {simulation.dipComparison.sharesAtCurrent !== null
-                                                ? `≈ ${formatNumber(simulation.dipComparison.sharesAtCurrent, 1)} Stk. · volle ${years} J Laufzeit`
-                                                : `Volle ${years} J Zinseszins ab Tag 1`}
+                                                ? ` · ≈ ${formatNumber(simulation.dipComparison.sharesAtCurrent, 1)} Stk.`
+                                                : ''}
                                         </div>
                                     </div>
 
-                                    <div className="p-2.5 rounded-lg bg-background/80 border border-border/70">
-                                        <div className="text-muted-foreground font-medium">
-                                            Rücksetzer -{formatNumber(dipDropPct, 1)} % nach {dipDelayMonths} Mt.
+                                    <div className="p-2.5 rounded-lg flex flex-col bg-background/80 dark:bg-slate-900/60 border border-slate-300/80 dark:border-slate-600/60">
+                                        <div className="text-muted-foreground font-medium tabular-nums">
+                                            Monatlich · 12 × {formatCHF(simulation.dipComparison.staggeredMonthlySlice)}
                                         </div>
-                                        <div className="text-base font-bold text-foreground tabular-nums mt-0.5">
+                                        <div className="text-base font-bold text-foreground tabular-nums order-last mt-auto pt-1.5">
+                                            {formatCHF(simulation.dipComparison.staggeredEnd)}
+                                        </div>
+                                        <div className="text-muted-foreground mt-0.5 tabular-nums">
+                                            Gewinn{' '}
+                                            <span className={cn("font-semibold", gainTone(simulation.dipComparison.staggeredEnd - Math.round(dipAmount)))}>
+                                                {formatCHF(simulation.dipComparison.staggeredEnd - Math.round(dipAmount))}
+                                            </span>
+                                            {simulation.dipComparison.staggeredDiffVsSofort !== 0 && (
+                                                <span className={cn(
+                                                    "font-semibold",
+                                                    gainTone(simulation.dipComparison.staggeredDiffVsSofort)
+                                                )}>
+                                                    {' '}· {formatCHF(Math.abs(simulation.dipComparison.staggeredDiffVsSofort))}{' '}
+                                                    {simulation.dipComparison.staggeredDiffVsSofort < 0 ? 'weniger' : 'mehr'}
+                                                </span>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    <div className="p-2.5 rounded-lg flex flex-col bg-background/80 dark:bg-slate-900/60 border border-slate-300/80 dark:border-slate-600/60">
+                                        <div className="text-muted-foreground font-medium">
+                                            Rücksetzer -{formatNumber(dipDropPct, 1)} % {dipDelayMonths === 0 ? '· sofort' : `nach ${dipDelayMonths} Mt.`}
+                                        </div>
+                                        <div className="text-base font-bold text-foreground tabular-nums order-last mt-auto pt-1.5">
                                             {formatCHF(simulation.dipComparison.dipEnd)}
                                         </div>
                                         <div className="text-muted-foreground mt-0.5 tabular-nums">
-                                            {simulation.dipComparison.sharesAtDip !== null && simulation.dipComparison.extraSharesNow !== null
-                                                ? `≈ ${formatNumber(simulation.dipComparison.sharesAtDip, 1)} Stk. · +${formatNumber(simulation.dipComparison.extraSharesNow, 1)} Extra-Stk.`
-                                                : `+${formatNumber((1 / Math.max(0.1, 1 - dipDropPct / 100) - 1) * 100, 1)} % mehr Anteile`}
+                                            {dipDelayMonths > years * 12 ? (
+                                                <span className="text-amber-600 dark:text-amber-400 font-medium">
+                                                    Wartezeit länger als Laufzeit
+                                                </span>
+                                            ) : (
+                                                <>
+                                                    Gewinn{' '}
+                                                    <span className={cn("font-semibold", gainTone(simulation.dipComparison.dipEnd - Math.round(dipAmount)))}>
+                                                        {formatCHF(simulation.dipComparison.dipEnd - Math.round(dipAmount))}
+                                                    </span>
+                                                    {simulation.dipComparison.sharesAtDip !== null
+                                                        ? ` · ≈ ${formatNumber(simulation.dipComparison.sharesAtDip, 1)} Stk.`
+                                                        : dipDropPct > 0
+                                                            ? ` · ${formatNumber((1 / Math.max(0.1, 1 - dipDropPct / 100) - 1) * 100, 1)} % mehr Anteile`
+                                                            : ''}
+                                                </>
+                                            )}
                                         </div>
                                     </div>
 
                                     <div className={cn(
-                                        "p-2.5 rounded-lg border",
-                                        simulation.dipComparison.diff >= 0
+                                        "p-2.5 rounded-lg border flex flex-col",
+                                        simulation.dipComparison.diff > 0
                                             ? "bg-emerald-500/10 border-emerald-500/35"
-                                            : "bg-blue-500/10 border-blue-500/35"
+                                            : simulation.dipComparison.diff < 0
+                                                ? "bg-rose-500/10 border-rose-500/35"
+                                                : "bg-background/80 dark:bg-slate-900/60 border-slate-300/80 dark:border-slate-600/60"
                                     )}>
-                                        <div className="font-semibold text-foreground">Fazit nach {years} J</div>
+                                        <div className="font-semibold text-foreground">
+                                            Fazit nach {years === 1 ? '1 Jahr' : `${years} Jahren`}
+                                        </div>
                                         <div className={cn(
                                             "text-base font-bold tabular-nums mt-0.5",
-                                            simulation.dipComparison.diff >= 0
+                                            simulation.dipComparison.diff > 0
                                                 ? "text-emerald-600 dark:text-emerald-400"
-                                                : "text-blue-600 dark:text-blue-400"
+                                                : simulation.dipComparison.diff < 0
+                                                    ? "text-rose-600 dark:text-rose-400"
+                                                    : "text-foreground"
                                         )}>
-                                            {simulation.dipComparison.diff >= 0
-                                                ? `Warten ${formatSignedCHF(simulation.dipComparison.diff)}`
-                                                : `Sofort ${formatSignedCHF(Math.abs(simulation.dipComparison.diff))}`}
+                                            {simulation.dipComparison.diff > 0
+                                                ? `Warten ${formatCHF(simulation.dipComparison.diff)} besser`
+                                                : simulation.dipComparison.diff < 0
+                                                    ? `Warten ${formatCHF(Math.abs(simulation.dipComparison.diff))} schlechter`
+                                                    : 'Kein Unterschied'}
                                         </div>
                                         <div className="text-foreground/80 mt-0.5">
-                                            {simulation.dipComparison.breakEvenMonths > 0
-                                                ? `Break-Even bei ~${simulation.dipComparison.breakEvenMonths} Mt. Wartezeit`
-                                                : 'Ohne Rabatt lohnt sich Warten nicht'}
+                                            {simulation.dipComparison.diff === 0
+                                                ? 'Sofortkauf und Rücksetzer sind identisch'
+                                                : simulation.dipComparison.breakEvenMonths > 0
+                                                    ? (simulation.dipComparison.diff < 0
+                                                        ? `Warten lohnt nur bis zu ~${simulation.dipComparison.breakEvenMonths} ${simulation.dipComparison.breakEvenMonths === 1 ? 'Monat' : 'Monaten'} · Sofort kaufen`
+                                                        : `Warten lohnt bis zu ~${simulation.dipComparison.breakEvenMonths} ${simulation.dipComparison.breakEvenMonths === 1 ? 'Monat' : 'Monaten'}`)
+                                                    : 'Ohne Rabatt lohnt sich Warten nicht · Sofort kaufen'}
                                         </div>
                                     </div>
                                 </div>
@@ -1855,16 +2082,16 @@ export function CompoundInterestProjection() {
                                     <div className="px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/30 flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
                                         <div className="flex items-center gap-3 flex-wrap text-foreground">
                                             <span>
-                                                Nachkauf heute: <strong className="text-amber-600 dark:text-amber-400">{dividendYield.toFixed(2)} %</strong> · +{formatCHF(simulation.dipComparison.extraAnnualDivAtCurrent)} / J
+                                                Nachkauf heute: <strong className="text-amber-600 dark:text-amber-400">{dividendYield.toFixed(2)} %</strong> · {formatCHF(simulation.dipComparison.extraAnnualDivAtCurrent)} / Jahr
                                             </span>
                                             {dipDropPct > 0 && (
                                                 <span>
-                                                    Bei -{formatNumber(dipDropPct, 1)} %: <strong className="text-emerald-600 dark:text-emerald-400">{simulation.dipComparison.dipBuyYieldPct.toFixed(2)} %</strong> · +{formatCHF(simulation.dipComparison.extraAnnualDivAtDip)} / J
+                                                    Bei -{formatNumber(dipDropPct, 1)} %: <strong className="text-emerald-600 dark:text-emerald-400">{simulation.dipComparison.dipBuyYieldPct.toFixed(2)} %</strong> · {formatCHF(simulation.dipComparison.extraAnnualDivAtDip)} / Jahr
                                                 </span>
                                             )}
                                         </div>
                                         <div className="text-foreground/90 font-semibold">
-                                            Misch-YoC auf Gesamteinsatz: <span className="text-muted-foreground">{simulation.dipComparison.currentYoCPct.toFixed(2)} %</span> →{' '}
+                                            Misch-Div. % auf Einsatz: <span className="text-muted-foreground">{simulation.dipComparison.currentYoCPct.toFixed(2)} %</span> →{' '}
                                             <strong className="text-emerald-600 dark:text-emerald-400">
                                                 {(dipDropPct > 0 ? simulation.dipComparison.blendedYoCAtDip : simulation.dipComparison.blendedYoCAtCurrent).toFixed(2)} %
                                             </strong>
@@ -1877,12 +2104,250 @@ export function CompoundInterestProjection() {
                 )}
             </div>
 
+            {/* Sparplan-Vergleich: Monatlich vs. Quartalsweise vs. Jährlich bei gleicher Jahressumme */}
+            {annualContribution > 0 && (
+                <div className={cn(
+                    "rounded-xl border overflow-hidden transition-colors",
+                    isRhythmOpen
+                        ? "border-emerald-500/35 bg-emerald-500/5"
+                        : "border-slate-300/80 dark:border-slate-600/60 bg-muted/30 hover:border-emerald-500/35"
+                )}>
+                    <div className="px-3 py-2 flex items-center justify-between gap-2 flex-wrap">
+                        <div className="inline-flex items-center gap-2 flex-wrap">
+                            <button
+                                type="button"
+                                onClick={() => setIsRhythmOpen(v => !v)}
+                                className="inline-flex items-center gap-2 text-xs font-semibold text-foreground cursor-pointer"
+                            >
+                                <Calendar className="size-4 text-emerald-500 shrink-0" />
+                                <span>Sparplan-Vergleich</span>
+                                <span className="text-muted-foreground font-normal hidden sm:inline tabular-nums">
+                                    Monatlich, quartalsweise oder jährlich bei gleicher Jahressumme {formatCHF(annualContribution)}
+                                </span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setIsRhythmInfoOpen(v => !v)}
+                                title="Erklärung zum Sparplan-Vergleich anzeigen"
+                                aria-label="Info zu Sparplan-Vergleich"
+                                className={cn(
+                                    "size-5 rounded-full inline-flex items-center justify-center transition-colors cursor-pointer shrink-0",
+                                    isRhythmInfoOpen
+                                        ? "bg-emerald-600 text-white"
+                                        : "text-emerald-600/85 dark:text-emerald-400/85 hover:bg-emerald-500/20 hover:text-emerald-600 dark:hover:text-emerald-300"
+                                )}
+                            >
+                                <Info className="size-3.5" />
+                            </button>
+                        </div>
+                        <div className="inline-flex items-center gap-2 shrink-0">
+                            <span className={cn(
+                                "h-6 px-2 py-0 rounded-md text-xs font-bold border inline-flex items-center justify-center leading-none tabular-nums",
+                                simulation.rhythmComparison.yearlyDiffVsMonthly > 0
+                                    ? "bg-emerald-500/15 border-emerald-500/35 text-emerald-600 dark:text-emerald-400"
+                                    : simulation.rhythmComparison.yearlyDiffVsMonthly < 0
+                                        ? "bg-rose-500/15 border-rose-500/35 text-rose-600 dark:text-rose-400"
+                                        : "bg-muted/60 border-border text-muted-foreground"
+                            )}>
+                                {simulation.rhythmComparison.yearlyDiffVsMonthly > 0
+                                    ? `Jährlich ${formatCHF(simulation.rhythmComparison.yearlyDiffVsMonthly)} besser`
+                                    : simulation.rhythmComparison.yearlyDiffVsMonthly < 0
+                                        ? `Jährlich ${formatCHF(Math.abs(simulation.rhythmComparison.yearlyDiffVsMonthly))} schlechter`
+                                        : 'Kein Unterschied'}
+                            </span>
+                            <button
+                                type="button"
+                                onClick={() => setIsRhythmOpen(v => !v)}
+                                className="h-6 px-2 py-0 rounded-md border border-slate-300 dark:border-slate-600/75 bg-background/80 hover:bg-muted text-foreground text-xs font-semibold inline-flex items-center justify-center gap-1 leading-none transition-colors cursor-pointer"
+                            >
+                                <span>{isRhythmOpen ? 'Einklappen' : 'Aufklappen'}</span>
+                                {isRhythmOpen ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+                            </button>
+                        </div>
+                    </div>
+
+                    {isRhythmInfoOpen && (
+                        <div className="mx-3 mb-3 p-3.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-xs space-y-2 animate-in fade-in duration-150">
+                            <div className="flex items-center justify-between gap-2">
+                                <div className="font-bold text-sm text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-1.5">
+                                    <Info className="size-4 shrink-0" />
+                                    <span>Erklärung · Sparplan-Vergleich</span>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setIsRhythmInfoOpen(false)}
+                                    className="h-6 px-2 py-0 rounded-md border border-slate-300 dark:border-slate-600/75 bg-background/80 hover:bg-muted text-foreground text-xs font-semibold inline-flex items-center justify-center gap-1 leading-none transition-colors cursor-pointer"
+                                >
+                                    <X className="size-3.5" />
+                                    <span>Schliessen</span>
+                                </button>
+                            </div>
+                            <ul className="space-y-1.5 text-foreground/90 leading-relaxed list-disc pl-4">
+                                <li>
+                                    <strong>Grundlage:</strong> Vergleicht deine eingestellte Jahressumme der Sparrate über die gesamte Laufzeit – unabhängig davon, ob oben Mt., Quart. oder Jahr gewählt ist.
+                                </li>
+                                <li>
+                                    <strong>Monatlich / Quartalsweise / Jährlich:</strong> Zeigt Endwert und Gewinn deiner Sparraten bei 12 Monatsraten, 4 Quartalsraten oder 1 Einzahlung am Jahresanfang.
+                                </li>
+                                <li>
+                                    <strong>Fazit:</strong> Zeigt den Rendite-Unterschied in CHF zwischen jährlicher und monatlicher Einzahlung bei identischer Einzahlungssumme.
+                                </li>
+                            </ul>
+                        </div>
+                    )}
+
+                    {isRhythmOpen && (
+                        <div className="px-3 pb-3 pt-2 border-t border-border/60">
+                            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-2.5 text-xs">
+                                <div className={cn(
+                                    "p-2.5 rounded-lg border flex flex-col",
+                                    contributionInterval === 'monthly'
+                                        ? "bg-blue-500/10 border-blue-500/40"
+                                        : "bg-background/80 dark:bg-slate-900/60 border-slate-300/80 dark:border-slate-600/60"
+                                )}>
+                                    <div className="flex items-center justify-between gap-1.5">
+                                        <span className="text-muted-foreground font-medium tabular-nums">
+                                            Monatlich · 12 × {formatCHF(annualContribution / 12)}
+                                        </span>
+                                        {contributionInterval === 'monthly' && (
+                                            <span className="h-5 px-1.5 rounded bg-blue-600 text-white text-xs font-semibold inline-flex items-center leading-none">
+                                                Aktiv
+                                            </span>
+                                        )}
+                                    </div>
+                                    <div className="text-base font-bold text-foreground tabular-nums order-last mt-auto pt-1.5">
+                                        {formatCHF(simulation.rhythmComparison.monthlyEnd)}
+                                    </div>
+                                    <div className="text-muted-foreground mt-0.5 tabular-nums">
+                                        Gewinn{' '}
+                                        <span className={cn("font-semibold", gainTone(simulation.rhythmComparison.monthlyGain))}>
+                                            {formatCHF(simulation.rhythmComparison.monthlyGain)}
+                                        </span>
+                                        {!reinvest && simulation.rhythmComparison.monthlyPaidDiv > 0
+                                            ? ` · inkl. ${formatCHF(simulation.rhythmComparison.monthlyPaidDiv)} Div.`
+                                            : ''}
+                                    </div>
+                                </div>
+
+                                <div className={cn(
+                                    "p-2.5 rounded-lg border flex flex-col",
+                                    contributionInterval === 'quarterly'
+                                        ? "bg-blue-500/10 border-blue-500/40"
+                                        : "bg-background/80 dark:bg-slate-900/60 border-slate-300/80 dark:border-slate-600/60"
+                                )}>
+                                    <div className="flex items-center justify-between gap-1.5">
+                                        <span className="text-muted-foreground font-medium tabular-nums">
+                                            Quartalsweise · 4 × {formatCHF(annualContribution / 4)}
+                                        </span>
+                                        {contributionInterval === 'quarterly' && (
+                                            <span className="h-5 px-1.5 rounded bg-blue-600 text-white text-xs font-semibold inline-flex items-center leading-none">
+                                                Aktiv
+                                            </span>
+                                        )}
+                                    </div>
+                                    <div className="text-base font-bold text-foreground tabular-nums order-last mt-auto pt-1.5">
+                                        {formatCHF(simulation.rhythmComparison.quarterlyEnd)}
+                                    </div>
+                                    <div className="mt-0.5 tabular-nums text-muted-foreground">
+                                        Gewinn{' '}
+                                        <span className={cn("font-semibold", gainTone(simulation.rhythmComparison.quarterlyGain))}>
+                                            {formatCHF(simulation.rhythmComparison.quarterlyGain)}
+                                        </span>
+                                        {simulation.rhythmComparison.quarterlyDiffVsMonthly !== 0 && (
+                                            <span className={cn(
+                                                "font-semibold",
+                                                simulation.rhythmComparison.quarterlyDiffVsMonthly > 0
+                                                    ? "text-emerald-600 dark:text-emerald-400"
+                                                    : "text-rose-600 dark:text-rose-400"
+                                            )}>
+                                                {' '}· {formatCHF(Math.abs(simulation.rhythmComparison.quarterlyDiffVsMonthly))}{' '}
+                                                {simulation.rhythmComparison.quarterlyDiffVsMonthly > 0 ? 'besser' : 'schlechter'}
+                                            </span>
+                                        )}
+                                    </div>
+                                </div>
+
+                                <div className={cn(
+                                    "p-2.5 rounded-lg border flex flex-col",
+                                    contributionInterval === 'yearly'
+                                        ? "bg-blue-500/10 border-blue-500/40"
+                                        : "bg-background/80 dark:bg-slate-900/60 border-slate-300/80 dark:border-slate-600/60"
+                                )}>
+                                    <div className="flex items-center justify-between gap-1.5">
+                                        <span className="text-muted-foreground font-medium tabular-nums">
+                                            Jährlich · 1 × {formatCHF(annualContribution)}
+                                        </span>
+                                        {contributionInterval === 'yearly' && (
+                                            <span className="h-5 px-1.5 rounded bg-blue-600 text-white text-xs font-semibold inline-flex items-center leading-none">
+                                                Aktiv
+                                            </span>
+                                        )}
+                                    </div>
+                                    <div className="text-base font-bold text-foreground tabular-nums order-last mt-auto pt-1.5">
+                                        {formatCHF(simulation.rhythmComparison.yearlyEnd)}
+                                    </div>
+                                    <div className="mt-0.5 tabular-nums text-muted-foreground">
+                                        Gewinn{' '}
+                                        <span className={cn("font-semibold", gainTone(simulation.rhythmComparison.yearlyGain))}>
+                                            {formatCHF(simulation.rhythmComparison.yearlyGain)}
+                                        </span>
+                                        {simulation.rhythmComparison.yearlyDiffVsMonthly !== 0 && (
+                                            <span className={cn(
+                                                "font-semibold",
+                                                simulation.rhythmComparison.yearlyDiffVsMonthly > 0
+                                                    ? "text-emerald-600 dark:text-emerald-400"
+                                                    : "text-rose-600 dark:text-rose-400"
+                                            )}>
+                                                {' '}· {formatCHF(Math.abs(simulation.rhythmComparison.yearlyDiffVsMonthly))}{' '}
+                                                {simulation.rhythmComparison.yearlyDiffVsMonthly > 0 ? 'besser' : 'schlechter'}
+                                            </span>
+                                        )}
+                                    </div>
+                                </div>
+
+                                <div className={cn(
+                                    "p-2.5 rounded-lg border flex flex-col",
+                                    simulation.rhythmComparison.yearlyDiffVsMonthly > 0
+                                        ? "bg-emerald-500/10 border-emerald-500/35"
+                                        : simulation.rhythmComparison.yearlyDiffVsMonthly < 0
+                                            ? "bg-rose-500/10 border-rose-500/35"
+                                            : "bg-background/80 dark:bg-slate-900/60 border-slate-300/80 dark:border-slate-600/60"
+                                )}>
+                                    <div className="font-semibold text-foreground">
+                                        Fazit nach {years === 1 ? '1 Jahr' : `${years} Jahren`}
+                                    </div>
+                                    <div className={cn(
+                                        "text-base font-bold tabular-nums mt-0.5",
+                                        simulation.rhythmComparison.yearlyDiffVsMonthly > 0
+                                            ? "text-emerald-600 dark:text-emerald-400"
+                                            : simulation.rhythmComparison.yearlyDiffVsMonthly < 0
+                                                ? "text-rose-600 dark:text-rose-400"
+                                                : "text-foreground"
+                                    )}>
+                                        {simulation.rhythmComparison.yearlyDiffVsMonthly > 0
+                                            ? `Jährlich ${formatCHF(simulation.rhythmComparison.yearlyDiffVsMonthly)} besser`
+                                            : simulation.rhythmComparison.yearlyDiffVsMonthly < 0
+                                                ? `Jährlich ${formatCHF(Math.abs(simulation.rhythmComparison.yearlyDiffVsMonthly))} schlechter`
+                                                : 'Kein Unterschied'}
+                                    </div>
+                                    <div className="text-foreground/80 mt-0.5 tabular-nums">
+                                        Einzahlung {formatCHF(simulation.rhythmComparison.totalPaidIn)} · {formatNumber(Math.abs(simulation.rhythmComparison.yearlyExtraPct), 1)} % Unterschied
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            )}
+
             {/* 4 Key Result KPI Cards (always visible above chart) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
                 {/* KPI 1: Endkapital (Links: Ohne Sparrate | Rechts: Mit Sparrate in Grün) */}
                 {(() => {
                     const hasSavings = simulation.totalSavingsContrib > 0;
+                    const activeDipAmount = dipEnabled && dipAmount > 0 && Math.round(dipDelayMonths) <= years * 12 ? Math.round(dipAmount) : 0;
                     const baseInvestedWithoutSavings = finalRow.invested - simulation.totalSavingsContrib;
+                    const pureStartCapital = Math.max(0, baseInvestedWithoutSavings - activeDipAmount);
                     const factorWithSavings = finalRow.invested > 0 ? finalRow.capital / finalRow.invested : 1;
                     const factorWithoutSavings = baseInvestedWithoutSavings > 0
                         ? simulation.endCapitalWithoutSavings / baseInvestedWithoutSavings
@@ -1949,57 +2414,115 @@ export function CompoundInterestProjection() {
                                             {formatNumber(annualContribution, 0)}
                                         </span>
 
-                                        {/* Row 2: Startkapital/Eingezahlt ohne | Sparrate eingezahlt über X Jahre */}
+                                        {/* Row 2: Startkapital | (bei >1 Jahr: Sparrate X Jahre, bei 1 Jahr: direkt Mehr Endkapital) */}
                                         <span className="text-foreground/80 whitespace-nowrap">
                                             {hasPriorPositionDiff ? 'Startkapital' : 'Eingezahlt'}
                                         </span>
                                         <span className="text-foreground/50 text-center">·</span>
                                         <span className="font-mono font-bold text-foreground text-right whitespace-nowrap">CHF</span>
                                         <span className="font-mono font-bold text-foreground text-right whitespace-nowrap pr-2">
-                                            {formatNumber(baseInvestedWithoutSavings, 0)}
+                                            {formatNumber(pureStartCapital, 0)}
                                         </span>
                                         <span />
-                                        <span
-                                            className="text-emerald-600/90 dark:text-emerald-400/90 text-right whitespace-nowrap"
-                                            title={`Eingezahlte Sparrate in ${years === 1 ? '1 Jahr' : `${years} Jahren`}: ${formatCHF(simulation.totalSavingsContrib)}\nGesamt eingezahlt inkl. Startkapital: ${formatCHF(finalRow.invested)}`}
-                                        >
-                                            Eingezahlt {years === 1 ? '1 Jahr' : `${years} Jahre`}
-                                        </span>
-                                        <span className="text-emerald-600/80 dark:text-emerald-400/80 text-center">·</span>
-                                        <span
-                                            className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-right whitespace-nowrap"
-                                            title={`Eingezahlte Sparrate in ${years === 1 ? '1 Jahr' : `${years} Jahren`}: ${formatCHF(simulation.totalSavingsContrib)}\nGesamt eingezahlt inkl. Startkapital: ${formatCHF(finalRow.invested)}`}
-                                        >
-                                            CHF
-                                        </span>
-                                        <span
-                                            className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-right whitespace-nowrap"
-                                            title={`Eingezahlte Sparrate in ${years === 1 ? '1 Jahr' : `${years} Jahren`}: ${formatCHF(simulation.totalSavingsContrib)}\nGesamt eingezahlt inkl. Startkapital: ${formatCHF(finalRow.invested)}`}
-                                        >
-                                            {formatNumber(simulation.totalSavingsContrib, 0)}
-                                        </span>
+                                        {years > 1 ? (
+                                            <>
+                                                <span
+                                                    className="text-emerald-600/90 dark:text-emerald-400/90 text-right whitespace-nowrap"
+                                                    title={`Eingezahlte Sparrate in ${years} Jahren: ${formatCHF(simulation.totalSavingsContrib)}\nGesamt eingezahlt: ${formatCHF(finalRow.invested)}`}
+                                                >
+                                                    Sparrate {years} Jahre
+                                                </span>
+                                                <span className="text-emerald-600/80 dark:text-emerald-400/80 text-center">·</span>
+                                                <span
+                                                    className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-right whitespace-nowrap"
+                                                    title={`Eingezahlte Sparrate in ${years} Jahren: ${formatCHF(simulation.totalSavingsContrib)}\nGesamt eingezahlt: ${formatCHF(finalRow.invested)}`}
+                                                >
+                                                    CHF
+                                                </span>
+                                                <span
+                                                    className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-right whitespace-nowrap"
+                                                    title={`Eingezahlte Sparrate in ${years} Jahren: ${formatCHF(simulation.totalSavingsContrib)}\nGesamt eingezahlt: ${formatCHF(finalRow.invested)}`}
+                                                >
+                                                    {formatNumber(simulation.totalSavingsContrib, 0)}
+                                                </span>
 
-                                        {/* Row 3: Mehr Endkapital durch Sparrate (= Sparrate + Kursgewinn darauf) */}
-                                        <span className="col-span-5" />
-                                        <span
-                                            className="text-emerald-600 dark:text-emerald-400 font-semibold text-right whitespace-nowrap"
-                                            title={`Gesamter Effekt der Sparrate auf das Endkapital\nEingezahlte Sparrate ${formatCHF(simulation.totalSavingsContrib)} + Gewinn darauf ${formatCHF(simulation.savingsCompoundBonus)} = ${formatCHF(simulation.savingsEndDiff)}`}
-                                        >
-                                            Mehr Endkapital
-                                        </span>
-                                        <span className="text-emerald-600/80 dark:text-emerald-400/80 text-center">·</span>
-                                        <span
-                                            className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-right whitespace-nowrap"
-                                            title={`Gesamter Effekt der Sparrate auf das Endkapital\nEingezahlte Sparrate ${formatCHF(simulation.totalSavingsContrib)} + Gewinn darauf ${formatCHF(simulation.savingsCompoundBonus)} = ${formatCHF(simulation.savingsEndDiff)}`}
-                                        >
-                                            {simulation.savingsEndDiff < 0 ? '-CHF' : 'CHF'}
-                                        </span>
-                                        <span
-                                            className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-right whitespace-nowrap"
-                                            title={`Gesamter Effekt der Sparrate auf das Endkapital\nEingezahlte Sparrate ${formatCHF(simulation.totalSavingsContrib)} + Gewinn darauf ${formatCHF(simulation.savingsCompoundBonus)} = ${formatCHF(simulation.savingsEndDiff)}`}
-                                        >
-                                            {formatNumber(Math.abs(simulation.savingsEndDiff), 0)}
-                                        </span>
+                                                {/* Row 3: Optional Einmal-Zukauf links | Mehr Endkapital durch Sparrate rechts */}
+                                                {activeDipAmount > 0 ? (
+                                                    <>
+                                                        <span className="text-amber-600 dark:text-amber-400 font-medium whitespace-nowrap">
+                                                            Einmal-Zukauf
+                                                        </span>
+                                                        <span className="text-amber-600/70 dark:text-amber-400/70 text-center">·</span>
+                                                        <span className="font-mono font-bold text-amber-600 dark:text-amber-400 text-right whitespace-nowrap">
+                                                            CHF
+                                                        </span>
+                                                        <span className="font-mono font-bold text-amber-600 dark:text-amber-400 text-right whitespace-nowrap pr-2">
+                                                            {formatNumber(activeDipAmount, 0)}
+                                                        </span>
+                                                        <span />
+                                                    </>
+                                                ) : (
+                                                    <span className="col-span-5" />
+                                                )}
+                                                <span
+                                                    className="text-emerald-600 dark:text-emerald-400 font-semibold text-right whitespace-nowrap"
+                                                    title={`Gesamter Effekt der Sparrate auf das Endkapital\nEingezahlte Sparrate ${formatCHF(simulation.totalSavingsContrib)} + Gewinn darauf ${formatCHF(simulation.savingsCompoundBonus)} = ${formatCHF(simulation.savingsEndDiff)}`}
+                                                >
+                                                    Mehr Endkapital
+                                                </span>
+                                                <span className="text-emerald-600/80 dark:text-emerald-400/80 text-center">·</span>
+                                                <span
+                                                    className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-right whitespace-nowrap"
+                                                    title={`Gesamter Effekt der Sparrate auf das Endkapital\nEingezahlte Sparrate ${formatCHF(simulation.totalSavingsContrib)} + Gewinn darauf ${formatCHF(simulation.savingsCompoundBonus)} = ${formatCHF(simulation.savingsEndDiff)}`}
+                                                >
+                                                    {simulation.savingsEndDiff < 0 ? '-CHF' : 'CHF'}
+                                                </span>
+                                                <span
+                                                    className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-right whitespace-nowrap"
+                                                    title={`Gesamter Effekt der Sparrate auf das Endkapital\nEingezahlte Sparrate ${formatCHF(simulation.totalSavingsContrib)} + Gewinn darauf ${formatCHF(simulation.savingsCompoundBonus)} = ${formatCHF(simulation.savingsEndDiff)}`}
+                                                >
+                                                    {formatNumber(Math.abs(simulation.savingsEndDiff), 0)}
+                                                </span>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <span
+                                                    className="text-emerald-600 dark:text-emerald-400 font-semibold text-right whitespace-nowrap"
+                                                    title={`Gesamter Effekt der Sparrate auf das Endkapital\nEingezahlte Sparrate ${formatCHF(simulation.totalSavingsContrib)} + Gewinn darauf ${formatCHF(simulation.savingsCompoundBonus)} = ${formatCHF(simulation.savingsEndDiff)}`}
+                                                >
+                                                    Mehr Endkapital
+                                                </span>
+                                                <span className="text-emerald-600/80 dark:text-emerald-400/80 text-center">·</span>
+                                                <span
+                                                    className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-right whitespace-nowrap"
+                                                    title={`Gesamter Effekt der Sparrate auf das Endkapital\nEingezahlte Sparrate ${formatCHF(simulation.totalSavingsContrib)} + Gewinn darauf ${formatCHF(simulation.savingsCompoundBonus)} = ${formatCHF(simulation.savingsEndDiff)}`}
+                                                >
+                                                    {simulation.savingsEndDiff < 0 ? '-CHF' : 'CHF'}
+                                                </span>
+                                                <span
+                                                    className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-right whitespace-nowrap"
+                                                    title={`Gesamter Effekt der Sparrate auf das Endkapital\nEingezahlte Sparrate ${formatCHF(simulation.totalSavingsContrib)} + Gewinn darauf ${formatCHF(simulation.savingsCompoundBonus)} = ${formatCHF(simulation.savingsEndDiff)}`}
+                                                >
+                                                    {formatNumber(Math.abs(simulation.savingsEndDiff), 0)}
+                                                </span>
+
+                                                {activeDipAmount > 0 && (
+                                                    <>
+                                                        <span className="text-amber-600 dark:text-amber-400 font-medium whitespace-nowrap">
+                                                            Einmal-Zukauf
+                                                        </span>
+                                                        <span className="text-amber-600/70 dark:text-amber-400/70 text-center">·</span>
+                                                        <span className="font-mono font-bold text-amber-600 dark:text-amber-400 text-right whitespace-nowrap">
+                                                            CHF
+                                                        </span>
+                                                        <span className="font-mono font-bold text-amber-600 dark:text-amber-400 text-right whitespace-nowrap pr-2">
+                                                            {formatNumber(activeDipAmount, 0)}
+                                                        </span>
+                                                        <span className="col-span-5" />
+                                                    </>
+                                                )}
+                                            </>
+                                        )}
                                     </div>
                                 </>
                             ) : (
@@ -2007,13 +2530,18 @@ export function CompoundInterestProjection() {
                                     <div className="mt-1.5 text-xl sm:text-2xl font-extrabold text-blue-600 dark:text-blue-400 tabular-nums leading-tight">
                                         {formatCHF(finalRow.capital)}
                                     </div>
-                                    <div className="mt-2 text-xs text-foreground/85 tabular-nums">
+                                    <div className="mt-2 text-xs text-foreground/85 tabular-nums space-y-0.5">
                                         <div className="flex items-baseline justify-between gap-2">
                                             <span>
-                                                {hasPriorPositionDiff ? 'Startkapital' : 'Eingezahlt'}: <strong className="font-mono">{formatCHF(finalRow.invested)}</strong>
+                                                {hasPriorPositionDiff ? 'Startkapital' : 'Eingezahlt'}: <strong className="font-mono">{formatCHF(pureStartCapital)}</strong>
                                             </span>
                                             <span className="text-muted-foreground whitespace-nowrap">ohne Sparrate</span>
                                         </div>
+                                        {activeDipAmount > 0 && (
+                                            <div className="text-amber-600 dark:text-amber-400 font-medium">
+                                                Einmal-Zukauf: <strong className="font-mono">{formatCHF(activeDipAmount)}</strong>
+                                            </div>
+                                        )}
                                     </div>
                                 </>
                             )}
@@ -2374,9 +2902,12 @@ export function CompoundInterestProjection() {
                                 </li>
                                 <li>
                                     <strong>Eingezahlt {formatCHF(finalRow.invested)}:</strong> Startkapital{' '}
-                                    <span className="font-mono">{formatCHF(baseInvestedWithoutSavings)}</span>
+                                    <span className="font-mono">{formatCHF(Math.max(0, baseInvestedWithoutSavings - (dipEnabled && dipAmount > 0 ? Math.round(dipAmount) : 0)))}</span>
+                                    {dipEnabled && dipAmount > 0 && (
+                                        <> plus Einmal-Zukauf <span className="font-mono">{formatCHF(Math.round(dipAmount))}</span></>
+                                    )}
                                     {hasSavings
-                                        ? <> plus Sparrate <span className="font-mono">+{formatCHF(simulation.totalSavingsContrib)}</span> über {years} J.</>
+                                        ? <> plus Sparrate <span className="font-mono">{formatCHF(simulation.totalSavingsContrib)}</span> über {years === 1 ? '1 Jahr' : `${years} Jahre`}.</>
                                         : ' ohne zusätzliche Sparrate.'}
                                 </li>
                                 {hasSavings && (
