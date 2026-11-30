@@ -1567,6 +1567,7 @@ export function StockDetail() {
                         sellLimit={stock.sellLimit}
                         buyLimit={valuationData.buyPrice || stock.targetPrice}
                         modelBuyPrice={valuationData.modelBuyPrice ?? undefined}
+                        zone1Price={valuationData.supportZones?.find((z: any) => z.id === 'zone1')?.targetPrice}
                         fairValue={valuationData.fairValue || stock.fairValue}
                         valuationMode={valuationData.mode}
                         buyLimitType={valuationData.resolvedTargetType}

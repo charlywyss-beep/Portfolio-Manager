@@ -21,7 +21,8 @@ import {
     ArrowUpDown,
     ChevronDown,
     Check,
-    Plus
+    Plus,
+    Info
 } from 'lucide-react';
 import { Logo } from './Logo';
 import { StockName } from './StockName';
@@ -102,7 +103,10 @@ export function TradeRadarModal({
         return params;
     };
 
-    const handleOpenFairValue = (symbol: string) => {
+    const handleOpenFairValue = (symbol: string, focusZones: boolean = false) => {
+        if (focusZones) {
+            try { sessionStorage.setItem('fair_value_focus_zones', '1'); } catch { /* ignore */ }
+        }
         const snapshot: RadarViewSnapshot = {
             mode: radarMode,
             sourceFilter,
@@ -126,6 +130,7 @@ export function TradeRadarModal({
     };
 
     const [radarMode, setRadarMode] = useState<'buy' | 'sell'>(initialTradeMode);
+    const [showInfo, setShowInfo] = useState(false);
     const [activeCategory, setActiveCategory] = useState<RadarCategory>(initialCategory);
     // 'all' | 'portfolio_all' | 'portfolio_stock' | 'portfolio_etf' | 'watchlist_all' | 'wl:<id>'
     const [sourceFilter, setSourceFilter] = useState<string>(initialSourceFilter || 'all');
@@ -621,6 +626,15 @@ export function TradeRadarModal({
                                 <span className="hidden sm:inline">Kurse laden</span>
                             </button>
                         )}
+                        <button
+                            type="button"
+                            onClick={() => setShowInfo(true)}
+                            className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-border bg-background hover:bg-muted text-sky-400 transition-colors cursor-pointer"
+                            title="Info: Kaufzonen, GD 50, Kauflimit und Fairer Wert erklärt"
+                            aria-label="Info zu Kaufzonen"
+                        >
+                            <Info className="size-4" />
+                        </button>
                         <button
                             type="button"
                             onClick={onClose}
@@ -1216,7 +1230,14 @@ export function TradeRadarModal({
                                                     </div>
                                                     {primaryReason && (
                                                         <span className="text-xs text-muted-foreground leading-snug">
-                                                            {primaryReason}
+                                                            {radarMode === 'buy' && item.buyZone === 1 && /GD50/.test(primaryReason)
+                                                                ? primaryReason.split('GD50').map((part, i, arr) => (
+                                                                    <span key={i}>
+                                                                        {part}
+                                                                        {i < arr.length - 1 && <strong className="font-bold text-emerald-400">GD50</strong>}
+                                                                    </span>
+                                                                ))
+                                                                : primaryReason}
                                                         </span>
                                                     )}
                                                 </div>
@@ -1321,10 +1342,10 @@ export function TradeRadarModal({
                                                     item.effectiveBuyLimit ? (
                                                         <button
                                                             type="button"
-                                                            onClick={() => handleOpenFairValue(item.stock.symbol)}
+                                                            onClick={() => handleOpenFairValue(item.stock.symbol, true)}
                                                             className="inline-flex flex-col items-end px-1.5 py-1 -mx-1.5 -my-1 rounded-lg hover:bg-muted/70 transition-colors cursor-pointer text-right"
                                                             title={z1 && z2 && z3
-                                                                ? `Kauflimit im Fairen-Wert-Rechner ändern · Z1: ${z1.targetPrice.toFixed(2)} · Z2: ${z2.targetPrice.toFixed(2)} · Z3: ${z3.targetPrice.toFixed(2)} ${item.displayCurrency}`
+                                                                ? `Kauflimit & Zonen im Fairen-Wert-Rechner ändern · Z1: ${z1.targetPrice.toFixed(2)} · Z2: ${z2.targetPrice.toFixed(2)} · Z3: ${z3.targetPrice.toFixed(2)} ${item.displayCurrency}`
                                                                 : 'Kauflimit im Fairen-Wert-Rechner ändern'}
                                                         >
                                                             <div className="flex items-center justify-end gap-1.5">
@@ -1359,11 +1380,19 @@ export function TradeRadarModal({
                                                                         : `Abstand +${item.buyGapPct.toFixed(1)}%`}
                                                                 </span>
                                                             )}
+                                                            {z1 && (
+                                                                <span
+                                                                    className="text-xs font-mono text-muted-foreground mt-0.5 tabular-nums"
+                                                                    title="Zone 1 = technische Unterstützung (GD 50, 52W-Tief oder Fairer Wert). Das ist nicht dein Kauflimit."
+                                                                >
+                                                                    Zone 1 · {fmtPrice(z1.targetPrice, item.displayCurrency)}
+                                                                </span>
+                                                            )}
                                                         </button>
                                                     ) : (
                                                         <button
                                                             type="button"
-                                                            onClick={() => handleOpenFairValue(item.stock.symbol)}
+                                                            onClick={() => handleOpenFairValue(item.stock.symbol, true)}
                                                             className="inline-flex flex-col items-end px-1.5 py-1 -mx-1.5 -my-1 rounded-lg hover:bg-muted/70 transition-colors cursor-pointer text-right group/limit"
                                                             title="Kauflimit im Fairen-Wert-Rechner setzen"
                                                         >
@@ -1494,9 +1523,9 @@ export function TradeRadarModal({
 
                                                     <button
                                                         type="button"
-                                                        onClick={() => handleOpenFairValue(item.stock.symbol)}
+                                                        onClick={() => handleOpenFairValue(item.stock.symbol, true)}
                                                         className="h-7 w-7 p-0 rounded-lg border border-border bg-background hover:bg-muted text-muted-foreground hover:text-foreground inline-flex items-center justify-center leading-none transition-colors cursor-pointer shrink-0"
-                                                        title="Im Fairen-Wert-Rechner öffnen"
+                                                        title="Im Fairen-Wert-Rechner öffnen · direkt bei Unterstützungs- & Kaufzonen"
                                                         aria-label="Fairer Wert öffnen"
                                                     >
                                                         <Telescope className="size-3.5" />
@@ -1576,6 +1605,74 @@ export function TradeRadarModal({
                         Schliessen
                     </button>
                 </div>
+
+                {showInfo && (
+                    <div
+                        className="fixed inset-0 z-[100000] flex items-center justify-center bg-black/60 p-3 sm:p-6"
+                        onClick={() => setShowInfo(false)}
+                    >
+                        <div
+                            className="w-full max-w-3xl max-h-full overflow-y-auto rounded-2xl border border-border bg-card shadow-2xl"
+                            onClick={(e) => e.stopPropagation()}
+                        >
+                            <div className="sticky top-0 z-10 flex items-center justify-between gap-3 px-5 py-3 border-b border-border bg-card">
+                                <h3 className="text-base font-bold flex items-center gap-2">
+                                    <Info className="size-4 text-sky-400" />
+                                    Kaufzonen, GD 50, Kauflimit und Fairer Wert
+                                </h3>
+                                <button
+                                    type="button"
+                                    onClick={() => setShowInfo(false)}
+                                    className="h-8 w-8 inline-flex items-center justify-center hover:bg-muted rounded-lg text-muted-foreground hover:text-foreground cursor-pointer"
+                                    aria-label="Info schliessen"
+                                >
+                                    <X className="size-5" />
+                                </button>
+                            </div>
+                            <div className="px-5 py-4 space-y-4 text-sm text-foreground/90 leading-relaxed">
+                                <section className="space-y-1.5">
+                                    <h4 className="font-bold text-foreground">Die drei Messwerte</h4>
+                                    <ul className="space-y-1.5">
+                                        <li><strong className="text-emerald-400">GD 50</strong> · Die GD 50 ist der Durchschnittskurs der letzten 50 Handelstage. „GD“ steht für „gleitender Durchschnitt“. Im Chart ist sie die grün gepunktete Linie. Liegt der Kurs an oder unter dieser Linie und ist er schon mindestens 10 % unter dem 52-Wochen-Hoch, ist das ein Rücksetzer. Sie beantwortet: <em>Ist jetzt ein guter Zeitpunkt?</em></li>
+                                        <li><strong className="text-foreground">Fairer Wert</strong> · Was die Aktie nach Gewinn, Wachstum und Dividende wert ist (Seite Fairer Wert). Liegt der Kurs darunter, ist sie günstig bewertet. Sie beantwortet: <em>Ist sie das wert?</em></li>
+                                        <li><strong className="text-foreground">Kauflimit</strong> · Dein Wunschpreis. Meist ist es der Faire Wert minus Sicherheitsmarge (A, B oder C) oder ein Preis, den du selbst gesetzt hast. Sie beantwortet: <em>Zu welchem Preis kaufe ich?</em></li>
+                                    </ul>
+                                </section>
+
+                                <section className="space-y-1.5">
+                                    <h4 className="font-bold text-foreground">Die Zonen</h4>
+                                    <ul className="space-y-1.5">
+                                        <li><strong className="text-emerald-400">Kauflimit erreicht</strong> · Kurs ≤ dein Kauflimit.</li>
+                                        <li><strong className="text-teal-400">Kaufzone 1 · Einstieg</strong> · Erste Tranche. Der Kurs ist höchstens 4 % vor deinem Kauflimit, oder er ist im Rücksetzer (-10 % bis -20 % vom 52-Wochen-Hoch) und gleichzeitig an der <strong className="text-emerald-400">GD 50</strong> oder unter dem Fairen Wert.</li>
+                                        <li><strong className="text-amber-400">Kaufzone 2 · Nachkauf</strong> · Zweite Tranche. -20 % bis -30 % vom 52-Wochen-Hoch, Test der GD 200 oder direkt am 52-Wochen-Tief.</li>
+                                        <li><strong className="text-rose-400">Kaufzone 3 · Crash</strong> · Dritte Tranche. Ab -30 % vom Hoch oder mindestens 15 % unter der GD 200.</li>
+                                        <li><strong className="text-sky-400">Unter 200-Tage-Linie</strong> · Kurs liegt unter der GD 200. Das ist ein Zusatzhinweis zu einer Zone.</li>
+                                    </ul>
+                                    <p className="text-xs text-muted-foreground">Steht bei „Kaufsignal“ die <strong className="text-emerald-400">GD50</strong> in Grün, ist Kaufzone 1 über den GD-50-Test erreicht.</p>
+                                </section>
+
+                                <section className="space-y-1.5">
+                                    <h4 className="font-bold text-foreground">Wie gehören GD 50, Kauflimit und Fairer Wert zusammen?</h4>
+                                    <div className="rounded-lg border border-border bg-muted/30 divide-y divide-border/60">
+                                        <div className="px-3 py-2"><strong className="text-emerald-400">Alle drei erfüllt</strong> · Kurs ≤ Kauflimit, Kurs ≤ Fairer Wert und Kurs an der GD 50. Das ist das stärkste Signal, das die App geben kann: günstig, im Rücksetzer und zu deinem Wunschpreis.</div>
+                                        <div className="px-3 py-2"><strong className="text-teal-400">Fairer Wert + Kauflimit, aber Kurs über der GD 50</strong> · Preis stimmt, die Aktie läuft aber noch nicht schwach. Gut für eine kleine erste Tranche.</div>
+                                        <div className="px-3 py-2"><strong className="text-amber-400">Nur GD 50</strong> · Rücksetzer, aber der Preis ist nicht belegt. Nur beobachten oder sehr klein einsteigen.</div>
+                                        <div className="px-3 py-2"><strong className="text-rose-400">Kurs über dem Fairen Wert</strong> · Auch bei Rücksetzer ist die Aktie dann nicht günstig. Abwarten.</div>
+                                    </div>
+                                </section>
+
+                                <section className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 space-y-1">
+                                    <h4 className="font-bold text-amber-300">Totsicher? Nein.</h4>
+                                    <ul className="list-disc pl-5 space-y-1 text-foreground/90">
+                                        <li>Der Faire Wert ist nur so gut wie deine Eingaben (Gewinn, Wachstum, Zielrendite). Stimmen sie nicht, stimmt auch das Kauflimit nicht.</li>
+                                        <li>Kauflimit und Fairer Wert sind nicht unabhängig: Das Kauflimit wird meist aus dem Fairen Wert abgeleitet. Zwei Treffer sind also weniger als zwei unabhängige Bestätigungen.</li>
+                                        <li>Der Kurs kann nach dem Einstieg weiter fallen (Zone 2 und 3). Darum gibt es Tranchen: erst ein Teil, den Rest bei tieferen Kursen.</li>
+                                    </ul>
+                                </section>
+                            </div>
+                        </div>
+                    </div>
+                )}
             </div>
         </div>,
         document.body

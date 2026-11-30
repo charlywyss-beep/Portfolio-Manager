@@ -945,7 +945,13 @@ export function computeStockSupportZones(params: {
     // --- ZONE 1: Erste Unterstützung (Moderater Rücksetzer / 1. Tranche) ---
     // Priorität: GD50 -> nahes 52-Wochen-Tief -> Fairer Wert / Kauflimit A im Rücksetzer-Band -> -12% Rücksetzer
     let anchor1: number;
-    let zone1Source: 'gd50' | 'low52' | 'fair' | 'safetyBuy' | 'fallback';
+    let zone1Source: 'gd50' | 'low52' | 'fair' | 'safetyBuy' | 'fibo' | 'fallback';
+    // Fibonacci-Rücksetzer (1J-Hoch bis 1J-Tief): Goldener Schnitt 61.8 % und Support 78.6 %
+    const high52 = params.fiftyTwoWeekHigh && params.fiftyTwoWeekHigh > 0 ? params.fiftyTwoWeekHigh : null;
+    const fiboLevels = (high52 && low52 && high52 > low52)
+        ? [0.618, 0.786].map(p => high52 - (high52 - low52) * p)
+        : [];
+    const fiboAnchor1 = fiboLevels.find(l => l <= price * 0.97 && l > anchor2 * 1.05);
     if (gd50 && gd50 > anchor2 * 1.05 && gd50 <= price * 0.98) {
         anchor1 = gd50;
         zone1Source = 'gd50';
@@ -958,6 +964,9 @@ export function computeStockSupportZones(params: {
     } else if (zone2Source !== 'safetyBuy' && safetyBuy > 0 && safetyBuy > anchor2 * 1.05 && safetyBuy <= price * 0.97) {
         anchor1 = safetyBuy;
         zone1Source = 'safetyBuy';
+    } else if (fiboAnchor1 !== undefined) {
+        anchor1 = fiboAnchor1;
+        zone1Source = 'fibo';
     } else {
         anchor1 = Math.max(anchor2 * 1.08, price * 0.88);
         zone1Source = 'fallback';
@@ -997,7 +1006,9 @@ export function computeStockSupportZones(params: {
                 ? 'Moderater Rücksetzer in Richtung Fairer Wert Sicherheit A. Solider Bereich für die 1. Tranche.'
                 : zone1Source === 'safetyBuy'
                     ? 'Attraktiver Rücksetzer am Kauflimit Sicherheit A. Ideal für die 1. Tranche.'
-                    : 'Gesunder Rücksetzer (-10 % bis -15 % oder GD50). Ideal für eine erste Position oder Trend-Käufe.';
+                    : zone1Source === 'fibo'
+                        ? 'Nächste Fibonacci-Unterstützung unter dem Kurs (Goldener Schnitt 61.8 % oder Support 78.6 % vom 1J-Hoch bis 1J-Tief). Ideal für die 1. Tranche.'
+                        : 'Gesunder Rücksetzer (-10 % bis -15 % oder GD50). Ideal für eine erste Position oder Trend-Käufe.';
 
     const zone2Desc = zone2Source === 'gd200'
         ? 'Solider Rebound-Bereich an der GD200. Hier greifen Grossanleger und Value-Fonds wieder zu.'

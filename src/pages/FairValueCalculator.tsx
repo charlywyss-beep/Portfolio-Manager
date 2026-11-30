@@ -1314,7 +1314,22 @@ export function FairValueCalculator() {
         });
     }, [quote, analysis, currentStock, selectedSymbol]);
 
-    // Live Positionsgrösse & Cash-Quote für den Wenn-Dann-Risiko-Check
+    // Vom Kauf-Radar (Fernrohr) direkt zu 🎯 Unterstützungs- & Kaufzonen springen
+    useEffect(() => {
+        if (!supportZones || supportZones.length === 0) return;
+        let flag: string | null = null;
+        try { flag = sessionStorage.getItem('fair_value_focus_zones'); } catch { /* ignore */ }
+        if (flag !== '1') return;
+        try { sessionStorage.removeItem('fair_value_focus_zones'); } catch { /* ignore */ }
+        const timer = window.setTimeout(() => {
+            const el = document.querySelector('.fair-value-support-zones-box') as HTMLElement | null;
+            if (!el) return;
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            el.classList.add('ring-2', 'ring-emerald-400/70');
+            window.setTimeout(() => el.classList.remove('ring-2', 'ring-emerald-400/70'), 2200);
+        }, 450);
+        return () => window.clearTimeout(timer);
+    }, [supportZones]);
     const portfolioRiskStats = useMemo(() => {
         let totalValueStock = 0;
         positions.forEach((p) => {
@@ -2181,7 +2196,7 @@ export function FairValueCalculator() {
                                     {selectedSymbol?.slice(0, 2)}
                                 </div>
                             )}
-                            <div className="flex-1 min-w-0">
+                            <div className="min-w-0 shrink">
                                 <Link
                                     to={`/stock/${selectedSymbol}`}
                                     className="font-bold text-sm sm:text-base lg:text-sm hover:text-primary transition-colors block leading-tight"
@@ -2221,6 +2236,51 @@ export function FairValueCalculator() {
                                     })()}
                                 </div>
                             </div>
+                            {(() => {
+                                const headStock = stocks.find(s => s.symbol?.toUpperCase() === selectedSymbol?.toUpperCase() || s.id === selectedSymbol);
+                                const isGBp = (quote?.currency || headStock?.currency) === 'GBp';
+                                const rawLive = quote?.price || headStock?.currentPrice || 0;
+                                if (!(rawLive > 0)) return null;
+                                const liveNorm = isGBp ? rawLive / 100 : rawLive;
+                                const rawPrev = headStock?.previousClose || 0;
+                                const prevNorm = rawPrev > 0 ? (isGBp ? rawPrev / 100 : rawPrev) : 0;
+                                const dayPct = prevNorm > 0 ? ((liveNorm - prevNorm) / prevNorm) * 100 : null;
+                                const liveCurr = isGBp ? 'GBP' : (quote?.currency || headStock?.currency || 'USD');
+                                const heldPos = headStock ? positions.find(p => p.stockId === headStock.id && p.shares > 0) : undefined;
+                                const heldAvgNorm = heldPos && heldPos.buyPriceAvg > 0 ? (isGBp ? heldPos.buyPriceAvg / 100 : heldPos.buyPriceAvg) : 0;
+                                const depotPct = heldAvgNorm > 0 ? ((liveNorm - heldAvgNorm) / heldAvgNorm) * 100 : null;
+                                return (
+                                    <div
+                                        className="px-4 py-1.5 rounded-xl bg-background/85 border border-border/80 shadow-2xs flex flex-col items-center justify-center text-center shrink-0"
+                                        title="Aktueller Marktkurs"
+                                    >
+                                        <span className="text-xs uppercase tracking-wider font-semibold text-muted-foreground leading-none">
+                                            Aktueller Kurs
+                                        </span>
+                                        <span className="text-2xl font-black font-mono tabular-nums text-foreground leading-tight mt-0.5 whitespace-nowrap">
+                                            {liveNorm.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {liveCurr}
+                                        </span>
+                                        {(dayPct !== null || depotPct !== null) && (
+                                            <div className="flex items-center justify-center gap-1.5 text-xs font-mono font-semibold tabular-nums leading-none mt-1 whitespace-nowrap">
+                                                {dayPct !== null && (
+                                                    <span className={dayPct >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
+                                                        {dayPct >= 0 ? '+' : ''}{dayPct.toFixed(2)} %
+                                                    </span>
+                                                )}
+                                                {dayPct !== null && depotPct !== null && (
+                                                    <span className="text-muted-foreground/60">·</span>
+                                                )}
+                                                {depotPct !== null && (
+                                                    <span className={depotPct >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
+                                                        Depot {depotPct >= 0 ? '+' : ''}{depotPct.toFixed(1)} %
+                                                    </span>
+                                                )}
+                                            </div>
+                                        )}
+                                    </div>
+                                );
+                            })()}
+                            <div className="flex-1 min-w-0" />
                             <div className="flex items-center gap-1.5 shrink-0">
                                 <button
                                     type="button"
@@ -2311,14 +2371,6 @@ export function FairValueCalculator() {
                                                 <span className="size-2 rounded-full bg-blue-500 shrink-0" />
                                                 Parameter
                                             </h2>
-                                            <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-muted/80 border border-border/80 text-foreground truncate shadow-2xs">
-                                                <span className="text-xs font-semibold text-muted-foreground whitespace-nowrap">
-                                                    Aktueller Kurs:
-                                                </span>
-                                                <span className="text-sm sm:text-base font-black font-mono text-foreground tracking-tight whitespace-nowrap tabular-nums">
-                                                    {formatCurrency(quote.price || 0, quote.currency || 'USD', false)}
-                                                </span>
-                                            </div>
                                         </div>
                                         {isSavedForStock ? (
                                             <span className="inline-flex items-center gap-1.5 text-xs font-bold pl-2.5 pr-1 py-0.5 rounded-lg bg-pink-500/20 text-pink-300 border border-pink-500/50 whitespace-nowrap shrink-0 shadow-2xs">

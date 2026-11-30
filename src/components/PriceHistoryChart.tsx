@@ -303,6 +303,7 @@ interface PriceHistoryChartProps {
     sellLimit?: number;
     buyLimit?: number;
     modelBuyPrice?: number;
+    zone1Price?: number;
     fairValue?: number;
     valuationMode?: 'conservative' | 'quality' | 'risk' | 'manual';
     buyLimitType?: 'conservative' | 'quality' | 'risk' | 'manual' | 'fairValue';
@@ -356,6 +357,7 @@ export function PriceHistoryChart({
     sellLimit,
     buyLimit,
     modelBuyPrice,
+    zone1Price,
     fairValue,
     valuationMode,
     buyLimitType,
@@ -410,6 +412,7 @@ export function PriceHistoryChart({
         date: string;
         value: number;
         sma200?: number | null;
+    sma50?: number | null;
         session?: 'pre' | 'regular' | 'post';
         plotValue?: number | null;
         comparePlotValue?: number | null;
@@ -739,6 +742,7 @@ export function PriceHistoryChart({
     const effectiveBuyLimit = buyLimit && buyLimit > 0 ? buyLimit * conversionRate : undefined;
     const effectiveModelBuyPrice = modelBuyPrice && modelBuyPrice > 0 ? modelBuyPrice * conversionRate : undefined;
     const effectiveFairValue = fairValue && fairValue > 0 ? fairValue * conversionRate : undefined;
+    const effectiveZone1Price = zone1Price && zone1Price > 0 ? zone1Price * conversionRate : undefined;
     const effectiveSellLimit = sellLimit ? sellLimit * conversionRate : undefined;
 
     // Strategy line themes based on valuationMode
@@ -937,6 +941,10 @@ export function PriceHistoryChart({
     // On 1D (Tagesverlauf) and 1W (Wochenverlauf), keep the Y-axis tightly zoomed to the actual price range so short-term movements are clearly visible (like Yahoo Finance 1T / 5T).
     // On longer timeframes (1M+), expand domain to accommodate active strategy lines so they remain visible.
     if (selectedRange !== '1D' && selectedRange !== '1W') {
+        if (effectiveZone1Price && effectiveZone1Price > 0) {
+            calcMin = Math.min(calcMin, effectiveZone1Price);
+            calcMax = Math.max(calcMax, effectiveZone1Price);
+        }
         if (effectiveBuyLimit && effectiveBuyLimit > 0) {
             calcMin = Math.min(calcMin, effectiveBuyLimit);
             calcMax = Math.max(calcMax, effectiveBuyLimit);
@@ -1086,6 +1094,46 @@ export function PriceHistoryChart({
         return smaPoints;
     }, [data, selectedRange]);
 
+    // GD 50: Durchschnitt der letzten 50 Handelstage (bei Wochenkerzen 10 Wochen).
+    // Wird tagesbasiert gerechnet (letzter Kurs pro Tag), damit mehrere Kurspunkte pro Tag (z. B. Seit Kauf) nichts verfälschen.
+    // Nur dort, wo ein volles Fenster vorliegt.
+    const sma50Map = useMemo(() => {
+        if (['1D', '1W', '1M'].includes(selectedRange)) return null;
+        if (!data || data.length === 0) return null;
+
+        const dayKey = (iso: string) => String(iso).slice(0, 10);
+        const dayLast = new Map<string, number>();
+        data.forEach(d => {
+            if (typeof d.value === 'number' && !isNaN(d.value)) dayLast.set(dayKey(d.date), d.value);
+        });
+        const days = Array.from(dayLast.keys()).sort();
+        if (days.length < 2) return null;
+
+        const gaps: number[] = [];
+        for (let i = 1; i < days.length; i++) {
+            gaps.push((new Date(days[i]).getTime() - new Date(days[i - 1]).getTime()) / 86400000);
+        }
+        gaps.sort((a, b) => a - b);
+        const medianGap = gaps[Math.floor(gaps.length / 2)] || 1;
+        const windowSize = medianGap >= 5 ? 10 : 50;
+        if (days.length < windowSize) return null;
+
+        const avgByDay = new Map<string, number>();
+        let sum = 0;
+        for (let i = 0; i < days.length; i++) {
+            sum += dayLast.get(days[i])!;
+            if (i >= windowSize) sum -= dayLast.get(days[i - windowSize])!;
+            if (i >= windowSize - 1) avgByDay.set(days[i], sum / windowSize);
+        }
+
+        const map = new Map<string, number>();
+        data.forEach(d => {
+            const v = avgByDay.get(dayKey(d.date));
+            if (v !== undefined) map.set(d.date, v);
+        });
+        return map;
+    }, [data, selectedRange]);
+
     // Filter display data based on selectedRange (Client-Side Slicing)
     const displayData = useMemo(() => {
         let displayPoints = [...data];
@@ -1095,11 +1143,12 @@ export function PriceHistoryChart({
             const smaMap = new Map(sma200Data.map(s => [s.date, s.value]));
             return displayPoints.map(p => ({
                 ...p,
-                sma200: smaMap.has(p.date) ? (smaMap.get(p.date) ?? null) : null
+                sma200: smaMap.has(p.date) ? (smaMap.get(p.date) ?? null) : null,
+                sma50: sma50Map && sma50Map.has(p.date) ? (sma50Map.get(p.date) ?? null) : null
             }));
         }
         return displayPoints;
-    }, [data, selectedRange, sma200Data]);
+    }, [data, selectedRange, sma200Data, sma50Map]);
 
     const hasPre = useMemo(() => (displayData || []).some(p => p.session === 'pre'), [displayData]);
     const hasPost = useMemo(() => (displayData || []).some(p => p.session === 'post'), [displayData]);
@@ -2085,31 +2134,37 @@ export function PriceHistoryChart({
                                 type="button"
                                 onClick={onReturnToCompare}
                                 className={cn(
-                                    "h-7 inline-flex items-center justify-center leading-none rounded-lg border shadow-sm transition-all group active:scale-95 shrink-0 cursor-pointer",
+                                    "h-8 sm:h-12 landscape:h-7 md:landscape:h-8 inline-flex items-center justify-center leading-none rounded-lg border shadow-sm transition-all group active:scale-95 shrink-0 cursor-pointer",
                                     returnToCompareLabel
                                         ? "gap-1.5 px-2.5 py-0 text-xs font-bold bg-sky-500/15 dark:bg-sky-500/20 text-sky-600 dark:text-sky-300 border-sky-500/40 hover:bg-sky-600 hover:text-white hover:border-sky-500 whitespace-nowrap"
-                                        : "w-7 p-0 bg-secondary/90 hover:bg-secondary text-foreground border-foreground/40 hover:border-foreground/75"
+                                        : "w-8 sm:w-12 landscape:w-7 md:landscape:w-8 p-0 bg-secondary/90 hover:bg-secondary text-foreground border-foreground/40 hover:border-foreground/75"
                                 )}
                                 title={returnToCompareLabel ? `Zurück zum Vergleich ${returnToCompareLabel}` : 'Zurück'}
                                 aria-label={returnToCompareLabel ? `Zurück zum Vergleich ${returnToCompareLabel}` : 'Zurück'}
                             >
-                                <ArrowLeft className="size-4 shrink-0 group-hover:-translate-x-0.5 transition-transform" />
+                                <ArrowLeft className="size-4 sm:size-5 md:landscape:size-4 shrink-0 group-hover:-translate-x-0.5 transition-transform" />
                                 {returnToCompareLabel && <span>Zurück zum Vergleich</span>}
                             </button>
                         )}
                         {stockLogoUrl && isFullscreen && (
-                            <div className="shrink-0 flex items-center justify-center">
+                            <button
+                                type="button"
+                                onClick={handleToggleFullscreen}
+                                className="shrink-0 flex items-center justify-center cursor-pointer rounded-lg transition-all hover:opacity-80 active:scale-95"
+                                title="Verkleinern – zurück zur Aktie"
+                                aria-label="Verkleinern"
+                            >
                                 <Logo
                                     url={stockLogoUrl}
                                     alt={stockName || 'Aktie'}
-                                    size="size-8 sm:size-12 landscape:size-7"
+                                    size="size-8 sm:size-12 landscape:size-7 md:landscape:size-8"
                                     fallback={
                                         <span className="text-xs sm:text-base font-bold">
                                             {(stockSymbol || stockName || '').slice(0, 2).toUpperCase()}
                                         </span>
                                     }
                                 />
-                            </div>
+                            </button>
                         )}
                         <div className="flex flex-col gap-0.5 min-w-0">
                             {stockName && (
@@ -2117,7 +2172,7 @@ export function PriceHistoryChart({
                                     <h4 className={cn(
                                         "font-black tracking-tighter text-foreground drop-shadow-sm whitespace-nowrap",
                                         isFullscreen
-                                            ? "text-base sm:text-2xl landscape:text-sm"
+                                            ? "text-base sm:text-2xl landscape:text-sm md:landscape:text-lg"
                                             : "text-base sm:text-2xl landscape:text-lg"
                                     )}>
                                         <StockName name={stockName} />
@@ -2172,7 +2227,7 @@ export function PriceHistoryChart({
                             {(effectiveCurrentPrice > 0 || endPrice > 0) && (
                                 <span className={cn(
                                     "font-black tabular-nums text-foreground tracking-tight",
-                                    isFullscreen ? "text-xl sm:text-2xl landscape:text-base" : "text-xl sm:text-2xl landscape:text-xl"
+                                    isFullscreen ? "text-xl sm:text-2xl landscape:text-sm md:landscape:text-lg" : "text-xl sm:text-2xl landscape:text-xl"
                                 )}>
                                     {formatCurrency(effectiveCurrentPrice > 0 ? effectiveCurrentPrice : endPrice, displayCurrency, false)}
                                 </span>
@@ -2187,7 +2242,7 @@ export function PriceHistoryChart({
                             )}
                             <div className={cn(
                                 "font-bold flex items-baseline gap-1 tabular-nums",
-                                isFullscreen ? "text-base sm:text-xl landscape:text-xs" : "text-base sm:text-xl",
+                                isFullscreen ? "text-base sm:text-xl landscape:text-sm md:landscape:text-lg" : "text-base sm:text-xl",
                                 isPositive ? "text-green-600 dark:text-green-400" : "text-red-500"
                             )}>
                                 <span>{performance > 0 ? '+' : ''}{performance.toFixed(2)}%</span>
@@ -2516,6 +2571,31 @@ export function PriceHistoryChart({
                                                         })()}
                                                     </div>
                                                     <span className="text-xs text-amber-500 font-bold">SMA 200</span>
+                                                </div>
+                                            </>
+                                        )}
+                                        {hoveredData.sma50 && (
+                                            <>
+                                                <div className="h-8 w-px bg-border shrink-0" />
+                                                <div className="flex flex-col items-end leading-snug">
+                                                    <div className="flex items-center gap-1.5">
+                                                        <div className="size-2 rounded-full bg-emerald-400 shadow-sm shrink-0" />
+                                                        <span className="font-bold text-xs tabular-nums text-foreground whitespace-nowrap">
+                                                            {formatCurrency(hoveredData.sma50, displayCurrency, false)}
+                                                        </span>
+                                                        {(() => {
+                                                            const diff50 = ((hoveredData.value - hoveredData.sma50) / hoveredData.sma50) * 100;
+                                                            return (
+                                                                <span className={cn(
+                                                                    "font-bold text-xs tabular-nums",
+                                                                    diff50 >= 0 ? "text-green-500" : "text-red-500"
+                                                                )}>
+                                                                    {diff50 > 0 ? '+' : ''}{diff50.toFixed(2)}%
+                                                                </span>
+                                                            );
+                                                        })()}
+                                                    </div>
+                                                    <span className="text-xs text-emerald-400 font-bold">GD 50</span>
                                                 </div>
                                             </>
                                         )}
@@ -3161,6 +3241,31 @@ export function PriceHistoryChart({
                                         </div>
                                     </>
                                 )}
+                                {hoveredData.sma50 && (
+                                    <>
+                                        <div className="h-7 w-px bg-border" />
+                                        <div className="flex flex-col items-start leading-tight">
+                                            <div className="flex items-center gap-1.5">
+                                                <div className="size-2 rounded-full bg-emerald-400 shadow-sm shrink-0" />
+                                                <span className="font-bold text-sm tabular-nums text-foreground whitespace-nowrap">
+                                                    {formatCurrency(hoveredData.sma50, displayCurrency, false)}
+                                                </span>
+                                                {(() => {
+                                                    const diff50 = ((hoveredData.value - hoveredData.sma50) / hoveredData.sma50) * 100;
+                                                    return (
+                                                        <span className={cn(
+                                                            "font-bold text-sm tabular-nums",
+                                                            diff50 >= 0 ? "text-green-500" : "text-red-500"
+                                                        )}>
+                                                            {diff50 > 0 ? '+' : ''}{diff50.toFixed(2)}%
+                                                        </span>
+                                                    );
+                                                })()}
+                                            </div>
+                                            <span className="text-xs text-emerald-400 font-bold">GD 50</span>
+                                        </div>
+                                    </>
+                                )}
                             </>
                         )}
                     </div>
@@ -3745,6 +3850,42 @@ export function PriceHistoryChart({
                                 />
                             )}
 
+                            {/* 5. Zone 1 · 1. Tranche (Mitte der ersten Kaufzone) */}
+                            {effectiveZone1Price && effectiveZone1Price >= domainMin && effectiveZone1Price <= domainMax
+                                && (!effectiveBuyLimit || Math.abs(effectiveZone1Price - effectiveBuyLimit) > 0.05) && (
+                                <ReferenceLine
+                                    y={effectiveZone1Price}
+                                    stroke="#14b8a6"
+                                    strokeWidth={1.8}
+                                    strokeDasharray="2 3"
+                                    strokeOpacity={0.95}
+                                    label={(props: any) => {
+                                        const { viewBox } = props || {};
+                                        if (!viewBox) return <g />;
+                                        const { x, y, width } = viewBox;
+                                        const rightEdge = x + width - 6;
+                                        const yOffset = getRightLabelYOffset(effectiveZone1Price, [effectivePurchasePrice, effectiveBuyLimit, effectiveModelBuyPrice, effectiveFairValue]);
+                                        return (
+                                            <g className="select-none pointer-events-none">
+                                                <text
+                                                    x={rightEdge}
+                                                    y={y + yOffset}
+                                                    textAnchor="end"
+                                                    fill="#5eead4"
+                                                    stroke="#0f172a"
+                                                    strokeWidth={2.5}
+                                                    paintOrder="stroke fill"
+                                                    fontSize={isFullscreen ? 11 : 9.5}
+                                                    fontWeight={700}
+                                                >
+                                                    Zone 1 · 1. Tranche · {formatCurrency(effectiveZone1Price, displayCurrency, false)}
+                                                </text>
+                                            </g>
+                                        );
+                                    }}
+                                />
+                            )}
+
                             {/* 4. Fairer Wert (Fair Value) - Passt sich dynamisch der gewählten Sichtweise an */}
                             {effectiveFairValue && effectiveFairValue >= domainMin && effectiveFairValue <= domainMax && (
                                 <ReferenceLine
@@ -4019,6 +4160,20 @@ export function PriceHistoryChart({
                                     connectNulls
                                     isAnimationActive={false}
                                     activeDot={{ r: 4.5, fill: '#38bdf8', stroke: '#ffffff', strokeWidth: 1.5 }}
+                                />
+                            )}
+                            {/* GD 50 Line (hidden during normalized % comparison) */}
+                            {!isCompareActive && (
+                                <Area
+                                    type="monotone"
+                                    dataKey="sma50"
+                                    stroke="#34d399" // Emerald-400
+                                    strokeWidth={1.75}
+                                    strokeDasharray="2 4"
+                                    fill="none"
+                                    connectNulls
+                                    isAnimationActive={false}
+                                    activeDot={{ r: 4, fill: '#34d399' }}
                                 />
                             )}
                             {/* SMA 200 Line (hidden during normalized % comparison) */}
