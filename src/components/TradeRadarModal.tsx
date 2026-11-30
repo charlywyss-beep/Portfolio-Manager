@@ -1229,7 +1229,7 @@ export function TradeRadarModal({
                                                         )}
                                                     </div>
                                                     {primaryReason && (
-                                                        <span className="text-xs text-muted-foreground leading-snug">
+                                                        <span className="text-xs text-foreground leading-snug">
                                                             {radarMode === 'buy' && item.buyZone === 1 && /GD50/.test(primaryReason)
                                                                 ? primaryReason.split('GD50').map((part, i, arr) => (
                                                                     <span key={i}>
@@ -1584,9 +1584,9 @@ export function TradeRadarModal({
                         {radarMode === 'buy' ? (
                             <>
                                 <span><strong className="text-emerald-400">Kauflimit:</strong> Kurs ≤ Limit</span>
-                                <span><strong className="text-teal-400">Zone 1:</strong> ≤ 4 % vor Limit / -10 % bis -20 %</span>
-                                <span><strong className="text-amber-400">Zone 2:</strong> -20 % bis -30 % / GD 200 / 52W-Tief</span>
-                                <span><strong className="text-rose-400">Zone 3:</strong> ab -30 % / ≥ 15 % unter GD 200</span>
+                                <span><strong className="text-teal-400">Zone 1:</strong> Goldener Schnitt 61.8 % / ≤ 4 % vor Limit</span>
+                                <span><strong className="text-amber-400">Zone 2:</strong> unter Fibo 78.6 %</span>
+                                <span><strong className="text-rose-400">Zone 3:</strong> unter 1J-Tief</span>
                                 <span><strong className="text-sky-400">GD 200:</strong> Kurs unter 200-Tage-Linie</span>
                             </>
                         ) : (
@@ -1643,12 +1643,12 @@ export function TradeRadarModal({
                                     <h4 className="font-bold text-foreground">Die Zonen</h4>
                                     <ul className="space-y-1.5">
                                         <li><strong className="text-emerald-400">Kauflimit erreicht</strong> · Kurs ≤ dein Kauflimit.</li>
-                                        <li><strong className="text-teal-400">Kaufzone 1 · Einstieg</strong> · Erste Tranche. Der Kurs ist höchstens 4 % vor deinem Kauflimit, oder er ist im Rücksetzer (-10 % bis -20 % vom 52-Wochen-Hoch) und gleichzeitig an der <strong className="text-emerald-400">GD 50</strong> oder unter dem Fairen Wert.</li>
-                                        <li><strong className="text-amber-400">Kaufzone 2 · Nachkauf</strong> · Zweite Tranche. -20 % bis -30 % vom 52-Wochen-Hoch, Test der GD 200 oder direkt am 52-Wochen-Tief.</li>
-                                        <li><strong className="text-rose-400">Kaufzone 3 · Crash</strong> · Dritte Tranche. Ab -30 % vom Hoch oder mindestens 15 % unter der GD 200.</li>
-                                        <li><strong className="text-sky-400">Unter 200-Tage-Linie</strong> · Kurs liegt unter der GD 200. Das ist ein Zusatzhinweis zu einer Zone.</li>
+                                        <li><strong className="text-teal-400">Kaufzone 1 · Einstieg</strong> · Erste Tranche. Der Kurs ist auf den <strong>Goldenen Schnitt</strong> gefallen (61.8 % Rücksetzer vom 1J-Hoch zum 1J-Tief) oder höchstens 4 % vor deinem Kauflimit. Steht dabei „GD50 bestätigt“, liegt der Kurs zusätzlich an oder unter der <strong className="text-emerald-400">GD 50</strong>.</li>
+                                        <li><strong className="text-amber-400">Kaufzone 2 · Nachkauf</strong> · Zweite Tranche. Der Kurs ist unter <strong>Fibonacci 78.6 %</strong> gefallen (tiefer Rücksetzer).</li>
+                                        <li><strong className="text-rose-400">Kaufzone 3 · Crash</strong> · Dritte Tranche. Der Kurs liegt unter dem 1J-Tief.</li>
+                                        <li><strong className="text-sky-400">Unter 200-Tage-Linie</strong> · Kurs liegt unter der GD 200. Das ist ein Zusatzhinweis, keine Zone.</li>
                                     </ul>
-                                    <p className="text-xs text-muted-foreground">Steht bei „Kaufsignal“ die <strong className="text-emerald-400">GD50</strong> in Grün, ist Kaufzone 1 über den GD-50-Test erreicht.</p>
+                                    <p className="text-xs text-muted-foreground">Die Stufen sind feste Preise (aus 1J-Hoch und 1J-Tief). Sie wandern nicht mit dem Kurs. Liegt der Kurs über dem Goldenen Schnitt, steht der Titel in keiner Zone. Die Preise der Stufen siehst du im Fairen Wert unter „Unterstützungs- &amp; Kaufzonen“ und als Linie im Chart. Ist die Spanne vom Hoch zum Tief kleiner als 15 %, gelten ersatzweise die alten Regeln mit GD 50, GD 200 und Rücksetzer in %.</p>
                                 </section>
 
                                 <section className="space-y-1.5">

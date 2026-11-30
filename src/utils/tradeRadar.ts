@@ -491,7 +491,28 @@ export function buildTradeRadar(params: {
             drawdownFrom52wHighPct <= -10
         );
 
-        if (isCrashDrawdown) {
+        // Feste Fibonacci-Stufen (1J-Hoch bis 1J-Tief): Die Zone richtet sich danach, in welchem Preisbereich der Kurs aktuell liegt.
+        const ladderZones = supportZones.length === 3 && supportZones[0].isFiboLadder ? supportZones : null;
+        const fmtLvl = (v: number) => v.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+        if (ladderZones) {
+            const [fz1, fz2, fz3] = ladderZones;
+            const atGd50 = Boolean(gd50 && curPrice <= gd50 * 1.01);
+            const gd50Hint = atGd50 ? ' · GD50 bestätigt' : '';
+            if (curPrice <= fz3.maxPrice) {
+                buyZone = 3;
+                buyZoneReason = `Unter dem 1J-Tief ${fmtLvl(fz3.maxPrice)}${gd50Hint}`;
+            } else if (curPrice <= fz2.maxPrice) {
+                buyZone = 2;
+                buyZoneReason = `Unter Fibo 78.6 % · ${fmtLvl(fz2.maxPrice)}${gd50Hint}`;
+            } else if (curPrice <= fz1.maxPrice) {
+                buyZone = 1;
+                buyZoneReason = `Goldener Schnitt ${fmtLvl(fz1.maxPrice)} erreicht${gd50Hint}`;
+            } else if (isApproachingBuyLimit) {
+                buyZone = 1;
+                buyZoneReason = `Noch +${buyGapPct!.toFixed(1)} % bis ${buyLimitLabelShort}`;
+            }
+        } else if (isCrashDrawdown) {
             buyZone = 3;
             buyZoneReason = `Abverkauf ${drawdownFrom52wHighPct!.toFixed(1)} % vom 52W-Hoch`;
         } else if (isDeepBelowGd200) {

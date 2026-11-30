@@ -1036,17 +1036,25 @@ export function PriceHistoryChart({
     const domainMin = yAxisInfo.domain[0];
     const domainMax = yAxisInfo.domain[1];
 
-    // Helper: Offset Y for right-side labels so they never collide if two lines are very close
+    // Helper: Offset Y for right-side labels so they never collide if several lines are very close.
+    // Nahe Linien werden gestapelt: die höchste Linie bekommt das oberste Label, die tiefere jeweils darunter.
     const getRightLabelYOffset = (val: number, otherVals: (number | undefined)[]) => {
         const chartSpan = domainMax - domainMin;
         if (chartSpan <= 0) return -4;
-        for (const other of otherVals) {
-            if (other && Math.abs(val - other) / chartSpan < 0.038) {
-                return val < other ? 11 : -5;
-            }
-        }
-        return -4;
+        const neighbors = otherVals.filter(
+            (o): o is number => typeof o === 'number' && o > 0 && Math.abs(val - o) / chartSpan < 0.05
+        );
+        if (neighbors.length === 0) return -4;
+        // Höchste Linie: Label knapp darüber; jede tiefere Linie rutscht eine Zeile (14 px) weiter nach unten
+        const higherCount = neighbors.filter(o => o > val).length;
+        return -5 + higherCount * 14;
     };
+
+    // Zone-1-Linie nur dann in die Label-Abstände einrechnen, wenn sie auch gezeichnet wird
+    const zone1Shown = (effectiveZone1Price && effectiveZone1Price >= domainMin && effectiveZone1Price <= domainMax
+        && (!effectiveBuyLimit || Math.abs(effectiveZone1Price - effectiveBuyLimit) > 0.05))
+        ? effectiveZone1Price
+        : undefined;
 
     // SMA calculation logic
     const sma200Data = useMemo(() => {
@@ -3758,7 +3766,7 @@ export function PriceHistoryChart({
                                         if (!viewBox) return <g />;
                                         const { x, y, width } = viewBox;
                                         const rightEdge = x + width - 6;
-                                        const yOffset = getRightLabelYOffset(effectivePurchasePrice, [effectiveBuyLimit, effectiveModelBuyPrice, effectiveFairValue]);
+                                        const yOffset = getRightLabelYOffset(effectivePurchasePrice, [effectiveBuyLimit, effectiveModelBuyPrice, effectiveFairValue, zone1Shown]);
                                         return (
                                             <g className="select-none pointer-events-none">
                                                 <text
@@ -3793,7 +3801,7 @@ export function PriceHistoryChart({
                                         if (!viewBox) return <g />;
                                         const { x, y, width } = viewBox;
                                         const rightEdge = x + width - 6;
-                                        const yOffset = getRightLabelYOffset(effectiveBuyLimit, [effectivePurchasePrice, effectiveModelBuyPrice, effectiveFairValue]);
+                                        const yOffset = getRightLabelYOffset(effectiveBuyLimit, [effectivePurchasePrice, effectiveModelBuyPrice, effectiveFairValue, zone1Shown]);
                                         return (
                                             <g className="select-none pointer-events-none">
                                                 <text
@@ -3828,7 +3836,7 @@ export function PriceHistoryChart({
                                         if (!viewBox) return <g />;
                                         const { x, y, width } = viewBox;
                                         const rightEdge = x + width - 6;
-                                        const yOffset = getRightLabelYOffset(effectiveModelBuyPrice, [effectivePurchasePrice, effectiveBuyLimit, effectiveFairValue]);
+                                        const yOffset = getRightLabelYOffset(effectiveModelBuyPrice, [effectivePurchasePrice, effectiveBuyLimit, effectiveFairValue, zone1Shown]);
                                         return (
                                             <g className="select-none pointer-events-none">
                                                 <text
@@ -3878,7 +3886,7 @@ export function PriceHistoryChart({
                                                     fontSize={isFullscreen ? 11 : 9.5}
                                                     fontWeight={700}
                                                 >
-                                                    Zone 1 · 1. Tranche · {formatCurrency(effectiveZone1Price, displayCurrency, false)}
+                                                    Zone 1 · 1. Tranche · 1J-Fibo · {formatCurrency(effectiveZone1Price, displayCurrency, false)}
                                                 </text>
                                             </g>
                                         );
@@ -3899,7 +3907,7 @@ export function PriceHistoryChart({
                                         if (!viewBox) return <g />;
                                         const { x, y, width } = viewBox;
                                         const rightEdge = x + width - 6;
-                                        const yOffset = getRightLabelYOffset(effectiveFairValue, [effectivePurchasePrice, effectiveBuyLimit, effectiveModelBuyPrice]);
+                                        const yOffset = getRightLabelYOffset(effectiveFairValue, [effectivePurchasePrice, effectiveBuyLimit, effectiveModelBuyPrice, zone1Shown]);
                                         return (
                                             <g className="select-none pointer-events-none">
                                                 <text
@@ -3998,12 +4006,29 @@ export function PriceHistoryChart({
                                     y={effectiveSellLimit}
                                     stroke="#dc2626"
                                     strokeDasharray="3 3"
-                                    label={{
-                                        position: 'right',
-                                        value: 'Stop',
-                                        fill: '#dc2626',
-                                        fontSize: 12,
-                                        fontWeight: 700
+                                    label={(props: any) => {
+                                        const { viewBox } = props || {};
+                                        if (!viewBox) return <g />;
+                                        const { x, y, width } = viewBox;
+                                        const rightEdge = x + width - 6;
+                                        const yOffset = getRightLabelYOffset(effectiveSellLimit, [effectivePurchasePrice, effectiveBuyLimit, effectiveModelBuyPrice, effectiveFairValue, zone1Shown]);
+                                        return (
+                                            <g className="select-none pointer-events-none">
+                                                <text
+                                                    x={rightEdge}
+                                                    y={y + yOffset}
+                                                    textAnchor="end"
+                                                    fill="#ef4444"
+                                                    stroke="#0f172a"
+                                                    strokeWidth={2.5}
+                                                    paintOrder="stroke fill"
+                                                    fontSize={isFullscreen ? 11 : 9.5}
+                                                    fontWeight={700}
+                                                >
+                                                    Verkaufslimit · {formatCurrency(effectiveSellLimit, displayCurrency, false)}
+                                                </text>
+                                            </g>
+                                        );
                                     }}
                                 />
                             )}
@@ -4215,7 +4240,7 @@ export function PriceHistoryChart({
                                     );
                                 }
                                 const lastPoint = chartDisplayData[chartDisplayData.length - 1];
-                                const liveDotColor = lastPoint.session === 'post' ? '#818cf8' : lastPoint.session === 'pre' ? '#f59e0b' : (isPositive ? '#22c55e' : '#ef4444');
+                                const liveDotColor = lastPoint.session === 'post' ? '#818cf8' : lastPoint.session === 'pre' ? '#f59e0b' : (!isMarketOpen ? '#ef4444' : (isPositive ? '#22c55e' : '#ef4444'));
                                 return (
                                     <ReferenceDot
                                         key={`live-endpoint-${lastPoint.date}-px`}

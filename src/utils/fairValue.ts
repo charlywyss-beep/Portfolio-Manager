@@ -868,6 +868,24 @@ export interface SupportZone {
     description: string;
     buttonLabel: string;
     badgeText?: string;
+    /** true, wenn die Zonen aus festen Fibonacci-Stufen (1J-Hoch bis 1J-Tief) berechnet sind */
+    isFiboLadder?: boolean;
+}
+
+/**
+ * Feste Fibonacci-Stufen vom 52-Wochen-Hoch zum 52-Wochen-Tief.
+ * Sie wandern nicht mit dem Kurs, sondern ändern sich nur, wenn sich Hoch oder Tief ändern.
+ * Nur sinnvoll, wenn die Spanne gross genug ist (Hoch / Tief >= 1.15).
+ */
+export function computeFiboLadder(high?: number | null, low?: number | null): { l1: number; l2: number; l3: number } | null {
+    const hi = Number(high) || 0;
+    const lo = Number(low) || 0;
+    if (!(hi > 0 && lo > 0 && hi > lo && hi / lo >= 1.15)) return null;
+    return {
+        l1: hi - (hi - lo) * 0.618,
+        l2: hi - (hi - lo) * 0.786,
+        l3: lo
+    };
 }
 
 export function computeStockSupportZones(params: {
@@ -881,6 +899,60 @@ export function computeStockSupportZones(params: {
 }): SupportZone[] {
     const price = Number(params.currentPrice) || 0;
     if (price <= 0) return [];
+
+    // --- Feste Fibonacci-Stufen (bevorzugt) ---
+    const ladder = computeFiboLadder(params.fiftyTwoWeekHigh, params.fiftyTwoWeekLow);
+    if (ladder) {
+        const { l1, l2, l3 } = ladder;
+        const r2 = (v: number) => parseFloat(v.toFixed(2));
+        const dist = (t: number) => parseFloat((((t - price) / price) * 100).toFixed(1));
+        const min3 = Math.max(0.01, l3 * 0.92);
+        const live = '🟢 Aktuell in dieser Zone!';
+        return [
+            {
+                id: 'zone1',
+                level: '1. Erste Unterstützung',
+                title: 'Goldener Schnitt · 1. Tranche',
+                minPrice: r2(l2),
+                maxPrice: r2(l1),
+                targetPrice: r2(l1),
+                distancePct: dist(l1),
+                status: price > l2 && price <= l1 ? 'in_range' : price <= l2 ? 'below' : 'above',
+                description: 'Goldener Schnitt: 61.8 % Rücksetzer vom 1J-Hoch zum 1J-Tief. Erste feste Unterstützung für die 1. Tranche.',
+                buttonLabel: 'Als 1. Tranche setzen',
+                badgeText: price > l2 && price <= l1 ? live : undefined,
+                isFiboLadder: true
+            },
+            {
+                id: 'zone2',
+                level: '2. Starke Unterstützung',
+                title: 'Fibonacci-Support · 2. Tranche',
+                minPrice: r2(l3),
+                maxPrice: r2(l2),
+                targetPrice: r2(l2),
+                distancePct: dist(l2),
+                status: price > l3 && price <= l2 ? 'in_range' : price <= l3 ? 'below' : 'above',
+                description: 'Fibonacci-Support: 78.6 % Rücksetzer vom 1J-Hoch zum 1J-Tief. Tiefe Korrektur, Nachkauf für die 2. Tranche.',
+                buttonLabel: 'Als 2. Tranche setzen',
+                badgeText: price > l3 && price <= l2 ? live : undefined,
+                isFiboLadder: true
+            },
+            {
+                id: 'zone3',
+                level: '3. Panik- / Crash-Zone',
+                title: 'Unter dem 1J-Tief · Limit',
+                minPrice: r2(min3),
+                maxPrice: r2(l3),
+                targetPrice: r2(l3),
+                distancePct: dist(l3),
+                status: price <= l3 && price >= min3 ? 'in_range' : price < min3 ? 'below' : 'above',
+                description: 'Am oder unter dem 1J-Tief (Fibonacci 100 %). Ausverkauf, maximaler Kapitalschutz.',
+                buttonLabel: 'Als Kauflimit setzen',
+                badgeText: price <= l3 && price >= min3 ? live : price < min3 ? '⚡ Bereits unterboten (Stark korrigiert)' : undefined,
+                isFiboLadder: true
+            }
+        ];
+    }
 
     const safetyBuy = params.dcfSafety?.buyPrice && params.dcfSafety.buyPrice > 0 ? params.dcfSafety.buyPrice : 0;
     const safetyFair = params.dcfSafety?.fairValue && params.dcfSafety.fairValue > 0 ? params.dcfSafety.fairValue : 0;
