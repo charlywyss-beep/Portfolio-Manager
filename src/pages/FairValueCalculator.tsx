@@ -3,6 +3,7 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { Link, useSearchParams, useNavigate } from 'react-router-dom';
 import { Search, TriangleAlert, Telescope, X, BookOpen, ExternalLink, Calculator, Check, ChevronDown, ChevronUp, ShieldCheck, Sparkles, Plus, Target, Lock, Radar } from 'lucide-react';
 import { LandscapeBackButton } from '../components/LandscapeBackButton';
+import { StockTypeFilter, matchesStockType, sortStocksByTypeThenName, type StockTypeFilterValue } from '../components/StockTypeFilter';
 import { TradeRadarModal } from '../components/TradeRadarModal';
 import { buildRadarReturnUrl, buildTradeRadar, parseRadarReturnParams, type RadarCategory, type RadarViewSnapshot } from '../utils/tradeRadar';
 import { useCurrencyFormatter, convertToCHF } from '../utils/currency';
@@ -163,6 +164,7 @@ export function FairValueCalculator() {
     };
     const [selectedSymbol, setSelectedSymbol] = useState<string | null>(null);
     const [showStockList, setShowStockList] = useState(false);
+    const [typeFilter, setTypeFilter] = useState<StockTypeFilterValue>('all');
     const searchRef = useRef<HTMLDivElement>(null);
 
     // Data State
@@ -928,25 +930,34 @@ export function FairValueCalculator() {
         if (!searchTerm) {
             const ownedIds = new Set(positions.map(p => p.stockId));
             const watchlistIds = new Set(watchlists.flatMap(w => w.stockIds));
-            const sortByName = (a: any, b: any) => {
-                const nameA = (a.name || a.symbol || '').trim();
-                const nameB = (b.name || b.symbol || '').trim();
-                return nameA.localeCompare(nameB, 'de', { sensitivity: 'base', numeric: true });
+            const ownedAll = stocks.filter(s => ownedIds.has(s.id));
+            const watchAll = stocks.filter(s => watchlistIds.has(s.id) && !ownedIds.has(s.id));
+            const everything = [...ownedAll, ...watchAll];
+            const counts = {
+                all: everything.length,
+                stock: everything.filter(s => matchesStockType(s, 'stock')).length,
+                etf: everything.filter(s => matchesStockType(s, 'etf')).length
             };
-            const owned = stocks.filter(s => ownedIds.has(s.id)).sort(sortByName);
-            const watch = stocks.filter(s => watchlistIds.has(s.id) && !ownedIds.has(s.id)).sort(sortByName);
-            return { owned, watch, filtered: [] };
+            const owned = ownedAll.filter(s => matchesStockType(s, typeFilter)).sort(sortStocksByTypeThenName);
+            const watch = watchAll.filter(s => matchesStockType(s, typeFilter)).sort(sortStocksByTypeThenName);
+            return { owned, watch, filtered: [], counts };
         }
 
         const term = searchTerm.toLowerCase().trim();
         const isIsinPattern = /^[A-Z]{2}[A-Z0-9]{9}\d$/.test(term.toUpperCase());
 
-        const filtered = stocks.filter(s => {
+        const matched = stocks.filter(s => {
             const sym = s.symbol.toLowerCase();
             const name = s.name.toLowerCase();
             const isin = (s.isin || '').toLowerCase();
             return sym.includes(term) || name.includes(term) || isin === term || (isIsinPattern && isin.includes(term));
-        }).sort((a, b) => {
+        });
+        const counts = {
+            all: matched.length,
+            stock: matched.filter(s => matchesStockType(s, 'stock')).length,
+            etf: matched.filter(s => matchesStockType(s, 'etf')).length
+        };
+        const filtered = matched.filter(s => matchesStockType(s, typeFilter)).sort((a, b) => {
             // Prioritize Exact ISIN match
             if (a.isin?.toLowerCase() === term) return -1;
             if (b.isin?.toLowerCase() === term) return 1;
@@ -956,8 +967,8 @@ export function FairValueCalculator() {
             return 0;
         });
 
-        return { owned: [], watch: [], filtered };
-    }, [stocks, positions, watchlists, searchTerm]);
+        return { owned: [], watch: [], filtered, counts };
+    }, [stocks, positions, watchlists, searchTerm, typeFilter]);
 
     // 3. SEARCH: Integrated Logic
     useEffect(() => {
@@ -2056,6 +2067,12 @@ export function FairValueCalculator() {
 
                             {showStockList && (
                                 <div className="absolute left-0 right-0 top-full max-h-[calc(100vh-180px)] overflow-y-auto border border-border rounded-xl divide-y divide-border bg-card shadow-2xl z-50 mt-2 animate-in fade-in slide-in-from-top-2 duration-200">
+                                    <StockTypeFilter
+                                        value={typeFilter}
+                                        onChange={setTypeFilter}
+                                        counts={localMatches.counts}
+                                        className="sticky top-0 z-10"
+                                    />
                                     {searchTerm ? (
                                         // SEARCH RESULTS (Local + Global)
                                         <>

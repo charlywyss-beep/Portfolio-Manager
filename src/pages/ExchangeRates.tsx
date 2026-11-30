@@ -1,4 +1,5 @@
-import { useState, useRef, useLayoutEffect } from 'react';
+import { useState, useRef, useLayoutEffect, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { LandscapeBackButton } from '../components/LandscapeBackButton';
 import { CurrencyChart, type CurrencyCode } from '../components/CurrencyChart';
 import { CurrencyGainCalculator } from '../components/CurrencyGainCalculator';
@@ -17,6 +18,23 @@ export function ExchangeRates() {
     } | null>(null);
     const shareCalcRef = useRef<HTMLDivElement>(null);
     const isRestoringScrollRef = useRef(false);
+    const [searchParams] = useSearchParams();
+    const focusShareCalcRef = useRef<boolean>(searchParams.get('focus') === 'share-calc');
+    const [highlightShareCalc, setHighlightShareCalc] = useState(false);
+
+    // Direkt aus Kauf / Verkauf geöffnet: zum Aktien-Kauf Rechner springen und kurz hervorheben
+    useEffect(() => {
+        if (!focusShareCalcRef.current) return;
+        const t1 = window.setTimeout(() => {
+            shareCalcRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            setHighlightShareCalc(true);
+        }, 200);
+        const t2 = window.setTimeout(() => setHighlightShareCalc(false), 2200);
+        return () => {
+            window.clearTimeout(t1);
+            window.clearTimeout(t2);
+        };
+    }, []);
 
     // Restore exact <main> scroll position & continuously track scrollTop (cleanup runs synchronously before route swap)
     useLayoutEffect(() => {
@@ -27,7 +45,7 @@ export function ExchangeRates() {
         try {
             const raw = sessionStorage.getItem(SCROLL_STORAGE_KEY);
             const parsed = raw !== null ? Number(raw) : 0;
-            if (Number.isFinite(parsed) && parsed > 0) {
+            if (Number.isFinite(parsed) && parsed > 0 && !focusShareCalcRef.current) {
                 savedTop = parsed;
             }
         } catch {}
@@ -118,7 +136,10 @@ export function ExchangeRates() {
                 {/* 3 Compact Calculators cleanly side-by-side */}
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 items-stretch">
                     <CurrencyGainCalculator className="h-full" />
-                    <div ref={shareCalcRef} className="flex flex-col h-full">
+                    <div
+                        ref={shareCalcRef}
+                        className={`flex flex-col h-full rounded-xl transition-shadow duration-500 ${highlightShareCalc ? 'ring-2 ring-emerald-500/70 shadow-lg shadow-emerald-500/20' : ''}`}
+                    >
                         <ShareCalculator transferredBudget={transferredBudget} className="h-full" />
                     </div>
                     <InterestRateCalculator className="h-full" />

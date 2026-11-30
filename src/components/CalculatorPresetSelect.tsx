@@ -8,6 +8,13 @@ export interface PresetSelectOption {
     sublabel?: string;
     meta?: string;
     group?: string;
+    /** Kategorie für die optionale Vorauswahl (z. B. 'stock', 'etf', 'deposit') */
+    category?: string;
+}
+
+export interface PresetCategoryFilter {
+    id: string;
+    label: string;
 }
 
 interface CalculatorPresetSelectProps {
@@ -18,6 +25,8 @@ interface CalculatorPresetSelectProps {
     ariaLabel: string;
     className?: string;
     menuClassName?: string;
+    /** Optionale Vorauswahl-Buttons über der Liste (Alle wird automatisch ergänzt) */
+    categoryFilters?: PresetCategoryFilter[];
 }
 
 export function CalculatorPresetSelect({
@@ -27,10 +36,12 @@ export function CalculatorPresetSelect({
     placeholder,
     ariaLabel,
     className,
-    menuClassName
+    menuClassName,
+    categoryFilters
 }: CalculatorPresetSelectProps) {
     const [isOpen, setIsOpen] = useState(false);
     const [query, setQuery] = useState('');
+    const [categoryFilter, setCategoryFilter] = useState<string>('all');
     const [openUpward, setOpenUpward] = useState(false);
     const containerRef = useRef<HTMLDivElement>(null);
     const searchInputRef = useRef<HTMLInputElement>(null);
@@ -41,6 +52,15 @@ export function CalculatorPresetSelect({
     );
 
     const showSearch = options.length >= 7;
+    const hasCategoryFilters = Boolean(categoryFilters && categoryFilters.length > 0);
+
+    const categoryCounts = useMemo(() => {
+        const counts: Record<string, number> = { all: options.length };
+        (categoryFilters || []).forEach(f => {
+            counts[f.id] = options.filter(o => o.category === f.id).length;
+        });
+        return counts;
+    }, [options, categoryFilters]);
 
     // Close on click outside or Escape
     useEffect(() => {
@@ -86,14 +106,17 @@ export function CalculatorPresetSelect({
 
     const filteredOptions = useMemo(() => {
         const q = query.trim().toLowerCase();
-        if (!q) return options;
-        return options.filter(o =>
+        const byCategory = categoryFilter === 'all'
+            ? options
+            : options.filter(o => o.category === categoryFilter);
+        if (!q) return byCategory;
+        return byCategory.filter(o =>
             o.label.toLowerCase().includes(q) ||
             (o.sublabel && o.sublabel.toLowerCase().includes(q)) ||
             (o.meta && o.meta.toLowerCase().includes(q)) ||
             (o.group && o.group.toLowerCase().includes(q))
         );
-    }, [options, query]);
+    }, [options, query, categoryFilter]);
 
     // Group options while preserving order
     const groupedOptions = useMemo(() => {
@@ -194,6 +217,29 @@ export function CalculatorPresetSelect({
                                     <X className="size-3" />
                                 </button>
                             )}
+                        </div>
+                    )}
+
+                    {hasCategoryFilters && (
+                        <div className="flex items-center gap-1.5 px-2.5 py-2 border-b border-slate-200 dark:border-slate-700/80 bg-muted/15 dark:bg-slate-800/40 flex-wrap">
+                            {[{ id: 'all', label: 'Alle' }, ...(categoryFilters || [])].map(f => (
+                                <button
+                                    key={f.id}
+                                    type="button"
+                                    onClick={() => setCategoryFilter(f.id)}
+                                    className={cn(
+                                        "h-7 px-2.5 py-0 rounded-lg border text-xs font-semibold inline-flex items-center justify-center gap-1.5 leading-none transition-colors cursor-pointer whitespace-nowrap",
+                                        categoryFilter === f.id
+                                            ? "bg-blue-600 text-white border-blue-500"
+                                            : "bg-white hover:bg-slate-50 border-slate-300 dark:bg-slate-900/80 dark:hover:bg-slate-800 dark:border-slate-600/75 text-foreground"
+                                    )}
+                                >
+                                    <span>{f.label}</span>
+                                    <span className={cn("tabular-nums", categoryFilter === f.id ? "text-white/80" : "text-muted-foreground")}>
+                                        {categoryCounts[f.id] ?? 0}
+                                    </span>
+                                </button>
+                            ))}
                         </div>
                     )}
 

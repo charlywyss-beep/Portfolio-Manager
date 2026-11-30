@@ -6,7 +6,8 @@ import { OrderBookModal } from '../components/OrderBookModal';
 import { TradeRadarModal } from '../components/TradeRadarModal';
 import type { SavedSimulation, OrderBookEntry } from '../types';
 
-import { Coins, Settings2, Plus, Check, Eye, Pencil, FileText, Search, PlusCircle, X, BarChart3, PieChart, RefreshCw, HelpCircle, BookOpen, AlertTriangle, Telescope, FolderArchive, BookmarkPlus, ClipboardList, Calendar, Radar } from 'lucide-react';
+import { Coins, Settings2, Plus, Check, Eye, Pencil, FileText, Search, PlusCircle, X, BarChart3, PieChart, RefreshCw, HelpCircle, BookOpen, AlertTriangle, Telescope, FolderArchive, BookmarkPlus, ClipboardList, Calendar, Radar, Calculator as CalculatorIcon } from 'lucide-react';
+import { StockTypeFilter, matchesStockType, sortStocksByTypeThenName, type StockTypeFilterValue } from '../components/StockTypeFilter';
 import { fetchStockHistory, searchStocks, fetchStockQuote, fetchSmartDividendSchedule, resolveKnownIsin } from '../services/yahoo-finance';
 
 import { jsPDF } from 'jspdf';
@@ -1328,19 +1329,41 @@ export function DividendCalculator() {
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, []);
 
-    // Categorized Stocks (v3.12.123)
+    // Categorized Stocks (v3.12.123) + Vorauswahl Aktien / ETFs
+    const [typeFilter, setTypeFilter] = useState<StockTypeFilterValue>('all');
+
+    const typeCounts = useMemo(() => {
+        const term = searchTerm.toLowerCase().trim();
+        const base = term
+            ? stocks.filter(s =>
+                s.name.toLowerCase().includes(term) ||
+                s.symbol.toLowerCase().includes(term) ||
+                (s.isin && s.isin.toLowerCase().includes(term))
+            )
+            : stocks;
+        return {
+            all: base.length,
+            stock: base.filter(s => matchesStockType(s, 'stock')).length,
+            etf: base.filter(s => matchesStockType(s, 'etf')).length
+        };
+    }, [stocks, searchTerm]);
+
     const categorizedSuggestions = useMemo(() => {
         if (searchTerm) return null; // Use normal search if typing
 
         const ownedIds = new Set(positions.map(p => p.stockId));
         const watchlistIds = new Set(watchlists.flatMap(w => w.stockIds));
 
-        const owned = stocks.filter(s => ownedIds.has(s.id));
-        const watch = stocks.filter(s => watchlistIds.has(s.id) && !ownedIds.has(s.id));
-        const other = stocks.filter(s => !watchlistIds.has(s.id) && !ownedIds.has(s.id));
+        const pick = (list: typeof stocks) => list
+            .filter(s => matchesStockType(s, typeFilter))
+            .sort(sortStocksByTypeThenName);
+
+        const owned = pick(stocks.filter(s => ownedIds.has(s.id)));
+        const watch = pick(stocks.filter(s => watchlistIds.has(s.id) && !ownedIds.has(s.id)));
+        const other = pick(stocks.filter(s => !watchlistIds.has(s.id) && !ownedIds.has(s.id)));
 
         return { owned, watch, other };
-    }, [stocks, positions, watchlists, searchTerm]);
+    }, [stocks, positions, watchlists, searchTerm, typeFilter]);
 
     // Autofill Prevention State
     const [isNameReadOnly, setIsNameReadOnly] = useState(true);
@@ -2544,6 +2567,12 @@ export function DividendCalculator() {
 
                                                         {showStockList && (
                                                             <div className="absolute left-0 right-0 top-full max-h-80 overflow-y-auto border border-border rounded-lg divide-y divide-border bg-card shadow-2xl z-50 mt-1 animate-in fade-in slide-in-from-top-2 duration-200">
+                                                                <StockTypeFilter
+                                                                    value={typeFilter}
+                                                                    onChange={setTypeFilter}
+                                                                    counts={typeCounts}
+                                                                    className="sticky top-0 z-10"
+                                                                />
                                                                 {searchTerm ? (
                                                                     // SEARCH RESULTS
                                                                     stocks
@@ -2552,6 +2581,7 @@ export function DividendCalculator() {
                                                                             s.symbol.toLowerCase().includes(searchTerm.toLowerCase()) ||
                                                                             (s.isin && s.isin.toLowerCase().includes(searchTerm.toLowerCase()))
                                                                         )
+                                                                        .filter(s => matchesStockType(s, typeFilter))
                                                                         .map(stock => (
                                                                             <StockListItem key={stock.id} stock={stock} onClick={() => handleStockSelect(stock.id)} />
                                                                         ))
@@ -2596,8 +2626,9 @@ export function DividendCalculator() {
                                                                 )}
 
                                                                 {searchTerm && stocks.filter(s =>
-                                                                    s.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                                                                    s.symbol.toLowerCase().includes(searchTerm.toLowerCase())
+                                                                    (s.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                                                                    s.symbol.toLowerCase().includes(searchTerm.toLowerCase())) &&
+                                                                    matchesStockType(s, typeFilter)
                                                                 ).length === 0 && (
                                                                         <div className="p-8 text-center text-muted-foreground">
                                                                             Keine lokalen Treffer. Nutze die Suche in der Sidebar für neue Titel.
@@ -3405,10 +3436,45 @@ export function DividendCalculator() {
                                 {/* Core Inputs - Compact Grid */}
                                 <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 items-start">
                                     <div className="space-y-1">
-                                        <div className="h-5 flex items-center justify-between">
+                                        <div className="h-5 flex items-center justify-between gap-1.5">
                                             <label className="text-[10px] uppercase font-medium text-muted-foreground whitespace-nowrap truncate min-w-0">
                                                 Anzahl Anteile
                                             </label>
+                                            {mode === 'buy' && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        const stock = stocks.find(s => s.id === selectedStockId);
+                                                        const rawCur = String(simCurrency || stock?.currency || 'USD');
+                                                        const cur = rawCur === 'GBp' ? 'GBP' : (['CHF', 'USD', 'EUR', 'GBP'].includes(rawCur) ? rawCur : 'USD');
+                                                        let prevAmount = '';
+                                                        try {
+                                                            const raw = localStorage.getItem('finanz_rechner_share_calc');
+                                                            if (raw) prevAmount = (JSON.parse(raw) || {}).amount || '';
+                                                        } catch {}
+                                                        const priceNum = Number(price);
+                                                        const sharesNum = Number(shares);
+                                                        const amount = sharesNum > 0 && priceNum > 0
+                                                            ? String(Number((sharesNum * priceNum).toFixed(2)))
+                                                            : prevAmount;
+                                                        try {
+                                                            localStorage.setItem('finanz_rechner_share_calc', JSON.stringify({
+                                                                selectedStockId: stock ? stock.id : '',
+                                                                amount,
+                                                                price: priceNum > 0 ? String(Number(priceNum.toFixed(4))) : '',
+                                                                currency: cur,
+                                                                budgetInChf: false
+                                                            }));
+                                                        } catch {}
+                                                        navigate('/exchange-rates?from=calculator&focus=share-calc');
+                                                    }}
+                                                    title="Aktien-Kauf Rechner öffnen: aus deinem Budget die mögliche Anzahl Anteile berechnen"
+                                                    className="h-5 px-1.5 py-0 rounded-md border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-semibold inline-flex items-center justify-center gap-1 leading-none transition-colors cursor-pointer shrink-0"
+                                                >
+                                                    <CalculatorIcon className="size-3 shrink-0" />
+                                                    <span>Rechner</span>
+                                                </button>
+                                            )}
                                         </div>
                                         <LocalNumberInput
                                             value={shares}

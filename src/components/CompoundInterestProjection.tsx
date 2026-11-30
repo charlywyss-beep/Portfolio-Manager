@@ -208,6 +208,7 @@ export function CompoundInterestProjection() {
     const [isDipInfoOpen, setIsDipInfoOpen] = useState<boolean>(false);
     const [isRhythmOpen, setIsRhythmOpen] = useState<boolean>(false);
     const [isRhythmInfoOpen, setIsRhythmInfoOpen] = useState<boolean>(false);
+    const [dipYears, setDipYears] = useState<number>(1);
     const multiPickerRef = useRef<HTMLDivElement>(null);
     const multiToggleRef = useRef<HTMLButtonElement>(null);
     const [initialCapitalStr, setInitialCapitalStr] = useState<string>(
@@ -753,6 +754,7 @@ export function CompoundInterestProjection() {
         setDipAmountStr('20000');
         setDipDropPctStr('9');
         setDipDelayMonths(6);
+        setDipYears(1);
     };
 
     const annualContribution = contributionAmount * INTERVAL_META[contributionInterval].perYear;
@@ -953,10 +955,14 @@ export function CompoundInterestProjection() {
         }
 
         // Isolated monthly simulator (exact same mPrice / mDivRate / reinvest logic as main engine)
-        const runIsolated = (contribForMonth: (absMonth: number, mInYr: number) => number, finalInjection = 0) => {
+        const runIsolated = (
+            contribForMonth: (absMonth: number, mInYr: number) => number,
+            finalInjection = 0,
+            horizonYears = years
+        ) => {
             let cap = 0;
             let paid = 0;
-            for (let yr = 1; yr <= years; yr++) {
+            for (let yr = 1; yr <= horizonYears; yr++) {
                 for (let mInYr = 1; mInYr <= 12; mInYr++) {
                     const absMonth = (yr - 1) * 12 + mInYr;
                     cap += contribForMonth(absMonth, mInYr);
@@ -980,14 +986,19 @@ export function CompoundInterestProjection() {
 
         // Dedicated Sofort vs. Monatlich gestaffelt vs. Rücksetzer comparison (isolated on dipAmount)
         const effRateAnnual = Math.max(0.0001, (priceAppreciation + (reinvest ? dividendYield : 0)) / 100);
-        const sofortSim = runIsolated((absMonth) => (absMonth === 1 ? dipAmount : 0));
+        const flatSim = { capital: dipAmount, paidDiv: 0, total: dipAmount };
+        const sofortSim = dipYears === 0
+            ? flatSim
+            : runIsolated((absMonth) => (absMonth === 1 ? dipAmount : 0), 0, dipYears);
         const staggeredMonthlySlice = dipAmount / 12;
-        const staggeredSim = runIsolated((absMonth) => (absMonth <= 12 ? staggeredMonthlySlice : 0));
-        const dipSim = dipDelayMonths / 12 < years
-            ? runIsolated((absMonth) => (absMonth === dipDelayMonths + 1 ? dipAmount * dipMultiplier : 0))
-            : dipDelayMonths === years * 12
-                ? runIsolated(() => 0, dipAmount * dipMultiplier)
-                : { capital: dipAmount, paidDiv: 0, total: dipAmount };
+        const staggeredSim = dipYears === 0
+            ? flatSim
+            : runIsolated((absMonth) => (absMonth <= 12 ? staggeredMonthlySlice : 0), 0, dipYears);
+        const dipSim = dipDelayMonths < dipYears * 12
+            ? runIsolated((absMonth) => (absMonth === dipDelayMonths + 1 ? dipAmount * dipMultiplier : 0), 0, dipYears)
+            : dipDelayMonths === dipYears * 12
+                ? { capital: dipAmount * dipMultiplier, paidDiv: 0, total: dipAmount * dipMultiplier }
+                : flatSim;
         const sofortEnd = sofortSim.total;
         const staggeredEnd = staggeredSim.total;
         const dipEnd = dipSim.total;
@@ -1124,6 +1135,7 @@ export function CompoundInterestProjection() {
         dipAmount,
         dipDropPct,
         dipDelayMonths,
+        dipYears,
         activeSource
     ]);
 
@@ -1846,22 +1858,6 @@ export function CompoundInterestProjection() {
                             <Info className="size-3.5" />
                         </button>
                     </div>
-                    {dipEnabled && dipAmount > 0 && (
-                        <span className={cn(
-                            "h-6 px-2 py-0 rounded-md text-xs font-bold border inline-flex items-center justify-center leading-none tabular-nums",
-                            simulation.dipComparison.diff > 0
-                                ? "bg-emerald-500/15 border-emerald-500/35 text-emerald-600 dark:text-emerald-400"
-                                : simulation.dipComparison.diff < 0
-                                    ? "bg-rose-500/15 border-rose-500/35 text-rose-600 dark:text-rose-400"
-                                    : "bg-muted/60 border-border text-muted-foreground"
-                        )}>
-                            {simulation.dipComparison.diff > 0
-                                ? `Warten ${formatCHF(simulation.dipComparison.diff)} besser`
-                                : simulation.dipComparison.diff < 0
-                                    ? `Warten ${formatCHF(Math.abs(simulation.dipComparison.diff))} schlechter`
-                                    : 'Kein Unterschied'}
-                        </span>
-                    )}
                 </div>
 
                 {isDipInfoOpen && (
@@ -1891,6 +1887,9 @@ export function CompoundInterestProjection() {
                                 <strong>Wartezeit bis Rücksetzer:</strong> Monate bis zum erwarteten Rücksetzer wählen.
                             </li>
                             <li>
+                                <strong>Laufzeit:</strong> Wie viele Jahre der einmalige Betrag nach dem Kauf arbeitet (0 bis 10 Jahre). Der Zukauf wird nur einmal gerechnet, nicht jedes Jahr. Gilt nur für die Vergleichskacheln hier, die Hauptkacheln unten nutzen weiter das Feld Jahre.
+                            </li>
+                            <li>
                                 <strong>Sofort kaufen / Monatlich / Rücksetzer / Fazit:</strong> Die vier Kacheln darunter vergleichen denselben Betrag bei Sofortkauf, monatlich verteilt über 12 Monate und Kauf nach Rücksetzer. Im Fazit steht zudem, bis zu wie vielen Monaten sich das Warten maximal lohnt.
                             </li>
                             <li>
@@ -1902,7 +1901,7 @@ export function CompoundInterestProjection() {
 
                 {dipEnabled && (
                     <div className="px-3 pb-3 pt-2 border-t border-border/60 space-y-3">
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto] gap-3">
                             <div className="space-y-1">
                                 <label className="text-xs font-semibold text-foreground block">Einmal-Zukauf CHF</label>
                                 <div className="relative">
@@ -1966,6 +1965,57 @@ export function CompoundInterestProjection() {
                                     ))}
                                 </div>
                             </div>
+
+                            <div className="space-y-1">
+                                <label className="text-xs font-semibold text-foreground block">Laufzeit</label>
+                                <div className="relative w-28">
+                                    <input
+                                        type="text"
+                                        inputMode="numeric"
+                                        value={String(dipYears)}
+                                        onChange={(e) => {
+                                            const n = parseInt(e.target.value.replace(/\D/g, ''), 10);
+                                            setDipYears(Number.isFinite(n) ? Math.min(10, Math.max(0, n)) : 0);
+                                        }}
+                                        onKeyDown={(e) => {
+                                            if (e.key === 'ArrowUp') {
+                                                e.preventDefault();
+                                                setDipYears(v => Math.min(10, v + 1));
+                                            } else if (e.key === 'ArrowDown') {
+                                                e.preventDefault();
+                                                setDipYears(v => Math.max(0, v - 1));
+                                            }
+                                        }}
+                                        onFocus={(e) => e.target.select()}
+                                        className="w-full h-8 pl-2.5 pr-14 text-sm font-mono font-semibold rounded-lg border border-slate-300 dark:border-slate-600/75 bg-background/70 dark:bg-slate-900/80 text-foreground text-right focus:outline-none focus:ring-2 focus:ring-primary/30"
+                                    />
+                                    <span className="absolute right-9 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground pointer-events-none">
+                                        J
+                                    </span>
+                                    <div className="absolute right-0.5 top-0.5 bottom-0.5 w-7 flex flex-col border-l border-slate-300/80 dark:border-slate-600/70 rounded-r-md overflow-hidden">
+                                        <button
+                                            type="button"
+                                            onClick={() => setDipYears(v => Math.min(10, v + 1))}
+                                            disabled={dipYears >= 10}
+                                            title="1 Jahr erhöhen"
+                                            aria-label="Laufzeit um 1 Jahr erhöhen"
+                                            className="flex-1 flex items-center justify-center text-foreground/75 hover:text-foreground hover:bg-slate-200/80 dark:hover:bg-slate-700/80 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                                        >
+                                            <ChevronUp className="size-3" />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setDipYears(v => Math.max(0, v - 1))}
+                                            disabled={dipYears <= 0}
+                                            title="1 Jahr verringern"
+                                            aria-label="Laufzeit um 1 Jahr verringern"
+                                            className="flex-1 flex items-center justify-center border-t border-slate-300/70 dark:border-slate-600/60 text-foreground/75 hover:text-foreground hover:bg-slate-200/80 dark:hover:bg-slate-700/80 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                                        >
+                                            <ChevronDown className="size-3" />
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
 
                         {dipAmount > 0 && (
@@ -2021,7 +2071,7 @@ export function CompoundInterestProjection() {
                                             {formatCHF(simulation.dipComparison.dipEnd)}
                                         </div>
                                         <div className="text-muted-foreground mt-0.5 tabular-nums">
-                                            {dipDelayMonths > years * 12 ? (
+                                            {dipDelayMonths > dipYears * 12 ? (
                                                 <span className="text-amber-600 dark:text-amber-400 font-medium">
                                                     Wartezeit länger als Laufzeit
                                                 </span>
@@ -2050,7 +2100,7 @@ export function CompoundInterestProjection() {
                                                 : "bg-background/80 dark:bg-slate-900/60 border-slate-300/80 dark:border-slate-600/60"
                                     )}>
                                         <div className="font-semibold text-foreground">
-                                            Fazit nach {years === 1 ? '1 Jahr' : `${years} Jahren`}
+                                            Fazit nach {dipYears === 1 ? '1 Jahr' : `${dipYears} Jahren`}
                                         </div>
                                         <div className={cn(
                                             "text-base font-bold tabular-nums mt-0.5",

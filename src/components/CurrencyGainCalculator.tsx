@@ -6,7 +6,7 @@ import { cn } from '../utils';
 import { usePortfolio } from '../context/PortfolioContext';
 import { useExchangeRates } from '../context/ExchangeRateContext';
 import { convertToCHF } from '../utils/currency';
-import { CalculatorPresetSelect, type PresetSelectOption } from './CalculatorPresetSelect';
+import { StockPickerSelect, buildStockPickerItems } from './StockPickerSelect';
 
 interface CurrencyGainCalculatorProps {
     className?: string;
@@ -20,6 +20,7 @@ const GAIN_CALC_STORAGE_KEY = 'finanz_rechner_gain_calc';
 interface SavedGainState {
     mode: CalculatorMode;
     selectedPositionId: string;
+    selectedWatchStockId?: string;
     oldRate: string;
     newRate: string;
     amount: string;
@@ -80,12 +81,13 @@ const convertBetweenCurrencies = (
 
 export function CurrencyGainCalculator({ className }: CurrencyGainCalculatorProps) {
     const navigate = useNavigate();
-    const { positions, stocks, updateSimulatorState } = usePortfolio();
+    const { positions, stocks, watchlists, updateSimulatorState } = usePortfolio();
     const { rates } = useExchangeRates();
 
     const [initial] = useState<Partial<SavedGainState>>(() => loadSavedGainState());
     const [mode, setMode] = useState<CalculatorMode>(initial.mode === 'value' ? 'value' : 'rate');
     const [selectedPositionId, setSelectedPositionId] = useState<string>(initial.selectedPositionId || '');
+    const [selectedWatchStockId, setSelectedWatchStockId] = useState<string>(initial.selectedWatchStockId || '');
 
     // State for Rate Mode
     const [oldRate, setOldRate] = useState<string>(initial.oldRate || '');
@@ -108,6 +110,7 @@ export function CurrencyGainCalculator({ className }: CurrencyGainCalculatorProp
             const payload: SavedGainState = {
                 mode,
                 selectedPositionId,
+                selectedWatchStockId,
                 oldRate,
                 newRate,
                 amount,
@@ -117,7 +120,7 @@ export function CurrencyGainCalculator({ className }: CurrencyGainCalculatorProp
             };
             localStorage.setItem(GAIN_CALC_STORAGE_KEY, JSON.stringify(payload));
         } catch {}
-    }, [mode, selectedPositionId, oldRate, newRate, amount, percentage, includeDividend, dividendHorizon]);
+    }, [mode, selectedPositionId, selectedWatchStockId, oldRate, newRate, amount, percentage, includeDividend, dividendHorizon]);
 
     const ownedOptions = useMemo(() => {
         return positions
@@ -135,9 +138,16 @@ export function CurrencyGainCalculator({ className }: CurrencyGainCalculatorProp
         [ownedOptions, selectedPositionId]
     );
 
+    const selectedWatchStock = useMemo(
+        () => (selectedWatchStockId ? stocks.find(s => s.id === selectedWatchStockId) || null : null),
+        [stocks, selectedWatchStockId]
+    );
+
     const selectedCurrency = selectedEntry
         ? (selectedEntry.stock.currency === 'GBp' ? 'GBP' : selectedEntry.stock.currency)
-        : '';
+        : selectedWatchStock
+            ? (selectedWatchStock.currency === 'GBp' ? 'GBP' : selectedWatchStock.currency)
+            : '';
     const selectedCurrentPrice = selectedEntry
         ? normalizeStockPrice(selectedEntry.stock.currentPrice, selectedEntry.stock.currency)
         : 0;
@@ -252,6 +262,7 @@ export function CurrencyGainCalculator({ className }: CurrencyGainCalculatorProp
 
     const handleSelectPosition = (posId: string) => {
         setSelectedPositionId(posId);
+        setSelectedWatchStockId('');
         if (!posId) return;
         const entry = ownedOptions.find(o => o.position.id === posId);
         if (!entry) return;
@@ -263,6 +274,22 @@ export function CurrencyGainCalculator({ className }: CurrencyGainCalculatorProp
         setNewRate(formatPriceInput(curPrice));
         setAmount(costBasis.toFixed(2));
         setPercentage(pctSinceBuy.toFixed(2));
+    };
+
+    const handleSelectEntry = (value: string) => {
+        if (value.startsWith('stock:')) {
+            const stock = stocks.find(s => s.id === value.slice(6));
+            setSelectedPositionId('');
+            setSelectedWatchStockId(stock ? stock.id : '');
+            if (!stock) return;
+            const curPrice = normalizeStockPrice(stock.currentPrice, stock.currency);
+            setOldRate('');
+            setNewRate(formatPriceInput(curPrice));
+            setAmount('');
+            setPercentage('');
+            return;
+        }
+        handleSelectPosition(value);
     };
 
     const isAtSellLimit = selectedSellLimit !== null && Math.abs(parseFloat(newRate) - selectedSellLimit) < 0.0001;
@@ -278,11 +305,13 @@ export function CurrencyGainCalculator({ className }: CurrencyGainCalculatorProp
 
     const hasAnyValue =
         selectedPositionId !== '' ||
+        selectedWatchStockId !== '' ||
         (mode === 'rate' && (oldRate !== '' || newRate !== '')) ||
         (mode === 'value' && (amount !== '' || percentage !== ''));
 
     const handleClear = () => {
         setSelectedPositionId('');
+        setSelectedWatchStockId('');
         setIncludeDividend(false);
         setDividendHorizon('1');
         if (mode === 'rate') {
@@ -516,14 +545,16 @@ export function CurrencyGainCalculator({ className }: CurrencyGainCalculatorProp
         navigate(`/calculator?from=exchange-rates&price=${encodeURIComponent(sellPrice.toString())}`);
     };
 
-    const presetOptions = useMemo<PresetSelectOption[]>(() => {
-        return ownedOptions.map(({ position, stock }) => ({
-            value: position.id,
-            label: stock.name,
-            sublabel: stock.symbol,
-            meta: `${position.shares.toLocaleString('de-CH')} Stk.`
-        }));
-    }, [ownedOptions]);
+    const pickerItems = useMemo(
+        () => buildStockPickerItems({
+            stocks,
+            positions,
+            watchlists,
+            ownedValue: (_stock, position) => position.id,
+            watchValue: (stock) => `stock:${stock.id}`
+        }),
+        [stocks, positions, watchlists]
+    );
 
     return (
         <div className={cn("bg-card rounded-xl border border-border p-5 shadow-sm flex flex-col", className)}>
@@ -582,12 +613,12 @@ export function CurrencyGainCalculator({ className }: CurrencyGainCalculatorProp
 
             {/* Optional Owned Position Quick-Select + Dividend & Target Chips */}
             <div className="flex items-center gap-1.5 h-8 mb-3 shrink-0">
-                <CalculatorPresetSelect
-                    value={selectedPositionId}
-                    onChange={handleSelectPosition}
-                    options={presetOptions}
-                    placeholder="Bestand laden · optional"
-                    ariaLabel="Bestands-Position laden"
+                <StockPickerSelect
+                    value={selectedPositionId || (selectedWatchStockId ? `stock:${selectedWatchStockId}` : '')}
+                    onChange={handleSelectEntry}
+                    items={pickerItems}
+                    placeholder="Titel laden · optional"
+                    ariaLabel="Titel laden"
                 />
                 {hasDividend && (
                     <button
@@ -635,7 +666,7 @@ export function CurrencyGainCalculator({ className }: CurrencyGainCalculatorProp
                             <div className="bg-muted/30 rounded-xl p-3 border border-border/50">
                                 <div className="h-5 mb-1.5 flex items-center justify-between gap-1">
                                     <label className="text-xs leading-5 font-medium text-muted-foreground truncate">
-                                        {selectedEntry ? `Alter Kurs · ${selectedCurrency}` : 'Alter Kurs'}
+                                        {selectedCurrency ? `Kaufkurs · ${selectedCurrency}` : 'Kaufkurs'}
                                     </label>
                                 </div>
                                 <div className="relative">
@@ -654,7 +685,7 @@ export function CurrencyGainCalculator({ className }: CurrencyGainCalculatorProp
                                             onClick={() => setOldRate('')}
                                             className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
                                             title="Feld leeren"
-                                            aria-label="Alter Kurs leeren"
+                                            aria-label="Kaufkurs leeren"
                                         >
                                             <X className="size-3.5" />
                                         </button>
@@ -665,7 +696,7 @@ export function CurrencyGainCalculator({ className }: CurrencyGainCalculatorProp
                             <div className="bg-muted/30 rounded-xl p-3 border border-border/50">
                                 <div className="h-5 mb-1.5 flex items-center justify-between gap-1">
                                     <label className="text-xs leading-5 font-medium text-muted-foreground truncate">
-                                        {selectedEntry ? `Neuer Kurs · ${selectedCurrency}` : 'Neuer Kurs'}
+                                        {selectedCurrency ? `Aktueller Kurs · ${selectedCurrency}` : 'Aktueller Kurs'}
                                     </label>
                                 </div>
                                 <div className="relative">
@@ -684,7 +715,7 @@ export function CurrencyGainCalculator({ className }: CurrencyGainCalculatorProp
                                             onClick={() => setNewRate('')}
                                             className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
                                             title="Feld leeren"
-                                            aria-label="Neuer Kurs leeren"
+                                            aria-label="Aktueller Kurs leeren"
                                         >
                                             <X className="size-3.5" />
                                         </button>

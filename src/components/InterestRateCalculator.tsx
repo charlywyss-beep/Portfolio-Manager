@@ -13,6 +13,9 @@ interface InterestRateCalculatorProps {
 }
 
 type InterestMode = 'rate' | 'capital' | 'income';
+type DisplayCurrency = 'CHF' | 'USD' | 'EUR' | 'GBP';
+
+const DISPLAY_CURRENCIES: DisplayCurrency[] = ['CHF', 'USD', 'EUR', 'GBP'];
 
 const INTEREST_CALC_STORAGE_KEY = 'finanz_rechner_interest_calc';
 
@@ -22,6 +25,7 @@ interface SavedInterestState {
     capital: string;
     interestIncome: string;
     interestRate: string;
+    currency?: DisplayCurrency;
 }
 
 const loadSavedInterestState = (): Partial<SavedInterestState> => {
@@ -63,6 +67,9 @@ export function InterestRateCalculator({ className }: InterestRateCalculatorProp
     const [capital, setCapital] = useState<string>(initial.capital || '');
     const [interestIncome, setInterestIncome] = useState<string>(initial.interestIncome || '');
     const [interestRate, setInterestRate] = useState<string>(initial.interestRate || '');
+    const [currency, setCurrency] = useState<DisplayCurrency>(
+        initial.currency && DISPLAY_CURRENCIES.includes(initial.currency) ? initial.currency : 'CHF'
+    );
 
     useEffect(() => {
         try {
@@ -71,11 +78,27 @@ export function InterestRateCalculator({ className }: InterestRateCalculatorProp
                 selectedPreset,
                 capital,
                 interestIncome,
-                interestRate
+                interestRate,
+                currency
             };
             localStorage.setItem(INTEREST_CALC_STORAGE_KEY, JSON.stringify(payload));
         } catch {}
-    }, [mode, selectedPreset, capital, interestIncome, interestRate]);
+    }, [mode, selectedPreset, capital, interestIncome, interestRate, currency]);
+
+    // Einheiten der Zielwährung pro 1 CHF (Kurse sind "Fremdwährung pro CHF")
+    const unitsPerChf = (cur: DisplayCurrency) => (cur === 'CHF' ? 1 : (rates[cur] || 1));
+    const chfToDisplay = (valChf: number) => valChf * unitsPerChf(currency);
+    const convertBetween = (val: number, from: DisplayCurrency, to: DisplayCurrency) =>
+        (val / unitsPerChf(from)) * unitsPerChf(to);
+
+    const handleSelectCurrency = (next: DisplayCurrency) => {
+        if (next === currency) return;
+        const k = parseFloat(capital);
+        const z = parseFloat(interestIncome);
+        if (!isNaN(k)) setCapital(convertBetween(k, currency, next).toFixed(2));
+        if (!isNaN(z)) setInterestIncome(convertBetween(z, currency, next).toFixed(2));
+        setCurrency(next);
+    };
 
     const dividendPositions = useMemo(() => {
         return positions
@@ -93,6 +116,7 @@ export function InterestRateCalculator({ className }: InterestRateCalculatorProp
                     id: p.id,
                     name: p.stock.name,
                     symbol: p.stock.symbol,
+                    isEtf: p.stock.type === 'etf',
                     capitalCHF: currentValCHF,
                     annualDivCHF,
                     yieldPct: currentValCHF > 0 ? (annualDivCHF / currentValCHF) * 100 : 0
@@ -113,9 +137,9 @@ export function InterestRateCalculator({ className }: InterestRateCalculatorProp
         if (!val) return;
 
         if (val === 'portfolio:all') {
-            const cap = totals.totalValueStock;
-            const inc = totals.projectedYearlyDividends;
-            const pct = cap > 0 ? (inc / cap) * 100 : 0;
+            const cap = chfToDisplay(totals.totalValueStock);
+            const inc = chfToDisplay(totals.projectedYearlyDividends);
+            const pct = totals.totalValueStock > 0 ? (totals.projectedYearlyDividends / totals.totalValueStock) * 100 : 0;
             setCapital(cap.toFixed(2));
             setInterestIncome(inc.toFixed(2));
             setInterestRate(pct.toFixed(2));
@@ -126,8 +150,8 @@ export function InterestRateCalculator({ className }: InterestRateCalculatorProp
             const posId = val.slice(4);
             const item = dividendPositions.find(p => p.id === posId);
             if (!item) return;
-            setCapital(item.capitalCHF.toFixed(2));
-            setInterestIncome(item.annualDivCHF.toFixed(2));
+            setCapital(chfToDisplay(item.capitalCHF).toFixed(2));
+            setInterestIncome(chfToDisplay(item.annualDivCHF).toFixed(2));
             setInterestRate(item.yieldPct.toFixed(2));
             return;
         }
@@ -137,9 +161,9 @@ export function InterestRateCalculator({ className }: InterestRateCalculatorProp
             const fd = activeDeposits.find(d => d.id === fdId);
             if (!fd) return;
             const annualInterest = (fd.amount * fd.interestRate) / 100;
-            setCapital(fd.amount.toFixed(2));
+            setCapital(chfToDisplay(convertToCHF(fd.amount, fd.currency, rates)).toFixed(2));
             setInterestRate(fd.interestRate.toFixed(2));
-            setInterestIncome(annualInterest.toFixed(2));
+            setInterestIncome(chfToDisplay(convertToCHF(annualInterest, fd.currency, rates)).toFixed(2));
         }
     };
 
@@ -185,7 +209,7 @@ export function InterestRateCalculator({ className }: InterestRateCalculatorProp
             const neededCapital = (zNum * 100) / pNum;
             result = (
                 <span className="text-2xl font-bold tracking-tight font-mono tabular-nums leading-tight block text-foreground">
-                    {formatNumber(neededCapital)}
+                    {formatNumber(neededCapital)} <span className="text-xs font-sans font-normal text-muted-foreground">{currency}</span>
                 </span>
             );
         }
@@ -200,7 +224,7 @@ export function InterestRateCalculator({ className }: InterestRateCalculatorProp
                     "text-2xl font-bold tracking-tight font-mono tabular-nums leading-tight block",
                     isPositive ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"
                 )}>
-                    {isPositive ? '+' : ''}{formatNumber(earned)}
+                    {isPositive ? '+' : ''}{formatNumber(earned)} <span className="text-xs font-sans font-normal text-muted-foreground">{currency}</span>
                 </span>
             );
         }
@@ -218,26 +242,37 @@ export function InterestRateCalculator({ className }: InterestRateCalculatorProp
                 group: 'Übersicht'
             });
         }
-        dividendPositions.forEach(item => {
-            list.push({
-                value: `pos:${item.id}`,
-                label: item.name,
-                sublabel: item.symbol,
-                meta: `${item.yieldPct.toFixed(2)}%`,
-                group: 'Bestand · Dividende CHF'
+        dividendPositions
+            .slice()
+            .sort((a, b) => Number(a.isEtf) - Number(b.isEtf) || a.name.localeCompare(b.name, 'de'))
+            .forEach(item => {
+                list.push({
+                    value: `pos:${item.id}`,
+                    label: item.name,
+                    sublabel: item.symbol,
+                    meta: `${item.yieldPct.toFixed(2)}%`,
+                    group: item.isEtf ? 'Bestand · ETFs' : 'Bestand · Aktien',
+                    category: item.isEtf ? 'etf' : 'stock'
+                });
             });
-        });
         activeDeposits.forEach(fd => {
             list.push({
                 value: `fd:${fd.id}`,
                 label: fd.bankName,
                 sublabel: fd.currency,
                 meta: `${fd.interestRate.toFixed(2)}%`,
-                group: 'Festgeld & Konten'
+                group: 'Festgeld & Konten',
+                category: 'deposit'
             });
         });
         return list;
     }, [totals.totalValueStock, totals.projectedYearlyDividends, dividendPositions, activeDeposits]);
+
+    const categoryFilters = [
+        { id: 'stock', label: 'Aktien' },
+        { id: 'etf', label: 'ETFs' },
+        { id: 'deposit', label: 'Festgeld' }
+    ];
 
     return (
         <div className={cn("bg-card rounded-xl border border-border p-5 shadow-sm flex flex-col", className)}>
@@ -296,7 +331,25 @@ export function InterestRateCalculator({ className }: InterestRateCalculatorProp
                     options={presetOptions}
                     placeholder="Depot / Festgeld laden · optional"
                     ariaLabel="Depot oder Festgeld laden"
+                    categoryFilters={categoryFilters}
                 />
+                <div className="inline-flex bg-muted/50 rounded-lg p-0.5 gap-0.5 shrink-0" title="Währung der Beträge, Umrechnung mit aktuellen Kursen">
+                    {DISPLAY_CURRENCIES.map(c => (
+                        <button
+                            key={c}
+                            type="button"
+                            onClick={() => handleSelectCurrency(c)}
+                            className={cn(
+                                "h-7 inline-flex items-center justify-center leading-none px-2 py-0 text-xs font-bold rounded-md transition-all whitespace-nowrap cursor-pointer",
+                                currency === c
+                                    ? "bg-background text-foreground shadow-sm border border-border/70"
+                                    : "text-muted-foreground hover:text-foreground border border-transparent"
+                            )}
+                        >
+                            {c}
+                        </button>
+                    ))}
+                </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-stretch">
@@ -306,7 +359,7 @@ export function InterestRateCalculator({ className }: InterestRateCalculatorProp
                         <>
                             <div className="bg-muted/30 rounded-xl p-3 border border-border/50">
                                 <div className="h-5 mb-1.5 flex items-center justify-between gap-1">
-                                    <label className="text-xs leading-5 font-medium text-muted-foreground truncate tracking-tight">Kapital</label>
+                                    <label className="text-xs leading-5 font-medium text-muted-foreground truncate tracking-tight">Kapital · {currency}</label>
                                 </div>
                                 <div className="relative">
                                     <input
@@ -334,7 +387,7 @@ export function InterestRateCalculator({ className }: InterestRateCalculatorProp
 
                             <div className="bg-muted/30 rounded-xl p-3 border border-border/50">
                                 <div className="h-5 mb-1.5 flex items-center justify-between gap-1">
-                                    <label className="text-xs leading-5 font-medium text-muted-foreground truncate tracking-tight">Zins-Ertrag</label>
+                                    <label className="text-xs leading-5 font-medium text-muted-foreground truncate tracking-tight">Zins-Ertrag · {currency}</label>
                                 </div>
                                 <div className="relative">
                                     <input
@@ -366,7 +419,7 @@ export function InterestRateCalculator({ className }: InterestRateCalculatorProp
                         <>
                             <div className="bg-muted/30 rounded-xl p-3 border border-border/50">
                                 <div className="h-5 mb-1.5 flex items-center justify-between gap-1">
-                                    <label className="text-xs leading-5 font-medium text-muted-foreground truncate tracking-tight">Gewünschter Zins-Ertrag</label>
+                                    <label className="text-xs leading-5 font-medium text-muted-foreground truncate tracking-tight">Gewünschter Zins-Ertrag · {currency}</label>
                                 </div>
                                 <div className="relative">
                                     <input
@@ -426,7 +479,7 @@ export function InterestRateCalculator({ className }: InterestRateCalculatorProp
                         <>
                             <div className="bg-muted/30 rounded-xl p-3 border border-border/50">
                                 <div className="h-5 mb-1.5 flex items-center justify-between gap-1">
-                                    <label className="text-xs leading-5 font-medium text-muted-foreground truncate tracking-tight">Kapital</label>
+                                    <label className="text-xs leading-5 font-medium text-muted-foreground truncate tracking-tight">Kapital · {currency}</label>
                                 </div>
                                 <div className="relative">
                                     <input
