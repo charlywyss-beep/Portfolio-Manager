@@ -743,7 +743,7 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
                 return healCorruptedDividendYield({
                     ...s,
                     currentPrice: update.price,
-                    previousClose: update.previousClose !== undefined ? update.previousClose : s.previousClose,
+                    previousClose: (update.previousClose !== undefined && update.previousClose !== null && update.previousClose > 0) ? update.previousClose : s.previousClose,
                     lastQuoteDate: update.marketTime ? update.marketTime.toISOString() : s.lastQuoteDate,
                     marketState: finalMarketState as any,
                     trailingPE: update.trailingPE !== undefined ? update.trailingPE : s.trailingPE,

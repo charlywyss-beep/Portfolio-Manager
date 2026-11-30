@@ -424,14 +424,6 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator }: OrderBo
                                                         <>
                                                             <span className="text-muted-foreground mx-1.5">•</span>
                                                             <span className="text-muted-foreground">Aktuell:</span> <strong>{fmtMoney(order.currentPrice, order.currency)}</strong>
-                                                            <span className={cn(
-                                                                "ml-2 font-bold font-mono px-1.5 py-0.5 rounded text-xs leading-none inline-flex items-center border",
-                                                                order.isLimitReached
-                                                                    ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/40"
-                                                                    : "bg-red-500/15 text-red-500 dark:text-red-400 border-red-500/30"
-                                                            )}>
-                                                                Gap: {order.percentDistance > 0 ? '+' : ''}{order.percentDistance.toFixed(1)}%
-                                                            </span>
                                                         </>
                                                     ) : (
                                                         <span className="text-muted-foreground ml-1.5">(Wartet auf Kurssignal)</span>

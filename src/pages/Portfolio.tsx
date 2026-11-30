@@ -2,7 +2,7 @@ import { LandscapeBackButton } from '../components/LandscapeBackButton';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { usePortfolio } from '../context/PortfolioContext';
-import { Plus, PieChart, BarChart3, Landmark, RefreshCw, ShieldCheck, ArrowLeft, ChevronRight } from 'lucide-react';
+import { Plus, PieChart, BarChart3, Landmark, RefreshCw, ShieldCheck, ArrowLeft, ArrowRight, ChevronRight } from 'lucide-react';
 import { useCurrencyFormatter } from '../utils/currency';
 import { estimateMarketState } from '../utils/market';
 import { cn } from '../utils'; // Import cn
@@ -269,6 +269,16 @@ export function Portfolio() {
                             </div>
 
                             <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto sm:ml-auto iphone-landscape-portfolio-actions">
+                                <button
+                                    type="button"
+                                    onClick={() => navigate('/?openPerformance=true')}
+                                    className="group flex items-center justify-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-lg border border-blue-200 dark:border-blue-800 bg-white dark:bg-card text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/30 font-medium transition-all shadow-sm shrink-0 whitespace-nowrap active:scale-95 cursor-pointer iphone-landscape-btn"
+                                    title="Performance Details aller Positionen öffnen"
+                                >
+                                    <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
+                                    <span className="hidden md:inline">Performance Details</span>
+                                    <span className="md:hidden">Details</span>
+                                </button>
                                 <button
                                     onClick={() => refreshAllPrices(true)}
                                     disabled={isGlobalRefreshing}
