@@ -30,7 +30,7 @@ const getStampDutyForStock = (stock: { currency?: string; symbol?: string; isin?
     return 0.075;
 };
 
-const getStockLimits = (stock: any, fxRates?: Record<string, number> | null) => {
+export const getStockLimits = (stock: any, fxRates?: Record<string, number> | null) => {
     if (!stock) {
         return {
             limitA: null,

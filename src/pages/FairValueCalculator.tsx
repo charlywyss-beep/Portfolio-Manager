@@ -2238,16 +2238,20 @@ export function FairValueCalculator() {
                             </div>
                             {(() => {
                                 const headStock = stocks.find(s => s.symbol?.toUpperCase() === selectedSymbol?.toUpperCase() || s.id === selectedSymbol);
-                                const isGBp = (quote?.currency || headStock?.currency) === 'GBp';
-                                const rawLive = quote?.price || headStock?.currentPrice || 0;
+                                // Der Live-Kurs aus der Abfrage (quote) ist schon in der Hauptwährung (z. B. GBP). Nur Bestandskurse in Pence (GBp) werden durch 100 geteilt.
+                                const stockIsPence = headStock?.currency === 'GBp';
+                                const toMajor = (v: number) => (stockIsPence ? v / 100 : v);
+                                const quotePrice = quote?.price && quote.price > 0 ? quote.price : 0;
+                                const rawLive = quotePrice > 0 ? quotePrice : toMajor(headStock?.currentPrice || 0);
                                 if (!(rawLive > 0)) return null;
-                                const liveNorm = isGBp ? rawLive / 100 : rawLive;
+                                const liveNorm = rawLive;
                                 const rawPrev = headStock?.previousClose || 0;
-                                const prevNorm = rawPrev > 0 ? (isGBp ? rawPrev / 100 : rawPrev) : 0;
+                                const prevNorm = rawPrev > 0 ? toMajor(rawPrev) : 0;
                                 const dayPct = prevNorm > 0 ? ((liveNorm - prevNorm) / prevNorm) * 100 : null;
-                                const liveCurr = isGBp ? 'GBP' : (quote?.currency || headStock?.currency || 'USD');
+                                const baseCurr = quote?.currency || headStock?.currency || 'USD';
+                                const liveCurr = baseCurr === 'GBp' ? 'GBP' : baseCurr;
                                 const heldPos = headStock ? positions.find(p => p.stockId === headStock.id && p.shares > 0) : undefined;
-                                const heldAvgNorm = heldPos && heldPos.buyPriceAvg > 0 ? (isGBp ? heldPos.buyPriceAvg / 100 : heldPos.buyPriceAvg) : 0;
+                                const heldAvgNorm = heldPos && heldPos.buyPriceAvg > 0 ? toMajor(heldPos.buyPriceAvg) : 0;
                                 const depotPct = heldAvgNorm > 0 ? ((liveNorm - heldAvgNorm) / heldAvgNorm) * 100 : null;
                                 return (
                                     <div

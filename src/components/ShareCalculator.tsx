@@ -6,6 +6,7 @@ import { cn } from '../utils';
 import { usePortfolio } from '../context/PortfolioContext';
 import { useExchangeRates } from '../context/ExchangeRateContext';
 import { StockPickerSelect, buildStockPickerItems } from './StockPickerSelect';
+import { getStockLimits } from '../pages/DividendCalculator';
 
 type Currency = 'CHF' | 'USD' | 'GBP' | 'EUR';
 
@@ -98,9 +99,22 @@ export function ShareCalculator({ className, transferredBudget }: ShareCalculato
     const selectedCurrentPrice = selectedStock
         ? normalizeStockPrice(selectedStock.currentPrice, selectedStock.currency)
         : 0;
-    const selectedTargetPrice = selectedStock?.targetPrice && selectedStock.targetPrice > 0
-        ? normalizeStockPrice(selectedStock.targetPrice, selectedStock.currency)
-        : null;
+
+    // Kaufpreis-Auswahl: aktueller Kurs sowie die Kauflimits A / B / C / M der gewählten Aktie
+    const priceChips = useMemo(() => {
+        if (!selectedStock) return [] as { key: string; label: string; value: number; title: string; tone: string }[];
+        const limits: any = getStockLimits(selectedStock, rates);
+        const norm = (v: number | null | undefined) =>
+            v && v > 0 ? normalizeStockPrice(v, selectedStock.currency) : 0;
+        const defs = [
+            { key: 'now', label: 'Kurs', value: selectedCurrentPrice, title: 'Aktueller Kurs', tone: 'emerald' },
+            { key: 'A', label: 'A', value: norm(limits.limitA), title: 'Kauflimit A (Sicherheit)', tone: 'blue' },
+            { key: 'B', label: 'B', value: norm(limits.limitB), title: 'Kauflimit B (Qualität)', tone: 'purple' },
+            { key: 'C', label: 'C', value: norm(limits.limitC), title: 'Kauflimit C (Risiko)', tone: 'amber' },
+            { key: 'M', label: 'M', value: norm(limits.savedManualLimit), title: 'Kauflimit M (manuell)', tone: 'pink' }
+        ];
+        return defs.filter(d => d.value > 0);
+    }, [selectedStock, rates, selectedCurrentPrice]);
 
     // Handle incoming budget transfer from Wechselkurs card
     useEffect(() => {
@@ -141,16 +155,7 @@ export function ShareCalculator({ className, transferredBudget }: ShareCalculato
         if (nextCur === 'CHF') setBudgetInChf(false);
     };
 
-    const isAtTargetLimit = selectedTargetPrice !== null && Math.abs(parseFloat(price) - selectedTargetPrice) < 0.0001;
-
-    const handleToggleLimitPrice = () => {
-        if (!selectedStock || selectedTargetPrice === null) return;
-        if (isAtTargetLimit) {
-            setPrice(formatPriceInput(selectedCurrentPrice));
-        } else {
-            setPrice(formatPriceInput(selectedTargetPrice));
-        }
-    };
+    const priceNumNow = parseFloat(price);
 
     const amountNum = parseFloat(amount);
     const priceNum = parseFloat(price);
@@ -191,6 +196,21 @@ export function ShareCalculator({ className, transferredBudget }: ShareCalculato
     const handleAmountChange = (val: string) => {
         setSharesEdit(null);
         setAmount(val);
+    };
+
+    // Umschalten USD/EUR/GBP ⇄ CHF: Betrag wird mitgerechnet, damit "5160 USD" nicht plötzlich "5160 CHF" heisst
+    const handleToggleBudgetCurrency = () => {
+        const nextInChf = !budgetInChf;
+        const num = parseFloat(amount);
+        if (sharesEdit === null && !isNaN(num) && num > 0 && fxRateChfToCur > 0) {
+            // Nach CHF immer auf den nächsten Rappen aufrunden, damit die Rückrechnung nie unter dem Original liegt
+            // (sonst werden aus 40 Stk. durch Rundung plötzlich 39 Stk.)
+            const converted = nextInChf ? num / fxRateChfToCur : num * fxRateChfToCur;
+            setAmount(String(nextInChf
+                ? Math.ceil(converted * 100 - 1e-6) / 100
+                : Math.round(converted * 100) / 100));
+        }
+        setBudgetInChf(nextInChf);
     };
 
     const handlePriceChange = (val: string) => {
@@ -264,8 +284,6 @@ export function ShareCalculator({ className, transferredBudget }: ShareCalculato
         }
     };
 
-    const budgetCurrencyLabel = isChfConverted ? 'CHF' : currency;
-
     return (
         <div className={cn("bg-card rounded-xl border border-border p-5 shadow-sm flex flex-col", className)}>
             <div className="flex items-center justify-between gap-2 h-[42px] mb-3 shrink-0">
@@ -323,22 +341,41 @@ export function ShareCalculator({ className, transferredBudget }: ShareCalculato
                     placeholder="Titel laden · optional"
                     ariaLabel="Titel laden"
                 />
-                {selectedTargetPrice !== null && (
-                    <button
-                        type="button"
-                        onClick={handleToggleLimitPrice}
-                        title={isAtTargetLimit
-                            ? `Aktuellen Kurs ${formatPriceInput(selectedCurrentPrice)} ${currency} laden`
-                            : `Kauflimit ${formatPriceInput(selectedTargetPrice)} ${currency} laden`}
-                        className={cn(
-                            "h-8 inline-flex items-center justify-center leading-none px-2 py-0 text-xs font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap shrink-0",
-                            isAtTargetLimit
-                                ? "bg-amber-500/15 border-amber-500/50 text-amber-600 dark:text-amber-400"
-                                : "bg-muted/40 hover:bg-muted border-border/70 text-muted-foreground hover:text-foreground"
-                        )}
+                {priceChips.length > 0 && (
+                    <div
+                        className="h-8 inline-flex items-center gap-0.5 rounded-lg border border-border/70 bg-muted/30 p-0.5 shrink-0"
+                        title="Aktienkurs laden: aktueller Kurs oder Kauflimit A / B / C / M"
                     >
-                        Limit
-                    </button>
+                        {priceChips.map(chip => {
+                            const isActive = !isNaN(priceNumNow) && Math.abs(priceNumNow - chip.value) < 0.005;
+                            const activeCls =
+                                chip.tone === 'blue' ? 'bg-blue-500/20 text-blue-400 border-blue-500/50'
+                                : chip.tone === 'purple' ? 'bg-purple-500/20 text-purple-400 border-purple-500/50'
+                                : chip.tone === 'amber' ? 'bg-amber-500/20 text-amber-400 border-amber-500/50'
+                                : chip.tone === 'pink' ? 'bg-pink-500/20 text-pink-400 border-pink-500/50'
+                                : 'bg-emerald-500/20 text-emerald-400 border-emerald-500/50';
+                            const idleCls =
+                                chip.tone === 'blue' ? 'text-blue-400/80'
+                                : chip.tone === 'purple' ? 'text-purple-400/80'
+                                : chip.tone === 'amber' ? 'text-amber-400/80'
+                                : chip.tone === 'pink' ? 'text-pink-400/80'
+                                : 'text-emerald-400/80';
+                            return (
+                                <button
+                                    key={chip.key}
+                                    type="button"
+                                    onClick={() => setPrice(formatPriceInput(chip.value))}
+                                    title={`${chip.title} ${formatPriceInput(chip.value)} ${currency} laden`}
+                                    className={cn(
+                                        "h-full min-w-[26px] px-1.5 py-0 inline-flex items-center justify-center leading-none text-xs font-bold rounded-md border transition-colors cursor-pointer whitespace-nowrap",
+                                        isActive ? activeCls : cn("border-transparent hover:bg-muted", idleCls)
+                                    )}
+                                >
+                                    {chip.label}
+                                </button>
+                            );
+                        })}
+                    </div>
                 )}
             </div>
 
@@ -352,24 +389,33 @@ export function ShareCalculator({ className, transferredBudget }: ShareCalculato
                     )}>
                         <div className="h-5 mb-1.5 flex items-center justify-between gap-1">
                             <label className="text-xs leading-5 font-medium text-muted-foreground truncate">
-                                Verfügbarer Betrag · {budgetCurrencyLabel}
+                                Verfügbarer Betrag{currency === 'CHF' ? ' · CHF' : ''}
                             </label>
                             {currency !== 'CHF' && (
-                                <button
-                                    type="button"
-                                    onClick={() => setBudgetInChf(prev => !prev)}
-                                    title={budgetInChf
-                                        ? `Budget direkt in ${currency} eingeben`
-                                        : `Budget in CHF eingeben und live in ${currency} umrechnen`}
-                                    className={cn(
-                                        "h-5 inline-flex items-center justify-center leading-none px-1.5 py-0 text-xs font-semibold rounded border transition-colors cursor-pointer whitespace-nowrap shrink-0",
-                                        budgetInChf
-                                            ? "bg-primary/15 border-primary/50 text-primary"
-                                            : "bg-background/80 border-border text-muted-foreground hover:text-foreground"
-                                    )}
+                                <div
+                                    className="h-5 inline-flex items-center rounded border border-border bg-background/80 p-px shrink-0"
+                                    title="Betrag in der Währung der Aktie oder in CHF eingeben (der Betrag wird umgerechnet)"
                                 >
-                                    in CHF
-                                </button>
+                                    {[currency, 'CHF'].map((cur) => {
+                                        const isActive = cur === 'CHF' ? budgetInChf : !budgetInChf;
+                                        return (
+                                            <button
+                                                key={cur}
+                                                type="button"
+                                                onClick={() => { if (!isActive) handleToggleBudgetCurrency(); }}
+                                                className={cn(
+                                                    "h-full px-1.5 py-0 inline-flex items-center justify-center leading-none text-xs font-bold rounded-sm transition-colors cursor-pointer whitespace-nowrap",
+                                                    isActive
+                                                        ? (cur === 'CHF' ? "bg-primary/20 text-primary" : "bg-emerald-500/20 text-emerald-400")
+                                                        : "text-muted-foreground hover:text-foreground"
+                                                )}
+                                                aria-pressed={isActive}
+                                            >
+                                                {cur}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
                             )}
                         </div>
                         <div className="relative">
@@ -428,15 +474,12 @@ export function ShareCalculator({ className, transferredBudget }: ShareCalculato
                 </div>
 
                 {/* Anzahl: berechnet aus Betrag und Kurs oder direkt eingeben */}
-                <div className="flex flex-col items-center justify-center gap-2.5 p-4 bg-muted/10 rounded-xl h-full border border-border/30">
-                    <div className="w-full">
+                <div className="space-y-3">
+                    <div className="bg-muted/30 rounded-xl p-3 border border-border/50">
                         <div className="h-5 mb-1.5 flex items-center justify-between gap-1">
                             <label className="text-xs leading-5 font-medium text-muted-foreground truncate">
-                                Anzahl · Stk.
+                                Stückzahl
                             </label>
-                            <span className="text-xs text-muted-foreground/80 truncate">
-                                {sharesEdit !== null ? 'Betrag aus Anzahl × Kurs' : 'aus Betrag berechnet'}
-                            </span>
                         </div>
                         <div className="relative">
                             <input
@@ -466,25 +509,20 @@ export function ShareCalculator({ className, transferredBudget }: ShareCalculato
                         </div>
                     </div>
 
-                    {shares !== null ? (
-                        <div className="text-center w-full pt-2 border-t border-border/50">
-                            <span className="text-xs font-medium text-muted-foreground mb-1 block">Restbetrag</span>
-                            <span className="text-base font-bold font-mono tabular-nums leading-tight text-foreground block">
-                                {(remaining ?? 0).toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <span className="text-xs font-sans font-normal text-muted-foreground">{currency}</span>
-                            </span>
-                            {isChfConverted && Number.isFinite(effectiveAmountInStockCurrency) && effectiveAmountInStockCurrency > 0 && (
-                                <span className="text-xs font-mono tabular-nums text-muted-foreground mt-1 block">
-                                    ≈ {effectiveAmountInStockCurrency.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {currency}
-                                </span>
-                            )}
+                    {/* Restbetrag: gleiche Kartenhöhe wie Aktienkurs links, damit die Zeilen exakt untereinander stehen */}
+                    <div className="bg-muted/30 rounded-xl p-3 border border-border/50">
+                        <div className="h-5 mb-1.5 flex items-center justify-between gap-1">
+                            <label className="text-xs leading-5 font-medium text-muted-foreground truncate">
+                                Restbetrag
+                            </label>
                         </div>
-                    ) : (
-                        isChfConverted && Number.isFinite(effectiveAmountInStockCurrency) && effectiveAmountInStockCurrency > 0 && (
-                            <span className="text-xs font-mono tabular-nums text-muted-foreground">
-                                ≈ {effectiveAmountInStockCurrency.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {currency}
-                            </span>
-                        )
-                    )}
+                        <div className="h-10 px-3 flex items-center justify-end gap-1.5 text-base font-bold font-mono tabular-nums text-foreground">
+                            {shares !== null
+                                ? (remaining ?? 0).toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+                                : <span className="text-muted-foreground/50">–</span>}
+                            <span className="text-xs font-sans font-normal text-muted-foreground">{currency}</span>
+                        </div>
+                    </div>
                 </div>
             </div>
 
