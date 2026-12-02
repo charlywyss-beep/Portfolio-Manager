@@ -2258,6 +2258,14 @@ export function PriceHistoryChart({
                                     "ml-1 opacity-90",
                                     isFullscreen ? "text-sm sm:text-lg landscape:hidden xl:landscape:inline" : "text-sm sm:text-lg"
                                 )}>{diffNativeFormatted}</span>
+                                {(selectedRange === '1D' || selectedRange === 'BUY') && (
+                                    <span
+                                        className="ml-1 text-xs font-semibold text-muted-foreground whitespace-nowrap"
+                                        title={selectedRange === '1D' ? 'Veränderung gegenüber dem Schlusskurs des Vortags' : 'Veränderung seit deinem Kaufkurs'}
+                                    >
+                                        {selectedRange === '1D' ? 'zum Vortag' : 'seit Kauf'}
+                                    </span>
+                                )}
                             </div>
                         </div>
 
@@ -2939,9 +2947,17 @@ export function PriceHistoryChart({
             {compareTarget && (
                 <div className="mb-2 px-2.5 py-1.5 rounded-lg border border-sky-500/30 bg-sky-500/10 dark:bg-sky-950/30 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 text-xs">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+                        {isCompareActive && compareOverlay.summary && (
+                            <span
+                                className="text-xs font-semibold text-muted-foreground whitespace-nowrap"
+                                title="Beide Linien starten bei 0 %. Die Prozentwerte zeigen die Veränderung seit diesem Startpunkt, nicht zum Vortag."
+                            >
+                                {selectedRange === '1D' ? 'Seit Eröffnung' : 'Seit Start'}
+                            </span>
+                        )}
                         <div className="inline-flex items-center gap-1.5 font-bold text-foreground">
                             <span className={cn("size-2.5 rounded-full shrink-0", isPositive ? "bg-green-500" : "bg-red-500")} />
-                            <span className="truncate max-w-[130px] 2xl:max-w-[180px] leading-normal">{stockName || stockSymbol || 'Aktueller Titel'}</span>
+                            <span className="truncate max-w-[130px] md:max-w-none md:overflow-visible md:whitespace-nowrap leading-normal">{stockName || stockSymbol || 'Aktueller Titel'}</span>
                             {isCompareActive && compareOverlay.summary && (
                                 <span className={cn(
                                     "tabular-nums font-extrabold",
@@ -2965,14 +2981,14 @@ export function PriceHistoryChart({
                                     title={`${compareTarget.name} (${compareTarget.symbol}) direkt im Chart öffnen`}
                                 >
                                     <span className="size-2.5 rounded-full bg-sky-400 shrink-0" />
-                                    <span className="truncate max-w-[135px] 2xl:max-w-[180px] leading-normal">{compareTarget.name}</span>
+                                    <span className="truncate max-w-[135px] md:max-w-none md:overflow-visible md:whitespace-nowrap leading-normal">{compareTarget.name}</span>
                                     <span className="hidden 2xl:inline text-xs font-mono text-muted-foreground">{compareTarget.symbol}</span>
                                     <ArrowUpRight className="size-3.5 shrink-0 opacity-75 group-hover:opacity-100 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
                                 </button>
                             ) : (
                                 <>
                                     <span className="size-2.5 rounded-full bg-sky-400 shrink-0" />
-                                    <span className="truncate max-w-[135px] 2xl:max-w-[180px] leading-normal">{compareTarget.name}</span>
+                                    <span className="truncate max-w-[135px] md:max-w-none md:overflow-visible md:whitespace-nowrap leading-normal">{compareTarget.name}</span>
                                     <span className="hidden 2xl:inline text-xs font-mono text-muted-foreground">{compareTarget.symbol}</span>
                                 </>
                             )}
