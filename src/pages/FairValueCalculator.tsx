@@ -311,7 +311,7 @@ export function FairValueCalculator() {
             if (explicitSource) {
                 resolvedType = explicitSource;
             } else if (Math.abs(newLimit - calculation.buyPrice) <= 0.05) {
-                resolvedType = valuationProfile;
+                resolvedType = isSavedForStock ? 'manual' : valuationProfile;
             } else if (Math.abs(newLimit - calculation.fairValue) <= 0.05) {
                 resolvedType = 'fairValue';
             } else if (currentStock?.targetPrice && Math.abs(newLimit - currentStock.targetPrice) <= 0.05 && currentStock.targetPriceType) {
@@ -391,7 +391,7 @@ export function FairValueCalculator() {
             if (explicitSource) {
                 resolvedSellType = explicitSource;
             } else if (calculation.sellPrice > 0 && Math.abs(newSellLimit - calculation.sellPrice) <= 0.05) {
-                resolvedSellType = valuationProfile;
+                resolvedSellType = isSavedForStock ? 'manual' : valuationProfile;
             } else if (currentStock?.sellLimit && Math.abs(newSellLimit - currentStock.sellLimit) <= 0.05 && (currentStock.sellLimitType || currentStock.fairValueParams?.sellLimitType)) {
                 resolvedSellType = (currentStock.sellLimitType || currentStock.fairValueParams?.sellLimitType) as any;
             } else {
@@ -3493,7 +3493,7 @@ export function FairValueCalculator() {
                                                                             onClick={() => {
                                                                                 const val = calculation.buyPrice.toFixed(2);
                                                                                 setBuyLimitInput(val);
-                                                                                handleSaveBuyLimit(val, valuationProfile);
+                                                                                handleSaveBuyLimit(val, isSavedForStock ? 'manual' : valuationProfile);
                                                                             }}
                                                                             className={cn(
                                                                                 "h-7 px-2 py-0 text-xs font-semibold rounded-md border transition-all inline-flex items-center justify-center gap-1 leading-none shadow-2xs active:scale-95 cursor-pointer whitespace-nowrap",
@@ -3764,7 +3764,7 @@ export function FairValueCalculator() {
                                                                              onClick={() => {
                                                                                  const val = calculation.sellPrice.toFixed(2);
                                                                                  setSellLimitInput(val);
-                                                                                 handleSaveSellLimit(val, valuationProfile);
+                                                                                 handleSaveSellLimit(val, isSavedForStock ? 'manual' : valuationProfile);
                                                                              }}
                                                                              className={cn(
                                                                                  "h-7 px-2 py-0 text-xs font-semibold rounded-md border transition-all inline-flex items-center justify-center gap-1 leading-none shadow-2xs active:scale-95 cursor-pointer whitespace-nowrap",
@@ -3934,7 +3934,7 @@ export function FairValueCalculator() {
                                                                                      const val = calculation.sellPrice > 0 ? calculation.sellPrice.toFixed(2) : '';
                                                                                      if (val) {
                                                                                          setSellLimitInput(val);
-                                                                                         handleSaveSellLimit(val, valuationProfile);
+                                                                                         handleSaveSellLimit(val, isSavedForStock ? 'manual' : valuationProfile);
                                                                                      }
                                                                                  }}
                                                                                  disabled={!(calculation.sellPrice > 0)}
