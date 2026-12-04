@@ -7,6 +7,7 @@ import { estimateMarketState } from '../utils/market';
 import { processMonthlyContributions } from '../utils/vorsorge';
 import { translateSector } from '../utils/sectorTranslation';
 import { resolveStockCountry, resolveStockSector, normalizeCountry, enrichStockMetadata } from '../utils/stockMetadata';
+import { isEtfAsset, sanitizeTechnicalLevels } from '../utils/fairValue';
 
 interface PortfolioContextType {
     positions: Position[];
@@ -740,6 +741,15 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
                         ? (update.dividendYield !== null ? parseFloat(update.dividendYield.toFixed(2)) : undefined)
                         : s.dividendYield);
 
+                const cleanTech = sanitizeTechnicalLevels({
+                    currentPrice: update.price,
+                    isEtf: isEtfAsset(s),
+                    fiftyDayAverage: update.fiftyDayAverage ?? s.fiftyDayAverage,
+                    twoHundredDayAverage: update.twoHundredDayAverage ?? s.twoHundredDayAverage,
+                    fiftyTwoWeekHigh: update.fiftyTwoWeekHigh ?? s.fiftyTwoWeekHigh,
+                    fiftyTwoWeekLow: update.fiftyTwoWeekLow ?? s.fiftyTwoWeekLow
+                });
+
                 return healCorruptedDividendYield({
                     ...s,
                     currentPrice: update.price,
@@ -750,10 +760,10 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
                     forwardPE: update.forwardPE !== undefined ? update.forwardPE : s.forwardPE,
                     eps: update.eps !== undefined ? update.eps : s.eps,
                     dividendYield: nextDividendYield,
-                    fiftyDayAverage: update.fiftyDayAverage ? update.fiftyDayAverage : s.fiftyDayAverage,
-                    twoHundredDayAverage: update.twoHundredDayAverage ? update.twoHundredDayAverage : s.twoHundredDayAverage,
-                    fiftyTwoWeekHigh: update.fiftyTwoWeekHigh ? update.fiftyTwoWeekHigh : s.fiftyTwoWeekHigh,
-                    fiftyTwoWeekLow: update.fiftyTwoWeekLow ? update.fiftyTwoWeekLow : s.fiftyTwoWeekLow,
+                    fiftyDayAverage: cleanTech.gd50 ?? undefined,
+                    twoHundredDayAverage: cleanTech.gd200 ?? undefined,
+                    fiftyTwoWeekHigh: cleanTech.high52 ?? undefined,
+                    fiftyTwoWeekLow: cleanTech.low52 ?? undefined,
                     sector: finalSector,
                     country: finalCountry !== 'Unbekannt' ? finalCountry : s.country
                 });
@@ -819,8 +829,17 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
                 .filter(s => {
                     if (!s.symbol) return false;
                     const u = updates?.[s.symbol] || updates?.[s.symbol.toUpperCase()];
-                    const hasGd200 = Boolean((u && u.twoHundredDayAverage && u.twoHundredDayAverage > 0) || (s.twoHundredDayAverage && s.twoHundredDayAverage > 0));
-                    return !hasGd200;
+                    const refPrice = (u && u.price > 0 ? u.price : s.currentPrice) || 0;
+                    const clean = sanitizeTechnicalLevels({
+                        currentPrice: refPrice,
+                        isEtf: isEtfAsset(s),
+                        fiftyDayAverage: u?.fiftyDayAverage ?? s.fiftyDayAverage,
+                        twoHundredDayAverage: u?.twoHundredDayAverage ?? s.twoHundredDayAverage,
+                        fiftyTwoWeekHigh: u?.fiftyTwoWeekHigh ?? s.fiftyTwoWeekHigh,
+                        fiftyTwoWeekLow: u?.fiftyTwoWeekLow ?? s.fiftyTwoWeekLow
+                    });
+                    const hasValidTech = Boolean(clean.gd200 && clean.high52 && clean.low52);
+                    return !hasValidTech;
                 })
                 .map(s => s.symbol);
 

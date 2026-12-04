@@ -47,7 +47,26 @@ export const FUNDAMENTAL_FALLBACKS: Record<string, { eps: number; growth: number
     'INTC': { eps: 1.49, growth: 12.0, pe: 18.0, pe10: 15.0, div: 0, mos: 25, label: 'Konsens Non-GAAP EPS FY26' },
     'NVO': { eps: 3.85, growth: 13.0, pe: 20.0, pe10: 18.0, div: 4.5, mos: 15, label: 'ADR USD (Bereinigt DKK/USD)' },
     'NOVO-B.CO': { eps: 26.5, growth: 13.0, pe: 20.0, pe10: 18.0, div: 4.5, mos: 15, label: 'DKK (Kopenhagen)' },
+    'GOOG': { eps: 11.70, growth: 12.0, pe: 20.0, pe10: 18.5, div: 0.29, mos: 15, label: 'Operativ (ohne SpaceX-Einmalgewinn)' },
+    'GOOGL': { eps: 11.70, growth: 12.0, pe: 20.0, pe10: 18.5, div: 0.29, mos: 15, label: 'Operativ (ohne SpaceX-Einmalgewinn)' },
+    'ABEA.DE': { eps: 10.81, growth: 12.0, pe: 20.0, pe10: 18.5, div: 0.33, mos: 15, label: 'Operativ EUR (ohne SpaceX-Einmalgewinn)' },
+    'ABEC.DE': { eps: 10.81, growth: 12.0, pe: 20.0, pe10: 18.5, div: 0.33, mos: 15, label: 'Operativ EUR (ohne SpaceX-Einmalgewinn)' },
 };
+
+/**
+ * Prüft, ob gespeicherte Non-Custom-Parameter noch zu einem aktualisierten FUNDAMENTAL_FALLBACKS-Preset passen.
+ * Manuelle Eingaben (isCustom === true) werden nie als veraltet gewertet.
+ */
+export function isActiveParamsFreshForSymbol(symbol: string | null | undefined, activeParams: any): boolean {
+    if (!activeParams || activeParams.isCustom) return true;
+    const symUpper = (symbol || '').trim().toUpperCase();
+    if (!symUpper) return true;
+    const preset = FUNDAMENTAL_FALLBACKS[symUpper];
+    if (!preset) return true;
+    const savedEps = Number(activeParams.eps);
+    if (!Number.isFinite(savedEps) || savedEps <= 0) return false;
+    return Math.abs(savedEps - preset.eps) <= 0.05;
+}
 
 export const WIDE_MOAT_QUALITY = new Set([
     'AAPL', 'MSFT', 'GOOGL', 'GOOG', 'AMZN', 'NVDA', 'META', 'TSLA', 'V', 'MA', 'AVGO', 'TXN',
@@ -480,7 +499,7 @@ export function computeSmartAutoParams(
     } else if (preset) {
         autoEps = preset.eps;
         epsLabel = preset.label;
-    } else if (rawEps && rawEps > 0 && (!forwardEps || rawEps >= forwardEps * 0.88)) {
+    } else if (rawEps && rawEps > 0 && (!forwardEps || (rawEps >= forwardEps * 0.88 && rawEps <= forwardEps * 1.30))) {
         autoEps = rawEps;
         epsLabel = qData?.epsSource || 'TTM';
     } else if (forwardEps && forwardEps > 0) {
@@ -888,8 +907,52 @@ export function computeFiboLadder(high?: number | null, low?: number | null): { 
     };
 }
 
+/**
+ * Bereinigt technische Kennzahlen (GD50, GD200, 52W-Hoch/Tief) gegen Split- oder Datenfehler von Yahoo
+ * (z. B. 10x-Faktor nach Aktiensplit wie bei 2559.T mit 52W -91% und Z1 11946).
+ */
+export function sanitizeTechnicalLevels(params: {
+    currentPrice: number;
+    isEtf?: boolean;
+    fiftyDayAverage?: number | null;
+    twoHundredDayAverage?: number | null;
+    fiftyTwoWeekHigh?: number | null;
+    fiftyTwoWeekLow?: number | null;
+}): {
+    gd50: number | null;
+    gd200: number | null;
+    high52: number | null;
+    low52: number | null;
+} {
+    const price = Number(params.currentPrice) || 0;
+    if (!(price > 0 && Number.isFinite(price))) {
+        return { gd50: null, gd200: null, high52: null, low52: null };
+    }
+    const isEtf = Boolean(params.isEtf);
+    const num = (v?: number | null) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
+
+    const rawHigh52 = num(params.fiftyTwoWeekHigh);
+    const rawLow52 = num(params.fiftyTwoWeekLow);
+    const rawGd50 = num(params.fiftyDayAverage);
+    const rawGd200 = num(params.twoHundredDayAverage);
+
+    let high52 = rawHigh52 && rawHigh52 >= price * 0.35 && rawHigh52 <= price * (isEtf ? 2.8 : 6.0) ? rawHigh52 : null;
+    let low52 = rawLow52 && rawLow52 >= price * (isEtf ? 0.35 : 0.15) && rawLow52 <= price * 1.15 ? rawLow52 : null;
+
+    if (high52 !== null && low52 !== null && high52 / low52 > (isEtf ? 3.5 : 8.0)) {
+        high52 = null;
+        low52 = null;
+    }
+
+    const gd50 = rawGd50 && rawGd50 >= price * (isEtf ? 0.45 : 0.25) && rawGd50 <= price * (isEtf ? 2.2 : 4.0) ? rawGd50 : null;
+    const gd200 = rawGd200 && rawGd200 >= price * (isEtf ? 0.40 : 0.20) && rawGd200 <= price * (isEtf ? 2.5 : 5.0) ? rawGd200 : null;
+
+    return { gd50, gd200, high52, low52 };
+}
+
 export function computeStockSupportZones(params: {
     currentPrice: number;
+    isEtf?: boolean;
     dcfSafety?: { fairValue: number; buyPrice: number } | null;
     dcfQuality?: { fairValue: number; buyPrice: number } | null;
     fiftyDayAverage?: number | null;
@@ -900,8 +963,17 @@ export function computeStockSupportZones(params: {
     const price = Number(params.currentPrice) || 0;
     if (price <= 0) return [];
 
+    const cleanTech = sanitizeTechnicalLevels({
+        currentPrice: price,
+        isEtf: params.isEtf,
+        fiftyDayAverage: params.fiftyDayAverage,
+        twoHundredDayAverage: params.twoHundredDayAverage,
+        fiftyTwoWeekHigh: params.fiftyTwoWeekHigh,
+        fiftyTwoWeekLow: params.fiftyTwoWeekLow
+    });
+
     // --- Feste Fibonacci-Stufen (bevorzugt) ---
-    const ladder = computeFiboLadder(params.fiftyTwoWeekHigh, params.fiftyTwoWeekLow);
+    const ladder = computeFiboLadder(cleanTech.high52, cleanTech.low52);
     if (ladder) {
         const { l1, l2, l3 } = ladder;
         const r2 = (v: number) => parseFloat(v.toFixed(2));
@@ -957,9 +1029,9 @@ export function computeStockSupportZones(params: {
     const safetyBuy = params.dcfSafety?.buyPrice && params.dcfSafety.buyPrice > 0 ? params.dcfSafety.buyPrice : 0;
     const safetyFair = params.dcfSafety?.fairValue && params.dcfSafety.fairValue > 0 ? params.dcfSafety.fairValue : 0;
     const qualityBuy = params.dcfQuality?.buyPrice && params.dcfQuality.buyPrice > 0 ? params.dcfQuality.buyPrice : 0;
-    const gd50 = params.fiftyDayAverage && params.fiftyDayAverage > 0 ? params.fiftyDayAverage : null;
-    const gd200 = params.twoHundredDayAverage && params.twoHundredDayAverage > 0 ? params.twoHundredDayAverage : null;
-    const low52 = params.fiftyTwoWeekLow && params.fiftyTwoWeekLow > 0 ? params.fiftyTwoWeekLow : null;
+    const gd50 = cleanTech.gd50;
+    const gd200 = cleanTech.gd200;
+    const low52 = cleanTech.low52;
 
     const roundBand = (val: number) => {
         const clamped = Math.max(0.01, val);
@@ -1019,7 +1091,7 @@ export function computeStockSupportZones(params: {
     let anchor1: number;
     let zone1Source: 'gd50' | 'low52' | 'fair' | 'safetyBuy' | 'fibo' | 'fallback';
     // Fibonacci-Rücksetzer (1J-Hoch bis 1J-Tief): Goldener Schnitt 61.8 % und Support 78.6 %
-    const high52 = params.fiftyTwoWeekHigh && params.fiftyTwoWeekHigh > 0 ? params.fiftyTwoWeekHigh : null;
+    const high52 = cleanTech.high52;
     const fiboLevels = (high52 && low52 && high52 > low52)
         ? [0.618, 0.786].map(p => high52 - (high52 - low52) * p)
         : [];

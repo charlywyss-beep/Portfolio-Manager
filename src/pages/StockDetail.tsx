@@ -14,7 +14,7 @@ import { FALLBACK_ALLOCATIONS } from '../data/fallbackAllocations';
 import { estimateMarketState } from '../utils/market';
 import { PriceHistoryChart } from '../components/PriceHistoryChart';
 import { cn } from '../utils';
-import { computeSmartAutoParams, applyRiskModeParams, calculateDcfFairValue, computeStockSupportZones } from '../utils/fairValue';
+import { computeSmartAutoParams, applyRiskModeParams, calculateDcfFairValue, computeStockSupportZones, isActiveParamsFreshForSymbol } from '../utils/fairValue';
 import { translateSector } from '../utils/sectorTranslation';
 import { useExchangeRates } from '../context/ExchangeRateContext';
 import { getEuropeanTicker, EUROPEAN_MARKET_INFO_ITEMS, type EuropeanIndicationQuote } from '../utils/europeanMarket';
@@ -583,21 +583,21 @@ export function StockDetail() {
                         : (fairValue > 0 ? parseFloat((fairValue * (1 - (mos / 100))).toFixed(2)) : null);
             futurePrice = manualDcf?.futurePrice ?? null;
         } else if (currentMode === 'quality') {
-            const qParams = (!isEtfItem && activeParams?.valuationMode === 'quality' && !activeParams?.isCustom && activeParams?.eps > 0) ? activeParams : withHorizon(smartAutoQuality);
+            const qParams = (!isEtfItem && isActiveParamsFreshForSymbol(symKey, activeParams) && activeParams?.valuationMode === 'quality' && !activeParams?.isCustom && activeParams?.eps > 0) ? activeParams : withHorizon(smartAutoQuality);
             const dcf = calculateDcfFairValue(qParams, effectivePrice);
             fairValue = dcf.fairValue;
             buyPrice = dcf.buyPrice;
             futurePrice = (dcf as any)?.futurePrice ?? null;
             mos = dcf.mos;
         } else if (currentMode === 'risk') {
-            const rParams = (!isEtfItem && activeParams?.valuationMode === 'risk' && !activeParams?.isCustom && activeParams?.eps > 0) ? activeParams : withHorizon(smartAutoRisk);
+            const rParams = (!isEtfItem && isActiveParamsFreshForSymbol(symKey, activeParams) && activeParams?.valuationMode === 'risk' && !activeParams?.isCustom && activeParams?.eps > 0) ? activeParams : withHorizon(smartAutoRisk);
             const dcf = calculateDcfFairValue(rParams, effectivePrice);
             fairValue = dcf.fairValue;
             buyPrice = dcf.buyPrice;
             futurePrice = (dcf as any)?.futurePrice ?? null;
             mos = dcf.mos;
         } else {
-            const cParams = (!isEtfItem && activeParams?.valuationMode === 'conservative' && !activeParams?.isCustom && activeParams?.eps > 0) ? activeParams : withHorizon(smartAutoConservative);
+            const cParams = (!isEtfItem && isActiveParamsFreshForSymbol(symKey, activeParams) && activeParams?.valuationMode === 'conservative' && !activeParams?.isCustom && activeParams?.eps > 0) ? activeParams : withHorizon(smartAutoConservative);
             const dcf = calculateDcfFairValue(cParams, effectivePrice);
             fairValue = dcf.fairValue;
             buyPrice = dcf.buyPrice;
@@ -622,6 +622,7 @@ export function StockDetail() {
         const supportZones = effectivePrice > 0
             ? computeStockSupportZones({
                 currentPrice: effectivePrice,
+                isEtf: isEtfItem,
                 dcfSafety: dcfSafetyForZones,
                 dcfQuality: dcfQualityForZones,
                 fiftyDayAverage: (stock as any)?.fiftyDayAverage,
@@ -2130,37 +2131,50 @@ export function StockDetail() {
                                         {effectiveFairValue > 0 ? formatCurrency(effectiveFairValue, stock.currency, false) : '-'}
                                     </span>
                                 </div>
-                                <div
-                                    className="flex items-center justify-between py-1 md:py-1.5 landscape:py-0.5 border-b border-border/50 text-xs sm:text-sm"
-                                    title={modelMos > 0 ? `Berechnetes Kauflimit inkl. ${modelMos} % Sicherheitsmarge` : undefined}
-                                >
-                                    <div className="flex items-center gap-2 min-w-0">
-                                        <span className="w-28 shrink-0 text-muted-foreground">Kauflimit</span>
-                                        <button
-                                            type="button"
-                                            onClick={handleToggleFvMode}
-                                            className={cn(unifiedPillBase, getModePillColors(currentMode, true), "cursor-pointer")}
-                                            title={modeToggleTooltip}
+                                {(() => {
+                                    const savedTargetVal = displayTargetPrice || stock.targetPrice || 0;
+                                    const isSameAsSavedBuyLimit = Boolean(
+                                        savedTargetVal > 0 &&
+                                        typeof calcBuyPrice === 'number' &&
+                                        Math.abs(savedTargetVal - calcBuyPrice) < 0.05 &&
+                                        targetColorMode === currentMode &&
+                                        targetBadgeLabel === currentModeLabel
+                                    );
+                                    if (isSameAsSavedBuyLimit) return null;
+                                    return (
+                                        <div
+                                            className="flex items-center justify-between py-1 md:py-1.5 landscape:py-0.5 border-b border-border/50 text-xs sm:text-sm"
+                                            title={modelMos > 0 ? `Berechneter Modell-Kaufpreis inkl. ${modelMos} % Sicherheitsmarge` : undefined}
                                         >
-                                            {renderModeIcon(currentMode)}
-                                            <span>{currentModeLabel}</span>
-                                        </button>
-                                    </div>
-                                    <span className={cn(
-                                        "font-medium tabular-nums shrink-0",
-                                        typeof calcBuyPrice === 'number'
-                                            ? currentMode === 'manual'
-                                                ? "text-pink-700 dark:text-pink-400 font-semibold"
-                                                : currentMode === 'risk'
-                                                    ? "text-amber-700 dark:text-amber-400 font-semibold"
-                                                    : currentMode === 'quality'
-                                                        ? "text-purple-700 dark:text-purple-400 font-semibold"
-                                                        : "text-blue-700 dark:text-blue-400 font-semibold"
-                                            : ""
-                                    )}>
-                                        {typeof calcBuyPrice === 'number' ? formatCurrency(calcBuyPrice, stock.currency, false) : '-'}
-                                    </span>
-                                </div>
+                                            <div className="flex items-center gap-2 min-w-0">
+                                                <span className="w-28 shrink-0 text-muted-foreground">Modell-Kaufpreis</span>
+                                                <button
+                                                    type="button"
+                                                    onClick={handleToggleFvMode}
+                                                    className={cn(unifiedPillBase, getModePillColors(currentMode, true), "cursor-pointer")}
+                                                    title={modeToggleTooltip}
+                                                >
+                                                    {renderModeIcon(currentMode)}
+                                                    <span>{currentModeLabel}</span>
+                                                </button>
+                                            </div>
+                                            <span className={cn(
+                                                "font-medium tabular-nums shrink-0",
+                                                typeof calcBuyPrice === 'number'
+                                                    ? currentMode === 'manual'
+                                                        ? "text-pink-700 dark:text-pink-400 font-semibold"
+                                                        : currentMode === 'risk'
+                                                            ? "text-amber-700 dark:text-amber-400 font-semibold"
+                                                            : currentMode === 'quality'
+                                                                ? "text-purple-700 dark:text-purple-400 font-semibold"
+                                                                : "text-blue-700 dark:text-blue-400 font-semibold"
+                                                    : ""
+                                            )}>
+                                                {typeof calcBuyPrice === 'number' ? formatCurrency(calcBuyPrice, stock.currency, false) : '-'}
+                                            </span>
+                                        </div>
+                                    );
+                                })()}
                                 <div className="flex justify-between py-1 md:py-1.5 landscape:py-0.5 border-b border-border/50 text-xs sm:text-sm">
                                     <span className="text-muted-foreground">Zielkurs 5 J</span>
                                     <span className="font-medium tabular-nums text-foreground">

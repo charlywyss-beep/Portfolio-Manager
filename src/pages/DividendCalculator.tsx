@@ -15,7 +15,7 @@ import { usePortfolio } from '../context/PortfolioContext';
 import { useExchangeRates } from '../context/ExchangeRateContext';
 import { convertToCHF } from '../utils/currency';
 import { cn } from '../utils';
-import { computeSmartAutoParams, applyRiskModeParams, calculateDcfFairValue } from '../utils/fairValue';
+import { computeSmartAutoParams, applyRiskModeParams, calculateDcfFairValue, isActiveParamsFreshForSymbol } from '../utils/fairValue';
 import { buildTradeRadar, parseRadarReturnParams, resolveRadarInitialSource, type RadarCategory, type RadarViewSnapshot } from '../utils/tradeRadar';
 import { getWithholdingTaxRate } from '../utils/tax';
 
@@ -98,8 +98,9 @@ export const getStockLimits = (stock: any, fxRates?: Record<string, number> | nu
             const isEtfStock = Boolean(smartC.isEtf);
             const sellMultA = isEtfStock ? 1.20 : 1.25;
             const sellMultB = isEtfStock ? 1.25 : 1.30;
+            const paramsFresh = isActiveParamsFreshForSymbol(symKey, activeParams);
             const resolvedParamsA =
-                activeParams?.valuationMode === 'conservative' && !activeParams?.isCustom && (activeParams?.eps ?? 0) > 0
+                paramsFresh && activeParams?.valuationMode === 'conservative' && !activeParams?.isCustom && (activeParams?.eps ?? 0) > 0
                     ? activeParams
                     : smartC;
             paramsA = resolvedParamsA;
@@ -113,7 +114,7 @@ export const getStockLimits = (stock: any, fxRates?: Record<string, number> | nu
             }
             const smartR = applyRiskModeParams(smartC);
             const resolvedParamsC =
-                activeParams?.valuationMode === 'risk' && !activeParams?.isCustom && (activeParams?.eps ?? 0) > 0
+                paramsFresh && activeParams?.valuationMode === 'risk' && !activeParams?.isCustom && (activeParams?.eps ?? 0) > 0
                     ? activeParams
                     : smartR;
             paramsC = resolvedParamsC;
@@ -128,7 +129,7 @@ export const getStockLimits = (stock: any, fxRates?: Record<string, number> | nu
 
             const smartQ = computeSmartAutoParams(qStub, null, stock, symKey, 'quality', fxRates);
             const resolvedParamsB =
-                activeParams?.valuationMode === 'quality' && !activeParams?.isCustom && (activeParams?.eps ?? 0) > 0
+                paramsFresh && activeParams?.valuationMode === 'quality' && !activeParams?.isCustom && (activeParams?.eps ?? 0) > 0
                     ? activeParams
                     : smartQ;
             paramsB = resolvedParamsB;

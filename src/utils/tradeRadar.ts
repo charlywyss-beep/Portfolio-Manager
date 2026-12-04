@@ -4,7 +4,9 @@ import {
     calculateDcfFairValue,
     computeSmartAutoParams,
     computeStockSupportZones,
+    isActiveParamsFreshForSymbol,
     isEtfAsset,
+    sanitizeTechnicalLevels,
     type SupportZone
 } from './fairValue';
 
@@ -340,6 +342,8 @@ export function buildTradeRadar(params: {
         const dcfSafety = calculateDcfFairValue(withHorizon(smartConservative), curPrice);
         const dcfQuality = calculateDcfFairValue(withHorizon(smartQuality), curPrice);
 
+        const paramsFresh = isActiveParamsFreshForSymbol(symKey, activeParams);
+
         let fairValue = 0;
         if (fairValueMode === 'manual') {
             const manualDcf =
@@ -354,19 +358,19 @@ export function buildTradeRadar(params: {
                         : stock.fairValue || 0;
         } else if (fairValueMode === 'quality') {
             const qParams =
-                !isEtfItem && activeParams?.valuationMode === 'quality' && !activeParams?.isCustom && Number(activeParams?.eps) > 0
+                !isEtfItem && paramsFresh && activeParams?.valuationMode === 'quality' && !activeParams?.isCustom && Number(activeParams?.eps) > 0
                     ? activeParams
                     : withHorizon(smartQuality);
             fairValue = calculateDcfFairValue(qParams, curPrice).fairValue;
         } else if (fairValueMode === 'risk') {
             const rParams =
-                !isEtfItem && activeParams?.valuationMode === 'risk' && !activeParams?.isCustom && Number(activeParams?.eps) > 0
+                !isEtfItem && paramsFresh && activeParams?.valuationMode === 'risk' && !activeParams?.isCustom && Number(activeParams?.eps) > 0
                     ? activeParams
                     : withHorizon(smartRisk);
             fairValue = calculateDcfFairValue(rParams, curPrice).fairValue;
         } else {
             const cParams =
-                !isEtfItem && activeParams?.valuationMode === 'conservative' && !activeParams?.isCustom && Number(activeParams?.eps) > 0
+                !isEtfItem && paramsFresh && activeParams?.valuationMode === 'conservative' && !activeParams?.isCustom && Number(activeParams?.eps) > 0
                     ? activeParams
                     : withHorizon(smartConservative);
             fairValue = calculateDcfFairValue(cParams, curPrice).fairValue;
@@ -407,15 +411,20 @@ export function buildTradeRadar(params: {
             ? ((curPrice - effectiveSellLimit) / effectiveSellLimit) * 100
             : null;
 
-        // Technical levels
-        const gd50 = typeof stock.fiftyDayAverage === 'number' && stock.fiftyDayAverage > 0 ? stock.fiftyDayAverage : null;
-        const gd200 = typeof stock.twoHundredDayAverage === 'number' && stock.twoHundredDayAverage > 0 ? stock.twoHundredDayAverage : null;
-        const high52 = typeof stock.fiftyTwoWeekHigh === 'number' && stock.fiftyTwoWeekHigh > 0 ? stock.fiftyTwoWeekHigh : null;
-        const low52 = typeof stock.fiftyTwoWeekLow === 'number' && stock.fiftyTwoWeekLow > 0 ? stock.fiftyTwoWeekLow : null;
+        // Technical levels (bereinigt gegen Split-/Yahoo-Ausreisser wie 2559.T)
+        const { gd50, gd200, high52, low52 } = sanitizeTechnicalLevels({
+            currentPrice: curPrice,
+            isEtf: isEtfItem,
+            fiftyDayAverage: stock.fiftyDayAverage,
+            twoHundredDayAverage: stock.twoHundredDayAverage,
+            fiftyTwoWeekHigh: stock.fiftyTwoWeekHigh,
+            fiftyTwoWeekLow: stock.fiftyTwoWeekLow
+        });
         const drawdownFrom52wHighPct = high52 ? ((curPrice - high52) / high52) * 100 : null;
 
         const supportZones = computeStockSupportZones({
             currentPrice: curPrice,
+            isEtf: isEtfItem,
             dcfSafety,
             dcfQuality,
             fiftyDayAverage: gd50,

@@ -1022,6 +1022,7 @@ export function FairValueCalculator() {
         const savedStockParams = (rawSavedStockParams && !isStaleAutoDefault(symbol, rawSavedStockParams))
             ? rawSavedStockParams
             : null;
+        const wasStaleAuto = Boolean(rawSavedStockParams && !savedStockParams);
 
         if (!preventReset && savedStockParams) {
             setEps(parseFloat(Number(savedStockParams.eps).toFixed(2)));
@@ -1184,7 +1185,7 @@ export function FairValueCalculator() {
                 setEpsSourceLabel(smart.epsLabel);
                 setGrowthSourceLabel(smart.growthLabel);
                 setIsSavedForStock(false);
-                if (wasCrossCopied) {
+                if (wasCrossCopied || wasStaleAuto) {
                     saveSymbolParamsToLocal(symbol, {
                         eps: smart.eps,
                         growthRate: smart.growthRate,
@@ -1193,7 +1194,7 @@ export function FairValueCalculator() {
                         discountRate: smart.discountRate,
                         mos: smart.mos,
                         isCustom: false,
-                        clearCustomBackup: true,
+                        clearCustomBackup: wasCrossCopied,
                         valuationMode: valuationProfile,
                         peHorizon: defaultHorizon
                     });
@@ -1305,6 +1306,7 @@ export function FairValueCalculator() {
 
         return computeStockSupportZones({
             currentPrice: curPrice,
+            isEtf: isEtfAsset(currentStock, quote, selectedSymbol),
             dcfSafety,
             dcfQuality,
             fiftyDayAverage: (quote as any)?.fiftyDayAverage ?? currentStock?.fiftyDayAverage,
