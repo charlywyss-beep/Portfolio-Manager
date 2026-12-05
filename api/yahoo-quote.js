@@ -321,6 +321,15 @@ export default async function handler(req, res) {
                 if (typeof v === 'string' && !isNaN(Date.parse(v))) return Math.floor(Date.parse(v) / 1000);
                 return null;
             })(),
+            earningsDate: (() => {
+                const calArr = quoteSummary?.calendarEvents?.earnings?.earningsDate;
+                const firstCal = Array.isArray(calArr) && calArr.length > 0 ? calArr[0] : calArr;
+                const v = firstCal ?? quoteBasic?.earningsTimestamp ?? quoteBasic?.earningsTimestampStart ?? quoteFundamental?.earningsTimestamp ?? quoteFundamental?.earningsTimestampStart;
+                if (v instanceof Date) return Math.floor(v.getTime() / 1000);
+                if (typeof v === 'number' && Number.isFinite(v)) return v > 1e12 ? Math.floor(v / 1000) : Math.floor(v);
+                if (typeof v === 'string' && !isNaN(Date.parse(v))) return Math.floor(Date.parse(v) / 1000);
+                return null;
+            })(),
             country: quoteSummary?.summaryProfile?.country || quoteSummary?.assetProfile?.country || null,
             sector: extractedSector,
             industry: extractedIndustry,

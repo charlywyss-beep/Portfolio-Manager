@@ -476,6 +476,32 @@ const StockListItem = ({ stock, onClick, subtitle }: { stock: any; onClick: () =
     </button>
 );
 
+// Helper: Jahresdividende aus dividendAmount (mit Frequenz) oder Fallback aus dividendYield * currentPrice berechnen
+function resolveAnnualDividendForStock(stock: {
+    dividendAmount?: number;
+    dividendYield?: number;
+    dividendFrequency?: string;
+    distributionPolicy?: string;
+    currentPrice?: number;
+    currency?: string;
+}): number {
+    if (stock.distributionPolicy === 'accumulating') return 0;
+    const rawAmount = stock.dividendAmount || 0;
+    if (rawAmount > 0) {
+        const freq = stock.dividendFrequency && stock.dividendFrequency !== 'none' ? stock.dividendFrequency : 'annually';
+        let annual = rawAmount;
+        if (freq === 'quarterly') annual *= 4;
+        else if (freq === 'monthly') annual *= 12;
+        else if (freq === 'semi-annually') annual *= 2;
+        return stock.currency === 'GBp' ? annual / 100 : annual;
+    }
+    if (stock.dividendYield && stock.dividendYield > 0 && stock.currentPrice && stock.currentPrice > 0) {
+        const normPrice = stock.currency === 'GBp' ? stock.currentPrice / 100 : stock.currentPrice;
+        return parseFloat((normPrice * (stock.dividendYield / 100)).toFixed(4));
+    }
+    return 0;
+}
+
 export function DividendCalculator() {
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
@@ -527,11 +553,8 @@ export function DividendCalculator() {
                 const stampDutyParam = getStampDutyForStock(stock);
                 const stockIsAccumulating = stock.distributionPolicy === 'accumulating';
 
-                let annualDiv = stock.dividendAmount || 0;
                 const stockFreq = stock.dividendFrequency && stock.dividendFrequency !== 'none' ? stock.dividendFrequency : 'annually';
-                if (stockFreq === 'quarterly') annualDiv *= 4;
-                else if (stockFreq === 'monthly') annualDiv *= 12;
-                else if (stockFreq === 'semi-annually') annualDiv *= 2;
+                const annualDiv = resolveAnnualDividendForStock(stock);
 
                 updateSimulatorState({
                     selectedStockId: stock.id,
@@ -551,7 +574,7 @@ export function DividendCalculator() {
                     price: parseFloat(effectivePrice.toFixed(4)),
                     buyPrice: parseFloat(initBuyPrice.toFixed(4)),
                     sellPrice: parseFloat(initSellPrice.toFixed(4)),
-                    dividend: stockIsAccumulating ? 0 : (stock.currency === 'GBp' ? annualDiv / 100 : annualDiv),
+                    dividend: annualDiv,
                     fees: { ...simulatorState.fees, stampDutyPercent: stampDutyParam }
                 });
                 lastLoadedParamRef.current = currentParamKey;
@@ -1435,12 +1458,9 @@ export function DividendCalculator() {
             const newStamp = getStampDutyForStock(stock);
             const stockIsAccumulating = stock.distributionPolicy === 'accumulating';
 
-            // Calculate Annual Dividend
-            let annualDiv = stock.dividendAmount || 0;
+            // Calculate Annual Dividend (inkl. Fallback über dividendYield * currentPrice)
             const stockFreq = stock.dividendFrequency && stock.dividendFrequency !== 'none' ? stock.dividendFrequency : 'annually';
-            if (stockFreq === 'quarterly') annualDiv *= 4;
-            else if (stockFreq === 'monthly') annualDiv *= 12;
-            else if (stockFreq === 'semi-annually') annualDiv *= 2;
+            const annualDiv = resolveAnnualDividendForStock(stock);
 
             // Preserve custom limit / target price passed once from Finanz Rechner
             const urlPriceRaw = !hasAppliedUrlPriceRef.current && searchParams.get('from') === 'exchange-rates'
@@ -1471,7 +1491,7 @@ export function DividendCalculator() {
                 price: syncedPrice,
                 buyPrice: mode === 'buy' ? syncedPrice : savedTargetNorm,
                 sellPrice: mode === 'sell' ? syncedPrice : savedSellNorm,
-                dividend: stockIsAccumulating ? 0 : (stock.currency === 'GBp' ? annualDiv / 100 : annualDiv),
+                dividend: annualDiv,
                 fees: { ...fees, stampDutyPercent: newStamp },
             });
         }
@@ -1568,15 +1588,8 @@ export function DividendCalculator() {
     const totalInvestCHF = mode === 'buy' ? volumeCHF + totalFees : 0;
     const totalProceedsCHF = mode === 'sell' ? volumeCHF - totalFees : 0;
 
-    // Totals in Native Currency (e.g. EUR, USD, GBP)
+    // Native Currency display code (e.g. EUR, USD, GBP)
     const displayNativeCurrency = isGBp ? 'GBP' : (simCurrency || 'CHF');
-    let totalFeesNative = totalFeesInFeeCurrency;
-    if (!isNativeFees && simCurrency && simCurrency !== 'CHF') {
-        const chfRate = convertToCHF(1, displayNativeCurrency, rates);
-        totalFeesNative = chfRate > 0 ? totalFees / chfRate : totalFees;
-    }
-    const totalInvestNative = mode === 'buy' ? volumeNative + totalFeesNative : 0;
-    const totalProceedsNative = mode === 'sell' ? volumeNative - totalFeesNative : 0;
 
     // selectedStock declared above
     const curStockPrice = selectedStock ? (selectedStock.currency === 'GBp' ? selectedStock.currentPrice / 100 : selectedStock.currentPrice) : 0;
@@ -1824,11 +1837,8 @@ export function DividendCalculator() {
             const newStamp = getStampDutyForStock(stock);
 
             const stockIsAccumulating = stock.distributionPolicy === 'accumulating';
-            // Calculate Annual Dividend based on Frequency
-            let annualDiv = stock.dividendAmount || 0;
-            if (stock.dividendFrequency === 'quarterly') annualDiv *= 4;
-            else if (stock.dividendFrequency === 'monthly') annualDiv *= 12;
-            else if (stock.dividendFrequency === 'semi-annually') annualDiv *= 2;
+            // Calculate Annual Dividend (inkl. Fallback über dividendYield * currentPrice)
+            const annualDiv = resolveAnnualDividendForStock(stock);
 
             const livePrice = stock.currency === 'GBp' ? stock.currentPrice / 100 : stock.currentPrice;
             const savedTargetNorm = stock.targetPrice && stock.targetPrice > 0
@@ -1850,7 +1860,7 @@ export function DividendCalculator() {
                 simValor: stock.valor || '',
                 simDistributionPolicy: stock.distributionPolicy || (stockIsAccumulating ? 'accumulating' : 'distributing'),
                 simFrequency: stockIsAccumulating ? undefined : (stock.dividendFrequency && stock.dividendFrequency !== 'none' ? stock.dividendFrequency : 'annually'),
-                dividend: stockIsAccumulating ? 0 : (stock.currency === 'GBp' ? annualDiv / 100 : annualDiv),
+                dividend: annualDiv,
                 price: initialModePrice,
                 buyPrice: savedTargetNorm,
                 sellPrice: savedSellNorm,
@@ -1868,11 +1878,8 @@ export function DividendCalculator() {
 
         const newStamp = getStampDutyForStock(stock);
         const stockIsAccumulating = stock.distributionPolicy === 'accumulating';
-        let annualDiv = stock.dividendAmount || 0;
         const stockFreq = stock.dividendFrequency && stock.dividendFrequency !== 'none' ? stock.dividendFrequency : 'annually';
-        if (stockFreq === 'quarterly') annualDiv *= 4;
-        else if (stockFreq === 'monthly') annualDiv *= 12;
-        else if (stockFreq === 'semi-annually') annualDiv *= 2;
+        const annualDiv = resolveAnnualDividendForStock(stock);
 
         const basePrice = suggestedPrice && suggestedPrice > 0 ? suggestedPrice : stock.currentPrice;
         const normalizedPrice = parseFloat((stock.currency === 'GBp' ? basePrice / 100 : basePrice).toFixed(2));
@@ -1897,7 +1904,7 @@ export function DividendCalculator() {
             simValor: stock.valor || '',
             simDistributionPolicy: stock.distributionPolicy || (stockIsAccumulating ? 'accumulating' : 'distributing'),
             simFrequency: stockIsAccumulating ? undefined : stockFreq,
-            dividend: stockIsAccumulating ? 0 : (stock.currency === 'GBp' ? annualDiv / 100 : annualDiv),
+            dividend: annualDiv,
             price: normalizedPrice,
             buyPrice: tradeMode === 'buy' ? normalizedPrice : savedTargetNorm,
             sellPrice: tradeMode === 'sell' ? normalizedPrice : savedSellNorm,
@@ -4522,20 +4529,14 @@ export function DividendCalculator() {
                                 <div className="space-y-2 pt-0.5">
                                     <div className="p-2.5 bg-muted rounded-md space-y-1.5 text-xs">
                                         <div className="flex justify-between items-center">
-                                            <span className="text-muted-foreground">Volumen ({simCurrency}):</span>
-                                            <span className="font-mono font-medium">
-                                                {(() => {
-                                                    if (simCurrency === 'GBp') {
-                                                        // Display GBp Volume in GBP for readability
-                                                        return (volumeNative / 100).toLocaleString('de-CH', { style: 'currency', currency: 'GBP' });
-                                                    }
-                                                    return volumeNative.toLocaleString('de-CH', { style: 'currency', currency: simCurrency || 'CHF' });
-                                                })()}
+                                            <span className="text-muted-foreground">Volumen {displayNativeCurrency}:</span>
+                                            <span className="font-mono font-medium tabular-nums">
+                                                {(simCurrency === 'GBp' ? volumeNative / 100 : volumeNative).toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {displayNativeCurrency}
                                             </span>
                                         </div>
                                         <div className="flex justify-between items-center text-muted-foreground">
-                                            <span>Volumen (CHF):</span>
-                                            <span className="font-mono">{volumeCHF.toLocaleString('de-CH', { style: 'currency', currency: 'CHF' })}</span>
+                                            <span>Volumen CHF:</span>
+                                            <span className="font-mono tabular-nums">{volumeCHF.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} CHF</span>
                                         </div>
 
                                         {/* FX Rate Info */}
@@ -4543,12 +4544,12 @@ export function DividendCalculator() {
                                             <div className="flex justify-between items-center text-muted-foreground pt-0.5">
                                                 <span>Wechselkurs:</span>
                                                 <div className="flex flex-col items-end">
-                                                    <span className="line-through opacity-50 text-[10px]">
+                                                    <span className="line-through opacity-50 text-xs tabular-nums">
                                                         {convertToCHF(1, simCurrency, rates).toFixed(4)}
                                                     </span>
-                                                    <span className={mode === 'buy' ? 'text-red-400' : 'text-orange-400'}>
+                                                    <span className={cn("tabular-nums", mode === 'buy' ? 'text-red-400' : 'text-orange-400')}>
                                                         {(getCHF(1, simCurrency)).toFixed(4)}
-                                                        <span className="text-[9px] ml-1">({fees.fxMarkupPercent || 0}%)</span>
+                                                        <span className="text-xs ml-1">+{fees.fxMarkupPercent || 0}%</span>
                                                     </span>
                                                 </div>
                                             </div>
@@ -4558,56 +4559,51 @@ export function DividendCalculator() {
                                         <div className="space-y-0.5">
                                             <div className="flex justify-between">
                                                 <span>Courtage:</span>
-                                                <span className="text-red-500 font-mono">
+                                                <span className="text-red-500 font-mono tabular-nums">
                                                     {mode === 'buy' ? '+' : '-'} {calcCourtage.toFixed(2)} {displayFeeCurrency}
                                                 </span>
                                             </div>
                                             <div className="flex justify-between">
                                                 <span>Stempelsteuer:</span>
-                                                <span className="text-red-500 font-mono">
+                                                <span className="text-red-500 font-mono tabular-nums">
                                                     {mode === 'buy' ? '+' : '-'} {calcStamp.toFixed(2)} {displayFeeCurrency}
                                                 </span>
                                             </div>
                                             <div className="flex justify-between">
                                                 <span>Börsengebühr:</span>
-                                                <span className="text-red-500 font-mono">
+                                                <span className="text-red-500 font-mono tabular-nums">
                                                     {mode === 'buy' ? '+' : '-'} {fees.exchangeFee.toFixed(2)} {displayFeeCurrency}
                                                 </span>
                                             </div>
                                             {/* Total Fees in selected fee currency */}
                                             <div className="flex justify-between pt-1 border-t border-border/50 mt-1 font-semibold">
-                                                <span>Total Gebühren ({displayFeeCurrency}):</span>
-                                                <span className="text-red-500 font-mono">-{totalFeesInFeeCurrency.toFixed(2)} {displayFeeCurrency}</span>
+                                                <span>Total Gebühren {displayFeeCurrency}:</span>
+                                                <span className="text-red-500 font-mono tabular-nums">
+                                                    {mode === 'buy' ? '+' : '-'} {totalFeesInFeeCurrency.toFixed(2)} {displayFeeCurrency}
+                                                </span>
                                             </div>
                                             {fees.feeCurrency === 'NATIVE' && displayFeeCurrency !== 'CHF' && (
-                                                <div className="flex justify-between text-[11px] text-muted-foreground/80 pt-0.5">
+                                                <div className="flex justify-between text-xs text-muted-foreground/80 pt-0.5">
                                                     <span className="italic pl-1">↳ entspricht ca. Gegenwert in CHF:</span>
-                                                    <span className="font-mono text-muted-foreground">~ {totalFees.toFixed(2)} CHF</span>
+                                                    <span className="font-mono text-muted-foreground tabular-nums">~ {totalFees.toFixed(2)} CHF</span>
                                                 </div>
                                             )}
                                         </div>
                                     </div>
 
                                     {/* Field 1: Investition Total */}
-                                    <div className="p-2 px-3 bg-blue-600 text-white rounded-lg space-y-1 text-xs shadow-sm">
+                                    <div className="p-2.5 px-3 bg-blue-600 text-white rounded-lg space-y-1 text-xs shadow-sm">
                                         <div className="flex justify-between items-center w-full">
                                             <span className="font-semibold text-white">
-                                                {mode === 'buy' ? 'Investition Total:' : 'Netto Erlös:'}
+                                                {mode === 'buy' ? 'Investition Total' : 'Netto Erlös'}
                                             </span>
-                                            <span className="text-lg font-bold text-white leading-tight">
-                                                {(mode === 'buy' ? totalInvestCHF : totalProceedsCHF).toLocaleString('de-CH', { style: 'currency', currency: 'CHF' })}
+                                            <span className="text-xl font-bold text-white leading-tight tabular-nums">
+                                                {(mode === 'buy' ? totalInvestCHF : totalProceedsCHF).toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} CHF
                                             </span>
                                         </div>
                                         <div className="flex justify-between items-center w-full text-xs text-white/95 pt-1 border-t border-white/20">
                                             <span>
-                                                inkl. {totalFees.toFixed(0)} CHF Geb.
-                                            </span>
-                                            <span className="font-bold text-xs text-white">
-                                                {simCurrency && simCurrency !== 'CHF' ? (
-                                                    (mode === 'buy' ? totalInvestNative : totalProceedsNative).toLocaleString('de-CH', { style: 'currency', currency: displayNativeCurrency, maximumFractionDigits: 0 })
-                                                ) : (
-                                                    ''
-                                                )}
+                                                inkl. {totalFees.toFixed(2)} CHF Gebühren
                                             </span>
                                         </div>
                                     </div>
@@ -4616,14 +4612,14 @@ export function DividendCalculator() {
                                     {mode === 'buy' && !isAccumulating && dividend > 0 && (
                                         <div className="p-2 px-3 bg-blue-600 text-white rounded-lg space-y-1 text-xs shadow-sm">
                                             <div className="flex justify-between items-center w-full">
-                                                <span className="font-semibold text-white">Brutto-Rendite:</span>
-                                                <span className="text-lg font-bold text-white leading-tight">
+                                                <span className="font-semibold text-white">Brutto-Rendite</span>
+                                                <span className="text-lg font-bold text-white leading-tight tabular-nums">
                                                     {grossYield.toFixed(2)}%
                                                 </span>
                                             </div>
                                             <div className="flex justify-between items-center w-full text-xs text-white/95 pt-1 border-t border-white/20">
-                                                <span>{taxRate > 0 ? `Netto-Rendite (nach ${taxRate}% QSt):` : 'Netto-Rendite:'}</span>
-                                                <span className="font-bold text-xs text-white">
+                                                <span>{taxRate > 0 ? `Netto-Rendite nach ${taxRate}% QSt` : 'Netto-Rendite'}</span>
+                                                <span className="text-lg font-bold text-white leading-tight tabular-nums">
                                                     {(taxRate > 0 ? (grossYield * taxFactor) : netYield).toFixed(2)}%
                                                 </span>
                                             </div>
@@ -4635,38 +4631,36 @@ export function DividendCalculator() {
                                         <div className="p-2 px-3 bg-blue-600 text-white rounded-lg space-y-1 text-xs shadow-sm">
                                             <div className="flex justify-between items-center w-full">
                                                 <span className="font-semibold text-white">
-                                                    {taxRate > 0 ? 'Erw. Jährl. Dividende (Brutto):' : 'Erw. Jährliche Dividende:'}
+                                                    {taxRate > 0 ? 'Erw. Jährl. Dividende Brutto' : 'Erw. Jährliche Dividende'}
                                                 </span>
-                                                <span className="text-lg font-bold text-white leading-tight">
-                                                    {(() => {
-                                                        const val = simCurrency === 'GBp' ? (annualDivNative / 100) : annualDivNative;
-                                                        return val.toLocaleString('de-CH', { style: 'currency', currency: displayNativeCurrency });
-                                                    })()}
+                                                <span className="text-lg font-bold text-white leading-tight tabular-nums">
+                                                    {(simCurrency === 'GBp' ? (annualDivNative / 100) : annualDivNative).toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {displayNativeCurrency}
                                                 </span>
                                             </div>
                                             {taxRate > 0 ? (
-                                                <div className="flex justify-between items-center w-full text-xs text-white/95 pt-1 border-t border-white/20">
-                                                    <span>Netto (nach {taxRate}% QSt):</span>
-                                                    <span className="font-bold text-xs text-white">
-                                                        {(() => {
+                                                <div className="flex justify-between items-center gap-2 w-full text-xs text-white/95 pt-1 border-t border-white/20">
+                                                    <span className="truncate">
+                                                        Netto nach {taxRate}% QSt
+                                                        {frequency !== 'annually' && (() => {
                                                             const valNet = simCurrency === 'GBp' ? (annualDivNativeNet / 100) : annualDivNativeNet;
                                                             const payoutNet = valNet / freqFactor;
-                                                            const suffix = frequency !== 'annually' ? ` (${payoutNet.toLocaleString('de-CH', { style: 'currency', currency: displayNativeCurrency })} / ${frequency === 'monthly' ? 'Monat' : frequency === 'quarterly' ? 'Quartal' : 'Halbjahr'})` : '';
-                                                            return `${valNet.toLocaleString('de-CH', { style: 'currency', currency: displayNativeCurrency })}${suffix}`;
+                                                            const periodLabel = frequency === 'monthly' ? 'Monat' : frequency === 'quarterly' ? 'Quartal' : 'Halbjahr';
+                                                            return ` · ${payoutNet.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${displayNativeCurrency} / ${periodLabel}`;
                                                         })()}
+                                                    </span>
+                                                    <span className="text-lg font-bold text-white leading-tight tabular-nums shrink-0">
+                                                        {(simCurrency === 'GBp' ? (annualDivNativeNet / 100) : annualDivNativeNet).toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {displayNativeCurrency}
                                                     </span>
                                                 </div>
                                             ) : (
                                                 <div className="flex justify-between items-center w-full text-xs text-white/95 pt-1 border-t border-white/20">
                                                     <span>
-                                                        {frequency !== 'annually' ? `Auszahlung pro ${frequency === 'semi-annually' ? 'Halbjahr' : frequency === 'quarterly' ? 'Quartal' : 'Monat'}:` : 'Ausschüttung:'}
+                                                        {frequency !== 'annually' ? `Auszahlung pro ${frequency === 'semi-annually' ? 'Halbjahr' : frequency === 'quarterly' ? 'Quartal' : 'Monat'}` : 'Ausschüttung'}
                                                     </span>
-                                                    <span className="font-bold text-xs text-white">
-                                                        {frequency !== 'annually' && dividend > 0 && shares > 0 ? (() => {
-                                                            const payoutNative = annualDivNative / freqFactor;
-                                                            const val = simCurrency === 'GBp' ? (payoutNative / 100) : payoutNative;
-                                                            return val.toLocaleString('de-CH', { style: 'currency', currency: displayNativeCurrency });
-                                                        })() : '1x pro Jahr'}
+                                                    <span className="text-lg font-bold text-white leading-tight tabular-nums">
+                                                        {frequency !== 'annually' && dividend > 0 && shares > 0
+                                                            ? `${(simCurrency === 'GBp' ? (annualDivNative / freqFactor / 100) : (annualDivNative / freqFactor)).toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${displayNativeCurrency}`
+                                                            : '1x pro Jahr'}
                                                     </span>
                                                 </div>
                                             )}
@@ -4678,31 +4672,34 @@ export function DividendCalculator() {
                                         <div className="p-2 px-3 bg-blue-600 text-white rounded-lg space-y-1 text-xs shadow-sm">
                                             <div className="flex justify-between items-center w-full">
                                                 <span className="font-semibold text-white">
-                                                    {taxRate > 0 ? 'Erw. Jährl. Dividende (Brutto):' : 'Erw. Jährliche Dividende:'}
+                                                    {taxRate > 0 ? 'Erw. Jährl. Dividende Brutto' : 'Erw. Jährliche Dividende'}
                                                 </span>
-                                                <span className="text-lg font-bold text-white leading-tight">
-                                                    {annualDividendCHF.toLocaleString('de-CH', { style: 'currency', currency: 'CHF' })}
+                                                <span className="text-lg font-bold text-white leading-tight tabular-nums">
+                                                    {annualDividendCHF.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} CHF
                                                 </span>
                                             </div>
                                             {taxRate > 0 ? (
-                                                <div className="flex justify-between items-center w-full text-xs text-white/95 pt-1 border-t border-white/20">
-                                                    <span>Netto (nach {taxRate}% QSt):</span>
-                                                    <span className="font-bold text-xs text-white">
-                                                        {(() => {
+                                                <div className="flex justify-between items-center gap-2 w-full text-xs text-white/95 pt-1 border-t border-white/20">
+                                                    <span className="truncate">
+                                                        Netto nach {taxRate}% QSt
+                                                        {frequency !== 'annually' && (() => {
                                                             const payoutNet = annualDividendCHFNet / freqFactor;
-                                                            const suffix = frequency !== 'annually' ? ` (${payoutNet.toLocaleString('de-CH', { style: 'currency', currency: 'CHF' })} / ${frequency === 'monthly' ? 'Monat' : frequency === 'quarterly' ? 'Quartal' : 'Halbjahr'})` : '';
-                                                            return `${annualDividendCHFNet.toLocaleString('de-CH', { style: 'currency', currency: 'CHF' })}${suffix}`;
+                                                            const periodLabel = frequency === 'monthly' ? 'Monat' : frequency === 'quarterly' ? 'Quartal' : 'Halbjahr';
+                                                            return ` · ${payoutNet.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} CHF / ${periodLabel}`;
                                                         })()}
+                                                    </span>
+                                                    <span className="text-lg font-bold text-white leading-tight tabular-nums shrink-0">
+                                                        {annualDividendCHFNet.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} CHF
                                                     </span>
                                                 </div>
                                             ) : (
                                                 <div className="flex justify-between items-center w-full text-xs text-white/95 pt-1 border-t border-white/20">
                                                     <span>
-                                                        {frequency !== 'annually' ? `Auszahlung pro ${frequency === 'semi-annually' ? 'Halbjahr' : frequency === 'quarterly' ? 'Quartal' : 'Monat'}:` : 'Ausschüttung:'}
+                                                        {frequency !== 'annually' ? `Auszahlung pro ${frequency === 'semi-annually' ? 'Halbjahr' : frequency === 'quarterly' ? 'Quartal' : 'Monat'}` : 'Ausschüttung'}
                                                     </span>
-                                                    <span className="font-bold text-xs text-white">
+                                                    <span className="text-lg font-bold text-white leading-tight tabular-nums">
                                                         {frequency !== 'annually' && annualDividendCHF > 0
-                                                            ? (annualDividendCHF / freqFactor).toLocaleString('de-CH', { style: 'currency', currency: 'CHF' })
+                                                            ? `${(annualDividendCHF / freqFactor).toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} CHF`
                                                             : '1x pro Jahr'}
                                                     </span>
                                                 </div>

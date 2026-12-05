@@ -710,14 +710,16 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
                             (update.fiftyDayAverage && !s.fiftyDayAverage) ||
                             (update.twoHundredDayAverage && !s.twoHundredDayAverage) ||
                             (update.fiftyTwoWeekHigh && !s.fiftyTwoWeekHigh) ||
-                            (update.fiftyTwoWeekLow && !s.fiftyTwoWeekLow);
+                            (update.fiftyTwoWeekLow && !s.fiftyTwoWeekLow) ||
+                            (update.earningsDate && update.earningsDate !== s.earningsDate);
                         if (!hasNewTech) return s;
                         return {
                             ...s,
                             fiftyDayAverage: update.fiftyDayAverage || s.fiftyDayAverage,
                             twoHundredDayAverage: update.twoHundredDayAverage || s.twoHundredDayAverage,
                             fiftyTwoWeekHigh: update.fiftyTwoWeekHigh || s.fiftyTwoWeekHigh,
-                            fiftyTwoWeekLow: update.fiftyTwoWeekLow || s.fiftyTwoWeekLow
+                            fiftyTwoWeekLow: update.fiftyTwoWeekLow || s.fiftyTwoWeekLow,
+                            earningsDate: update.earningsDate || s.earningsDate
                         };
                     }
                 }
@@ -764,6 +766,7 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
                     twoHundredDayAverage: cleanTech.gd200 ?? undefined,
                     fiftyTwoWeekHigh: cleanTech.high52 ?? undefined,
                     fiftyTwoWeekLow: cleanTech.low52 ?? undefined,
+                    earningsDate: update.earningsDate || s.earningsDate,
                     sector: finalSector,
                     country: finalCountry !== 'Unbekannt' ? finalCountry : s.country
                 });

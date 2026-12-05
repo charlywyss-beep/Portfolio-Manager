@@ -17,4 +17,8 @@
 - **Untergrenze `12px`:** Keine Schriften unter `12px` verwenden (kein `text-[9px]`, `text-[10px]` oder `text-[11px]`, keine Chart-Achsen unter `fontSize={12}`).
 - **Richtwerte:** Kompakte Labels, Badges, Buttons und Hinweise mindestens `text-xs` (`12px`); wichtige Aufschlüsselungen und Kennzahlen mindestens `text-[13px]` bzw. `text-sm` (`14px`).
 
+## 5. Währung immer hinten & Beträge rechtsbündig ausrichten
+- **Währungscode immer hinter dem Betrag:** Beträge immer als `825.99 CHF` / `1'122.07 USD` formatieren (nicht `CHF 825.99` oder `$ 1'122.07`), mit `tabular-nums`, damit alle Beträge in Spalten und Kacheln sauber rechtsbündig untereinander stehen.
+- **Hauptwerte gleich gross am rechten Rand:** Zugehörige Ergebniswerte (z. B. `Brutto` und `Netto` in derselben Kachel) stehen in gleicher Schriftgrösse bündig ganz rechts; Zusatzinfos (z. B. `206.50 CHF / Quartal`) stehen links oder davor, niemals hinter dem Hauptbetrag.
+
 

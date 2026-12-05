@@ -5,7 +5,7 @@ import { useParams, useNavigate, useSearchParams, useLocation } from 'react-rout
 import { usePortfolio } from '../context/PortfolioContext';
 
 import { useCurrencyFormatter } from '../utils/currency';
-import { ArrowLeft, ArrowRight, RefreshCw, TrendingUp, Map as MapIcon, Save, Trash2, Calculator, BarChart2, ShieldCheck, Sparkles, Sliders, TriangleAlert, Pencil, Edit, Landmark, Activity, BarChart3, Calendar, Layers, Link2, ClipboardList, Info, Maximize2, Telescope, ChevronDown, ChevronUp, Radar } from 'lucide-react';
+import { ArrowLeft, ArrowRight, RefreshCw, TrendingUp, Map as MapIcon, Save, Trash2, Calculator, BarChart2, ShieldCheck, Sparkles, Sliders, TriangleAlert, Pencil, Edit, Landmark, Activity, BarChart3, Calendar, Layers, Link2, ClipboardList, Info, Maximize2, Telescope, ChevronDown, ChevronUp, Radar, Plus, X, FileText } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { InfoHelp } from '../components/InfoHelp';
 import { DelayedDataBadge } from '../components/DelayedDataBadge';
@@ -22,6 +22,7 @@ import { Logo } from '../components/Logo';
 import { AddToWatchlistModal } from '../components/AddToWatchlistModal'; // New Import
 import { EditPositionModal } from '../components/EditPositionModal';
 import { TradeRadarModal } from '../components/TradeRadarModal';
+import { EVENT_TITLE_PRESETS, formatEventCountdown, formatEventDateCH, getDaysUntilEvent } from '../components/EventAlertWidget';
 import { buildRadarReturnUrl, buildTradeRadar, parseRadarReturnParams, type RadarCategory, type RadarViewSnapshot } from '../utils/tradeRadar';
 
 import { fetchStockHistory, fetchStockQuote, type TimeRange, type ChartDataPoint } from '../services/yahoo-finance';
@@ -224,6 +225,8 @@ export function StockDetail() {
     const [notes, setNotes] = useState('');
     const [isSaving, setIsSaving] = useState(false);
     const notesTextareaRef = useRef<HTMLTextAreaElement>(null);
+    const notesCardRef = useRef<HTMLDivElement>(null);
+    const [notesHighlight, setNotesHighlight] = useState(false);
     const [isQuickLinksCollapsed, setIsQuickLinksCollapsed] = useState<boolean>(() => {
         try { return localStorage.getItem('stock_detail_quicklinks_collapsed') === 'true'; } catch { return false; }
     });
@@ -291,6 +294,56 @@ export function StockDetail() {
     const [minutesAgo, setMinutesAgo] = useState(0);
     const [fvModeTick, setFvModeTick] = useState(0);
     const [showKursInfo, setShowKursInfo] = useState(false);
+    const [isAddingEvent, setIsAddingEvent] = useState(false);
+    const [newEventDate, setNewEventDate] = useState('');
+    const [newEventTitle, setNewEventTitle] = useState('Quartalszahlen');
+    const [newEventNote, setNewEventNote] = useState('');
+    const [activeNoteEventId, setActiveNoteEventId] = useState<string | null>(null);
+    const [editingEventNote, setEditingEventNote] = useState('');
+
+    const handleAddImportantEvent = () => {
+        if (!stock || !newEventDate) return;
+        const title = newEventTitle.trim() || 'Quartalszahlen';
+        const note = newEventNote.trim() || undefined;
+        const eventId = typeof crypto !== 'undefined' && crypto.randomUUID
+            ? crypto.randomUUID()
+            : `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+        const nextEvents = [...(stock.importantEvents || []), { id: eventId, date: newEventDate, title, ...(note ? { note } : {}) }];
+        updateStock(stock.id, { importantEvents: nextEvents });
+        setNewEventDate('');
+        setNewEventTitle('Quartalszahlen');
+        setNewEventNote('');
+        setIsAddingEvent(false);
+    };
+
+    const handleSaveImportantEventNote = (eventId: string) => {
+        if (!stock) return;
+        const cleaned = editingEventNote.trim();
+        const nextEvents = (stock.importantEvents || []).map((ev: { id: string; date: string; title: string; note?: string }) =>
+            ev.id === eventId ? { ...ev, note: cleaned || undefined } : ev
+        );
+        updateStock(stock.id, { importantEvents: nextEvents });
+        setActiveNoteEventId(null);
+    };
+
+    const handleJumpToNotes = () => {
+        if (isNotesCollapsed) {
+            setIsNotesCollapsed(false);
+            try { localStorage.setItem('stock_detail_notes_collapsed', 'false'); } catch { /* ignore */ }
+        }
+        setNotesHighlight(true);
+        window.setTimeout(() => {
+            notesCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 60);
+        window.setTimeout(() => setNotesHighlight(false), 1800);
+    };
+
+    const handleDeleteImportantEvent = (eventId: string) => {
+        if (!stock) return;
+        const nextEvents = (stock.importantEvents || []).filter((ev: { id: string }) => ev.id !== eventId);
+        updateStock(stock.id, { importantEvents: nextEvents.length > 0 ? nextEvents : undefined });
+        if (activeNoteEventId === eventId) setActiveNoteEventId(null);
+    };
     const [showPrePost, setShowPrePost] = useState<boolean>(() => {
         return localStorage.getItem('chart_show_prepost') !== 'false';
     });
@@ -413,12 +466,26 @@ export function StockDetail() {
         const from = searchParams.get('from') || 'dividends';
         const query = from ? `?from=${from}&section=${section}` : `?section=${section}`;
         const targetId = stockFromContext?.id || stock?.id || stock?.symbol || id;
-        navigate(`/dividends/edit/${encodeURIComponent(String(targetId))}${query}`);
+        const navState = !stockFromContext && stock
+            ? {
+                prefillStock: {
+                    name: stock.name,
+                    symbol: stock.symbol,
+                    currentPrice: stock.currentPrice,
+                    currency: stock.currency,
+                    sector: stock.sector,
+                    isin: stock.isin,
+                    logoUrl: stock.logoUrl,
+                    type: stock.type
+                }
+            }
+            : undefined;
+        navigate(`/dividends/edit/${encodeURIComponent(String(targetId))}${query}`, navState ? { state: navState } : undefined);
     };
 
     // Next Ex-Date and Payment Date calculation
     const upcomingDividendDates = useMemo(() => {
-        if (!stock) return { exDate: '-', payDate: '-' };
+        if (!stock) return { exDate: '-', payDate: '-', exDateIso: null as string | null, payDateIso: null as string | null };
         const now = new Date();
         now.setHours(0, 0, 0, 0);
 
@@ -451,11 +518,22 @@ export function StockDetail() {
             nextPair = pairs.filter(p => p.exDate || p.payDate).pop() || null;
         }
 
+        const toIsoDay = (d?: string): string | null => {
+            if (!d) return null;
+            const trimmed = d.trim();
+            const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(trimmed);
+            if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+            const dt = new Date(trimmed);
+            if (isNaN(dt.getTime())) return null;
+            return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+        };
+
         const fmt = (d?: string) => {
             if (!d) return '-';
             try {
-                const parts = d.split('-');
-                if (parts.length === 3) {
+                const iso = toIsoDay(d);
+                if (iso) {
+                    const parts = iso.split('-');
                     return `${parts[2]}.${parts[1]}.${parts[0]}`;
                 }
                 return new Date(d).toLocaleDateString('de-CH');
@@ -466,7 +544,9 @@ export function StockDetail() {
 
         return {
             exDate: fmt(nextPair?.exDate),
-            payDate: fmt(nextPair?.payDate)
+            payDate: fmt(nextPair?.payDate),
+            exDateIso: toIsoDay(nextPair?.exDate),
+            payDateIso: toIsoDay(nextPair?.payDate)
         };
     }, [stock]);
 
@@ -1014,6 +1094,11 @@ export function StockDetail() {
                     }
                 }
 
+                if (quoteResponse.earningsDate && quoteResponse.earningsDate !== currentStock.earningsDate) {
+                    updates.earningsDate = quoteResponse.earningsDate;
+                    hasUpdates = true;
+                }
+
                 // Pre-Market / After-Hours Indikation (immer synchronisieren, auch zum Zuruecksetzen)
                 const extKeys = ['marketState', 'preMarketPrice', 'preMarketChangePercent', 'postMarketPrice', 'postMarketChangePercent', 'preMarketTime', 'postMarketTime'] as const;
                 for (const key of extKeys) {
@@ -1310,33 +1395,23 @@ export function StockDetail() {
                                 <div className="flex items-center gap-1 ml-auto sm:ml-0">
                                     <button
                                         onClick={() => navigate(`/calculator?stock=${stock.id}&mode=buy`)}
-                                        className="p-1 md:p-1.5 landscape:p-1 text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-lg transition-colors"
+                                        className="p-1 md:p-1.5 landscape:p-1 text-blue-500 dark:text-blue-400 hover:text-blue-400 hover:bg-blue-500/15 rounded-lg transition-colors cursor-pointer"
                                         title="Aktie handeln (Kaufen / Verkaufen)"
                                     >
                                         <Calculator className="size-3.5 md:size-4" />
                                     </button>
                                     <button
-                                        onClick={() => {
-                                            const from = searchParams.get('from') || 'dividends';
-                                            const query = from ? `?from=${from}` : '';
-                                            const targetId = stockFromContext?.id || stock?.id || stock?.symbol || id;
-                                            navigate(`/dividends/edit/${encodeURIComponent(String(targetId))}${query}`);
-                                        }}
-                                        className="p-1 md:p-1.5 landscape:p-1 text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-lg transition-colors"
+                                        onClick={() => navigateToEditSection('stammdaten')}
+                                        className="p-1 md:p-1.5 landscape:p-1 text-foreground dark:text-white hover:bg-muted dark:hover:bg-white/10 rounded-lg transition-colors cursor-pointer"
                                         title="Daten bearbeiten"
                                     >
-                                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-pencil"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" /><path d="m15 5 4 4" /></svg>
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-pencil"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" /><path d="m15 5 4 4" /></svg>
                                     </button>
 
                                     {/* Watchlist Button */}
                                     <button
                                         onClick={() => setIsWatchlistModalOpen(true)}
-                                        className={cn(
-                                            "p-1 md:p-1.5 landscape:p-1 rounded-lg transition-colors",
-                                            watchlists.some(wl => wl.stockIds.includes(stock.id))
-                                                ? "text-yellow-500 hover:text-yellow-600 hover:bg-yellow-50 dark:hover:bg-yellow-900/20"
-                                                : "text-muted-foreground hover:text-foreground hover:bg-muted"
-                                        )}
+                                        className="p-1 md:p-1.5 landscape:p-1 text-yellow-500 dark:text-yellow-400 hover:text-yellow-400 hover:bg-yellow-500/15 rounded-lg transition-colors cursor-pointer"
                                         title="Zu Watchlist hinzufügen"
                                     >
                                         {watchlists.some(wl => wl.stockIds.includes(stock.id)) ? (
@@ -1647,12 +1722,7 @@ export function StockDetail() {
                 <div className="order-1 h-full">
                     {/* Kursdaten */}
                     <div
-                    onClick={() => {
-                        const from = searchParams.get('from') || 'dividends';
-                        const query = from ? `?from=${from}` : '';
-                        const targetId = stockFromContext?.id || stock?.id || stock?.symbol || id;
-                        navigate(`/dividends/edit/${encodeURIComponent(String(targetId))}${query}`);
-                    }}
+                    onClick={() => navigateToEditSection('kursdaten')}
                     className="bg-card border border-border hover:border-primary/50 rounded-xl p-4 md:p-6 shadow-sm cursor-pointer transition-colors group flex flex-col justify-start h-full overflow-hidden"
                     title="Daten bearbeiten"
                 >
@@ -2494,7 +2564,7 @@ export function StockDetail() {
                             <span className="text-xs sm:text-sm font-semibold text-primary flex items-center gap-1.5 transition-colors">
                                 <Calendar className="size-3.5 text-blue-400 shrink-0" />
                                 Dividenden & Termine
-                                <InfoHelp title="Dividenden & Termine" items={[{ term: "Div. Frequenz", text: "Wie oft die Dividende ausgezahlt wird: monatlich, quartalsweise, halbjährlich oder jährlich." }, { term: "Div. Rendite", text: "Jahresdividende im Verhältnis zum Kurs. \"% Kurs\" bezieht sich auf den aktuellen Kurs. \"% Käufe\" bezieht sich auf deinen durchschnittlichen Kaufpreis. Der CHF-Betrag ist die erwartete Jahresdividende für deinen Bestand in Franken, ohne Abzug von Steuern." }, { term: "Nächster Ex-Tag", text: "Ab diesem Tag wird die Aktie ohne die nächste Dividende gehandelt. Die Dividende bekommt, wer die Aktie vor dem Ex-Tag besitzt." }, { term: "Nächster Zahltag", text: "Tag, an dem die Dividende ausgezahlt wird. Auf deinem Konto kann sie beim Broker einige Tage später erscheinen." }]} />
+                                <InfoHelp title="Dividenden & Termine" items={[{ term: "Div. Frequenz", text: "Wie oft die Dividende ausgezahlt wird: monatlich, quartalsweise, halbjährlich oder jährlich." }, { term: "Div. Rendite", text: "Jahresdividende im Verhältnis zum Kurs. \"% Kurs\" bezieht sich auf den aktuellen Kurs. \"% Käufe\" bezieht sich auf deinen durchschnittlichen Kaufpreis. Der CHF-Betrag ist die erwartete Jahresdividende für deinen Bestand in Franken, ohne Abzug von Steuern." }, { term: "Nächster Ex-Tag", text: "Ab diesem Tag wird die Aktie ohne die nächste Dividende gehandelt. Die Dividende bekommt, wer die Aktie vor dem Ex-Tag besitzt." }, { term: "Nächster Zahltag", text: "Tag, an dem die Dividende ausgezahlt wird. Auf deinem Konto kann sie beim Broker einige Tage später erscheinen." }, { term: "Wichtige Termine", text: "Hier eingetragene Termine wie Quartalszahlen oder Hauptversammlung lösen 1 Tag vorher den rot blinkenden Termin-Warnmelder links in der Seitenleiste aus." }]} />
                             </span>
                             <Pencil className="size-3 text-muted-foreground group-hover/sec:text-primary transition-colors opacity-60 group-hover/sec:opacity-100" />
                         </div>
@@ -2559,13 +2629,315 @@ export function StockDetail() {
                                     })()}
                                 </span>
                             </div>
-                            <div className="flex justify-between items-center py-1 md:py-1.5 landscape:py-0.5 border-b border-border/50 text-xs sm:text-sm">
-                                <span className="text-muted-foreground">Nächster Ex-Tag</span>
-                                <span className="font-medium text-foreground dark:text-white tabular-nums">{upcomingDividendDates.exDate}</span>
-                            </div>
-                            <div className="flex justify-between items-center py-1 md:py-1.5 landscape:py-0.5 text-xs sm:text-sm">
-                                <span className="text-muted-foreground">Nächster Zahltag</span>
-                                <span className="font-medium text-foreground dark:text-white tabular-nums">{upcomingDividendDates.payDate}</span>
+                            {/* Chronologisch sortierte Termine: Quartalszahlen (Yahoo & Manuell), sonstige Termine, Nächster Ex-Tag & Nächster Zahltag */}
+                            {(() => {
+                                type ScheduleItem = {
+                                    key: string;
+                                    kind: 'earnings' | 'manual' | 'ex' | 'pay';
+                                    label: string;
+                                    isoDate: string | null;
+                                    displayDate: string;
+                                    source?: 'Yahoo' | 'Manuell';
+                                    eventId?: string;
+                                    note?: string;
+                                };
+
+                                const manualEvents = stock.importantEvents || [];
+                                const hasManualEarnings = manualEvents.some((ev: { title: string }) => /quartal/i.test(ev.title));
+                                const items: ScheduleItem[] = [];
+
+                                if (stock.earningsDate && stock.earningsDate !== stock.earningsDateDismissed && !hasManualEarnings) {
+                                    items.push({
+                                        key: `yahoo-earnings-${stock.earningsDate}`,
+                                        kind: 'earnings',
+                                        label: 'Quartalszahlen',
+                                        isoDate: stock.earningsDate,
+                                        displayDate: formatEventDateCH(stock.earningsDate),
+                                        source: 'Yahoo'
+                                    });
+                                }
+
+                                for (const ev of manualEvents) {
+                                    items.push({
+                                        key: `manual-${ev.id}`,
+                                        kind: /quartal/i.test(ev.title) ? 'earnings' : 'manual',
+                                        label: ev.title,
+                                        isoDate: ev.date,
+                                        displayDate: formatEventDateCH(ev.date),
+                                        source: 'Manuell',
+                                        eventId: ev.id,
+                                        note: ev.note
+                                    });
+                                }
+
+                                items.push({
+                                    key: 'next-ex-date',
+                                    kind: 'ex',
+                                    label: 'Nächster Ex-Tag',
+                                    isoDate: upcomingDividendDates.exDateIso,
+                                    displayDate: upcomingDividendDates.exDate
+                                });
+
+                                items.push({
+                                    key: 'next-pay-date',
+                                    kind: 'pay',
+                                    label: 'Nächster Zahltag',
+                                    isoDate: upcomingDividendDates.payDateIso,
+                                    displayDate: upcomingDividendDates.payDate
+                                });
+
+                                const kindPriority: Record<ScheduleItem['kind'], number> = {
+                                    earnings: 0,
+                                    manual: 1,
+                                    ex: 2,
+                                    pay: 3
+                                };
+
+                                items.sort((a, b) => {
+                                    if (a.isoDate && b.isoDate) {
+                                        const cmp = a.isoDate.localeCompare(b.isoDate);
+                                        if (cmp !== 0) return cmp;
+                                        return kindPriority[a.kind] - kindPriority[b.kind];
+                                    }
+                                    if (a.isoDate) return -1;
+                                    if (b.isoDate) return 1;
+                                    return kindPriority[a.kind] - kindPriority[b.kind];
+                                });
+
+                                return items.map((item, idx) => {
+                                    const isEventRow = item.kind === 'earnings' || item.kind === 'manual';
+                                    const days = isEventRow && item.isoDate ? getDaysUntilEvent(item.isoDate) : null;
+                                    const isUrgent = days !== null && days >= 0 && days <= 3;
+                                    const isPast = days !== null && days < 0;
+                                    const isLast = idx === items.length - 1;
+
+                                    if (isEventRow) {
+                                        const isNoteOpen = Boolean(item.eventId && activeNoteEventId === item.eventId);
+                                        return (
+                                            <div
+                                                key={item.key}
+                                                onClick={(e) => e.stopPropagation()}
+                                                className={cn(
+                                                    "py-1 md:py-1.5 landscape:py-0.5 text-xs sm:text-sm cursor-default",
+                                                    !isLast && "border-b border-border/50",
+                                                    isUrgent && "bg-red-500/10 -mx-1.5 px-1.5 rounded-md"
+                                                )}
+                                            >
+                                                <div className="flex justify-between items-center gap-2">
+                                                    <div className="flex items-center gap-1.5 min-w-0">
+                                                        <span className={cn(
+                                                            "truncate",
+                                                            isUrgent ? "font-semibold text-red-500 dark:text-red-400" : "text-muted-foreground"
+                                                        )}>
+                                                            {item.label}
+                                                        </span>
+                                                        {item.source && (
+                                                            <span className={cn(
+                                                                "h-5 px-1.5 py-0 inline-flex items-center justify-center leading-none rounded text-xs font-medium shrink-0 border",
+                                                                item.source === 'Yahoo'
+                                                                    ? "bg-blue-500/10 border-blue-500/30 text-blue-600 dark:text-blue-400"
+                                                                    : "bg-muted/50 border-border/70 text-muted-foreground"
+                                                            )}>
+                                                                {item.source}
+                                                            </span>
+                                                        )}
+                                                        {item.eventId && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={(e) => {
+                                                                    e.stopPropagation();
+                                                                    if (isNoteOpen) {
+                                                                        setActiveNoteEventId(null);
+                                                                    } else {
+                                                                        setActiveNoteEventId(item.eventId!);
+                                                                        setEditingEventNote(item.note || '');
+                                                                    }
+                                                                }}
+                                                                className={cn(
+                                                                    "h-5 w-5 inline-flex items-center justify-center rounded transition-colors cursor-pointer shrink-0",
+                                                                    item.note || isNoteOpen
+                                                                        ? "text-purple-500 dark:text-purple-400 bg-purple-500/15 hover:bg-purple-500/25"
+                                                                        : "text-muted-foreground hover:text-purple-500 hover:bg-purple-500/10"
+                                                                )}
+                                                                title={item.note ? `Notiz: ${item.note}` : 'Notiz hinzufügen oder zu Persönlichen Notizen springen'}
+                                                                aria-label="Termin-Notiz"
+                                                            >
+                                                                <FileText className="size-3" />
+                                                            </button>
+                                                        )}
+                                                        <button
+                                                            type="button"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                if (item.source === 'Yahoo' && item.isoDate) {
+                                                                    updateStock(stock.id, { earningsDateDismissed: item.isoDate });
+                                                                } else if (item.eventId) {
+                                                                    handleDeleteImportantEvent(item.eventId);
+                                                                }
+                                                            }}
+                                                            className="h-5 w-5 inline-flex items-center justify-center rounded text-muted-foreground hover:text-red-500 hover:bg-red-500/10 transition-colors cursor-pointer shrink-0"
+                                                            title={item.source === 'Yahoo' ? 'Yahoo-Termin ausblenden' : 'Termin entfernen'}
+                                                            aria-label={item.source === 'Yahoo' ? 'Yahoo-Termin ausblenden' : 'Termin entfernen'}
+                                                        >
+                                                            <X className="size-3" />
+                                                        </button>
+                                                    </div>
+                                                    <div className="flex items-center gap-2 shrink-0">
+                                                        {days !== null && (
+                                                            <span className={cn(
+                                                                "text-xs font-bold tabular-nums",
+                                                                (isUrgent || isPast) ? "text-red-500 dark:text-red-400" : "text-muted-foreground"
+                                                            )}>
+                                                                {formatEventCountdown(days)}
+                                                            </span>
+                                                        )}
+                                                        <span className={cn(
+                                                            "font-medium tabular-nums",
+                                                            isPast ? "text-red-500 dark:text-red-400" : "text-foreground dark:text-white"
+                                                        )}>
+                                                            {item.displayDate}
+                                                        </span>
+                                                    </div>
+                                                </div>
+
+                                                {isNoteOpen && item.eventId && (
+                                                    <div className="mt-1.5 p-2 rounded-lg border border-purple-500/30 bg-purple-500/5 space-y-1.5">
+                                                        <textarea
+                                                            rows={3}
+                                                            value={editingEventNote}
+                                                            onChange={(e) => setEditingEventNote(e.target.value)}
+                                                            placeholder="Notiz zu diesem Termin..."
+                                                            className="w-full px-2 py-1.5 rounded-md border border-input bg-background text-foreground text-xs leading-relaxed resize-y"
+                                                            aria-label="Notiz zum Termin"
+                                                        />
+                                                        <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                                                            <button
+                                                                type="button"
+                                                                onClick={handleJumpToNotes}
+                                                                className="h-7 px-2 py-0 inline-flex items-center justify-center gap-1 leading-none rounded-md border border-purple-500/40 bg-purple-500/15 hover:bg-purple-500/25 text-purple-600 dark:text-purple-400 text-xs font-medium transition-colors cursor-pointer"
+                                                            >
+                                                                <FileText className="size-3 shrink-0" />
+                                                                <span>Zu Persönliche Notizen</span>
+                                                            </button>
+                                                            <div className="flex items-center gap-1.5">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleSaveImportantEventNote(item.eventId!)}
+                                                                    className="h-7 px-2.5 py-0 inline-flex items-center justify-center leading-none rounded-md bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-semibold transition-colors cursor-pointer"
+                                                                >
+                                                                    Speichern
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setActiveNoteEventId(null)}
+                                                                    className="h-7 px-2 py-0 inline-flex items-center justify-center leading-none rounded-md border border-border bg-background hover:bg-muted text-xs font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                                                                >
+                                                                    Schliessen
+                                                                </button>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        );
+                                    }
+
+                                    return (
+                                        <div
+                                            key={item.key}
+                                            className={cn(
+                                                "flex justify-between items-center py-1 md:py-1.5 landscape:py-0.5 text-xs sm:text-sm",
+                                                !isLast && "border-b border-border/50"
+                                            )}
+                                        >
+                                            <span className="text-muted-foreground">{item.label}</span>
+                                            <span className="font-medium text-foreground dark:text-white tabular-nums">{item.displayDate}</span>
+                                        </div>
+                                    );
+                                });
+                            })()}
+
+                            {/* Neuen Termin eintragen (Quartalszahlen, HV etc. — löst 1 Tag vorher den roten Warnmelder links aus) */}
+                            <div
+                                className="border-t border-border/50 pt-1.5 mt-1 space-y-1.5 cursor-default"
+                                onClick={(e) => e.stopPropagation()}
+                            >
+                                <div className="flex justify-end items-center">
+                                    <button
+                                        type="button"
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            setIsAddingEvent(prev => !prev);
+                                        }}
+                                        className="h-6 px-2 py-0 inline-flex items-center justify-center gap-1 leading-none text-xs font-semibold rounded-md border border-border bg-muted/40 hover:bg-muted text-foreground transition-colors cursor-pointer"
+                                        title="Neuen Termin wie Quartalszahlen eintragen"
+                                    >
+                                        <Plus className="size-3 shrink-0" />
+                                        <span>Termin</span>
+                                    </button>
+                                </div>
+
+                                {isAddingEvent && (
+                                    <div className="p-2 rounded-lg border border-border bg-muted/30 space-y-2">
+                                        <div className="flex items-center gap-1 flex-wrap">
+                                            {EVENT_TITLE_PRESETS.map(preset => (
+                                                <button
+                                                    key={preset}
+                                                    type="button"
+                                                    onClick={() => setNewEventTitle(preset)}
+                                                    className={cn(
+                                                        "h-6 px-2 py-0 inline-flex items-center justify-center leading-none rounded border text-xs font-medium transition-colors cursor-pointer",
+                                                        newEventTitle === preset
+                                                            ? "bg-primary/15 border-primary/50 text-primary"
+                                                            : "bg-background/80 border-border text-muted-foreground hover:text-foreground"
+                                                    )}
+                                                >
+                                                    {preset}
+                                                </button>
+                                            ))}
+                                        </div>
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            <input
+                                                type="date"
+                                                value={newEventDate}
+                                                onChange={(e) => setNewEventDate(e.target.value)}
+                                                className="h-7 px-2 py-0 rounded-md border border-input bg-background text-foreground text-xs font-mono"
+                                                aria-label="Termin-Datum"
+                                            />
+                                            <input
+                                                type="text"
+                                                value={newEventTitle}
+                                                onChange={(e) => setNewEventTitle(e.target.value)}
+                                                placeholder="z. B. Quartalszahlen"
+                                                className="flex-1 min-w-[120px] h-7 px-2 py-0 rounded-md border border-input bg-background text-foreground text-xs"
+                                                aria-label="Termin-Bezeichnung"
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={handleAddImportantEvent}
+                                                disabled={!newEventDate}
+                                                className="h-7 px-2.5 py-0 inline-flex items-center justify-center leading-none rounded-md bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-45 disabled:cursor-not-allowed text-xs font-semibold transition-colors cursor-pointer"
+                                            >
+                                                Speichern
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setIsAddingEvent(false)}
+                                                className="h-7 px-2 py-0 inline-flex items-center justify-center leading-none rounded-md border border-border bg-background hover:bg-muted text-xs font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                                            >
+                                                Abbrechen
+                                            </button>
+                                        </div>
+                                        <input
+                                            type="text"
+                                            value={newEventNote}
+                                            onChange={(e) => setNewEventNote(e.target.value)}
+                                            placeholder="Optionale Notiz zum Termin (z. B. Details, Sonderdividende...)"
+                                            className="w-full h-7 px-2 py-0 rounded-md border border-input bg-background text-foreground text-xs"
+                                            aria-label="Optionale Notiz zum Termin"
+                                        />
+                                    </div>
+                                )}
                             </div>
                         </div>
                     </div>
@@ -2573,9 +2945,10 @@ export function StockDetail() {
             </div>
 
             {/* Zeile 2 Rechts: Persönliche Notizen & Analyse (einklappbar, wächst automatisch mit Inhalt & passt sich Quick Links an) */}
-            <div className={cn("order-4", !isQuickLinksCollapsed && !isNotesCollapsed ? "h-full" : "self-start")}>
+            <div ref={notesCardRef} className={cn("order-4", !isQuickLinksCollapsed && !isNotesCollapsed ? "h-full" : "self-start")}>
                 <div className={cn(
-                    "bg-card border border-border rounded-xl p-4 md:p-6 shadow-sm flex flex-col justify-start overflow-hidden",
+                    "bg-card border rounded-xl p-4 md:p-6 shadow-sm flex flex-col justify-start overflow-hidden transition-all duration-300",
+                    notesHighlight ? "border-purple-500 ring-2 ring-purple-500/40" : "border-border",
                     !isQuickLinksCollapsed && !isNotesCollapsed && "h-full"
                 )}>
                     <div

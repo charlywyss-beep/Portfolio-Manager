@@ -3,6 +3,8 @@ import { Routes, Route, useLocation, useNavigate, NavLink, Link } from 'react-ro
 import { FairValueCalculator } from './pages/FairValueCalculator';
 import { Moon, Sun, LayoutDashboard, Wallet, Calculator, TrendingUp, Settings as SettingsIcon, Eye, ArrowLeftRight, Landmark, Telescope, Menu, X, BarChart2, Cloud, Globe } from 'lucide-react';
 import { CloudSyncModal } from './components/CloudSyncModal';
+import { EventAlertWidget } from './components/EventAlertWidget';
+import { OrderBookSidebarWidget } from './components/OrderBookSidebarWidget';
 
 
 import { cn } from './utils';
@@ -294,8 +296,20 @@ function App() {
                 <NavItem to="/seasonality" icon={BarChart2} label="Saisonalität" onClick={closeSidebarOnMobile} />
                 <NavItem to="/market-overview" icon={Globe} label="Marktübersicht" onClick={closeSidebarOnMobile} />
                 <NavItem to="/exchange-rates" icon={ArrowLeftRight} label="Finanz Rechner" onClick={closeSidebarOnMobile} />
-                <NavItem to="/settings" icon={SettingsIcon} label="Einstellungen" onClick={closeSidebarOnMobile} />
               </nav>
+
+              {/* Unterer Sidebar-Bereich: Auftragsbuch + Termin-Warnmelder über Einstellungen, darüber Abstand zu Light Mode */}
+              <div className="px-2.5 xl:px-3.5 pt-2 shrink-0">
+                <div className="mb-2.5 xl:mb-3">
+                  <OrderBookSidebarWidget onNavigate={closeSidebarOnMobile} />
+                </div>
+                <div className="mb-3 xl:mb-4">
+                  <EventAlertWidget onNavigate={closeSidebarOnMobile} />
+                </div>
+                <div className="mb-2 xl:mb-3">
+                  <NavItem to="/settings" icon={SettingsIcon} label="Einstellungen" onClick={closeSidebarOnMobile} />
+                </div>
+              </div>
 
               {/* Footer with Dark Mode Toggle */}
               <div className="p-2 xl:p-3 landscape:py-1 border-t border-border mt-auto shrink-0 pb-[max(env(safe-area-inset-bottom),0.5rem)]">

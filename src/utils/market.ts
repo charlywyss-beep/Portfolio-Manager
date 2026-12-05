@@ -68,20 +68,24 @@ function isUSMarketHoliday(now: Date): boolean {
     return false;
 }
 
+// Erkennt echtes 24/7-Spot-Krypto (z. B. BTC-USD, ETH-CHF), aber keine börsengehandelten Krypto-ETPs wie BTCW.SW oder CBTC.SW
+function isSpotCryptoSymbol(sym: string): boolean {
+    if (!sym || sym.includes('.')) return false;
+    return (
+        /^(BTC|ETH|SOL|XRP|ADA|DOGE|LTC|DOT|AVAX|LINK|BNB)-(USD|CHF|EUR|GBP|USDT|USDC)$/.test(sym) ||
+        sym === 'BTC' ||
+        sym === 'ETH' ||
+        sym === 'SOL'
+    );
+}
+
 export function estimateMarketState(symbol: string, currency: string, now: Date = new Date()): MarketState {
     const sym = (symbol || '').toUpperCase();
     const curr = (currency || '').toUpperCase();
     const suffix = sym.includes('.') ? sym.split('.').pop() : '';
 
-    // 1. Krypto (24/7/365 immer geöffnet)
-    if (
-        sym.startsWith('BTC') ||
-        sym.startsWith('ETH') ||
-        sym.startsWith('SOL') ||
-        sym.includes('BTC-') ||
-        sym.includes('ETH-') ||
-        sym.includes('SOL-')
-    ) {
+    // 1. Krypto (24/7/365 immer geöffnet — nur echtes Spot-Krypto, keine Börsen-ETPs wie BTCW.SW)
+    if (isSpotCryptoSymbol(sym)) {
         return 'REGULAR';
     }
 
@@ -263,16 +267,7 @@ export function estimateMarketState(symbol: string, currency: string, now: Date 
  */
 export function isStockOrEtf(symbol: string): boolean {
     const s = (symbol || '').toUpperCase();
-    if (
-        s.startsWith('BTC') ||
-        s.startsWith('ETH') ||
-        s.startsWith('SOL') ||
-        s.includes('BTC-') ||
-        s.includes('ETH-') ||
-        s.includes('SOL-') ||
-        s.includes('=F') ||
-        s.includes('=X')
-    ) {
+    if (isSpotCryptoSymbol(s) || s.includes('=F') || s.includes('=X')) {
         return false;
     }
     return true;
@@ -291,15 +286,8 @@ export function hasMarketOpenedToday(symbol: string, currency: string, now: Date
     const curr = (currency || '').toUpperCase();
     const suffix = sym.includes('.') ? sym.split('.').pop() : '';
 
-    // 1. Krypto (24/7)
-    if (
-        sym.startsWith('BTC') ||
-        sym.startsWith('ETH') ||
-        sym.startsWith('SOL') ||
-        sym.includes('BTC-') ||
-        sym.includes('ETH-') ||
-        sym.includes('SOL-')
-    ) {
+    // 1. Krypto (24/7 — nur echtes Spot-Krypto, keine Börsen-ETPs wie BTCW.SW)
+    if (isSpotCryptoSymbol(sym)) {
         return true;
     }
 

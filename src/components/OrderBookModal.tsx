@@ -1,27 +1,119 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import { X, Search, Trash2, ClipboardList, CheckCircle2, Clock, AlertCircle, Calendar, ArrowDownToLine, Rocket, Check } from 'lucide-react';
+import { X, Search, Trash2, ClipboardList, CheckCircle2, Clock, AlertCircle, Calendar, ArrowDownToLine, Rocket, Check, RotateCcw } from 'lucide-react';
 import { usePortfolio } from '../context/PortfolioContext';
+import { useExchangeRates } from '../context/ExchangeRateContext';
+import { convertToCHF } from '../utils/currency';
 import { Logo } from './Logo';
 import { ExecuteOrderModal } from './ExecuteOrderModal';
 import { cn } from '../utils';
 import type { OrderBookEntry, ExecuteOrderParams } from '../types';
 
+function toLocalIsoDate(date: Date): string {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+}
+
+function getQuickValidUntil(preset: 'weekend' | '7d' | '14d' | '30d' | 'ultimo'): string {
+    const now = new Date();
+    if (preset === 'weekend') {
+        const day = now.getDay(); // 0=So..6=Sa
+        let diff = (5 - day + 7) % 7;
+        if (diff === 0) diff = 7;
+        const target = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diff);
+        return toLocalIsoDate(target);
+    }
+    if (preset === '7d') return toLocalIsoDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7));
+    if (preset === '14d') return toLocalIsoDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 14));
+    if (preset === '30d') return toLocalIsoDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 30));
+    // ultimo: letzter Tag des aktuellen Monats (oder Folgemonat falls heute letzter Tag)
+    const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    if (endOfMonth.getDate() === now.getDate()) {
+        return toLocalIsoDate(new Date(now.getFullYear(), now.getMonth() + 2, 0));
+    }
+    return toLocalIsoDate(endOfMonth);
+}
+
 interface OrderBookModalProps {
     isOpen: boolean;
     onClose: () => void;
     onLoadIntoSimulator?: (entry: OrderBookEntry) => void;
+    initialFilter?: 'all' | 'open' | 'executed' | 'expired';
 }
 
-export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator }: OrderBookModalProps) {
+export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFilter }: OrderBookModalProps) {
     const navigate = useNavigate();
-    const { orderBook, deleteOrderBookEntry, clearOrderBook, executeOrderBookEntry, stocks } = usePortfolio();
-    const [filter, setFilter] = useState<'all' | 'open' | 'executed' | 'expired'>('all');
+    const { orderBook, updateOrderBookEntry, deleteOrderBookEntry, clearOrderBook, executeOrderBookEntry, stocks } = usePortfolio();
+    const { rates } = useExchangeRates();
+    const [filter, setFilter] = useState<'all' | 'open' | 'executed' | 'expired'>(initialFilter || 'all');
     const [searchTerm, setSearchTerm] = useState('');
     const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
     const [executedSuccessId, setExecutedSuccessId] = useState<string | null>(null);
     const [executingOrder, setExecutingOrder] = useState<any | null>(null);
+    const [reactivatingOrderId, setReactivatingOrderId] = useState<string | null>(null);
+    const [reactivateShares, setReactivateShares] = useState('');
+    const [reactivateLimit, setReactivateLimit] = useState('');
+    const [reactivateValidUntil, setReactivateValidUntil] = useState('');
+
+    useEffect(() => {
+        if (isOpen) {
+            setFilter(initialFilter || 'all');
+            setReactivatingOrderId(null);
+        }
+    }, [isOpen, initialFilter]);
+
+    const openReactivateForm = (order: OrderBookEntry) => {
+        setReactivatingOrderId(order.id);
+        setReactivateShares(order.shares ? String(Number(order.shares.toFixed(4))) : '');
+        const cleanLimit = Number.isFinite(order.limitPrice) && order.limitPrice > 0
+            ? (order.limitPrice >= 1 ? order.limitPrice.toFixed(2) : Number(order.limitPrice.toFixed(4)).toString())
+            : '';
+        setReactivateLimit(cleanLimit);
+        setReactivateValidUntil(getQuickValidUntil('weekend'));
+    };
+
+    const handleSaveReactivate = (order: OrderBookEntry) => {
+        const parsedShares = Number(reactivateShares.replace(',', '.'));
+        const parsedLimitRaw = Number(reactivateLimit.replace(',', '.'));
+        if (!Number.isFinite(parsedShares) || parsedShares <= 0) return;
+        if (!Number.isFinite(parsedLimitRaw) || parsedLimitRaw <= 0) return;
+        if (!reactivateValidUntil) return;
+        const parsedLimit = parsedLimitRaw >= 1 ? Number(parsedLimitRaw.toFixed(2)) : Number(parsedLimitRaw.toFixed(4));
+
+        const newVolumeNative = parsedShares * parsedLimit;
+        let fxRate = 1;
+        if (order.currency && order.currency !== 'CHF') {
+            if (order.volumeNative > 0 && order.volumeCHF > 0) {
+                fxRate = order.volumeCHF / order.volumeNative;
+            } else {
+                const converted = convertToCHF(1, order.currency, rates);
+                if (converted > 0) fxRate = converted;
+            }
+        }
+        const newVolumeCHF = order.currency === 'CHF' ? newVolumeNative : newVolumeNative * fxRate;
+        const feesCHF = Number.isFinite(order.totalFeesCHF) ? order.totalFeesCHF : 0;
+        const newTotalCHF = order.mode === 'buy'
+            ? newVolumeCHF + feesCHF
+            : Math.max(0, newVolumeCHF - feesCHF);
+
+        updateOrderBookEntry(order.id, {
+            status: 'open',
+            shares: parsedShares,
+            limitPrice: parsedLimit,
+            validUntil: reactivateValidUntil,
+            volumeNative: Number(newVolumeNative.toFixed(2)),
+            volumeCHF: Number(newVolumeCHF.toFixed(2)),
+            totalInvestOrProceedsCHF: Number(newTotalCHF.toFixed(2)),
+            executedAt: undefined,
+            executedPrice: undefined,
+            executedShares: undefined,
+            executedTotalCHF: undefined
+        });
+        setReactivatingOrderId(null);
+    };
 
     const handleStockClick = (order: OrderBookEntry) => {
         const target = order.stockSymbol || order.stockId;
@@ -184,12 +276,13 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator }: OrderBo
                         <div className="flex items-center gap-1.5 sm:gap-2 text-xs font-medium w-fit shrink-0">
                             <button
                                 onClick={() => setFilter('all')}
-                                className={`w-[72px] h-[34px] rounded-lg transition-colors whitespace-nowrap text-xs font-bold inline-flex items-center justify-center shrink-0 border ${filter === 'all'
+                                className={`h-[34px] px-3 rounded-lg transition-colors whitespace-nowrap text-xs font-bold inline-flex items-center justify-center gap-1.5 shrink-0 border ${filter === 'all'
                                     ? 'bg-blue-600 text-white border-blue-400/60 shadow-xs'
                                     : 'bg-muted/60 text-muted-foreground border-border/70 hover:text-foreground hover:bg-muted'
                                     }`}
                             >
-                                Alle
+                                <span>Alle</span>
+                                <span className="tabular-nums opacity-85">{counts.total}</span>
                             </button>
                             <button
                                 onClick={() => setFilter('open')}
@@ -199,7 +292,8 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator }: OrderBo
                                     }`}
                             >
                                 <Clock className="size-3 text-amber-400 shrink-0" />
-                                <span>Wartend</span>
+                                <span>Läuft</span>
+                                <span className="tabular-nums opacity-85">{counts.open}</span>
                             </button>
                             <button
                                 onClick={() => setFilter('executed')}
@@ -210,6 +304,7 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator }: OrderBo
                             >
                                 <CheckCircle2 className="size-3 text-emerald-400 shrink-0" />
                                 <span>Ausgeführt</span>
+                                <span className="tabular-nums opacity-85">{counts.executed}</span>
                             </button>
                             <button
                                 onClick={() => setFilter('expired')}
@@ -220,6 +315,7 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator }: OrderBo
                             >
                                 <AlertCircle className="size-3 text-rose-400 shrink-0" />
                                 <span>Abgelaufen</span>
+                                <span className="tabular-nums opacity-85">{counts.expired}</span>
                             </button>
                         </div>
 
@@ -323,10 +419,28 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator }: OrderBo
                                                 </span>
                                             )}
                                             {isExpired && (
-                                                <span className="h-[34px] px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 bg-rose-500/20 text-rose-400 border border-rose-500/40">
-                                                    <AlertCircle className="size-3.5" />
-                                                    Auftrag abgelaufen
-                                                </span>
+                                                <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                                                    {order.currentPrice > 0 && (
+                                                        <span className="h-[34px] px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 font-mono bg-muted/60 text-foreground border border-border/70 leading-none tabular-nums">
+                                                            <span className="text-muted-foreground font-sans font-medium">Kurs:</span>
+                                                            {fmtMoney(order.currentPrice, order.currency)}
+                                                        </span>
+                                                    )}
+                                                    {order.currentPrice > 0 && order.limitPrice > 0 && (
+                                                        <span className={cn(
+                                                            "h-[34px] px-2.5 rounded-lg text-xs font-bold inline-flex items-center font-mono border shadow-2xs leading-none tabular-nums",
+                                                            order.isLimitReached
+                                                                ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/40"
+                                                                : "bg-red-500/15 text-red-500 dark:text-red-400 border-red-500/30"
+                                                        )}>
+                                                            Gap: {order.percentDistance > 0 ? '+' : ''}{order.percentDistance.toFixed(1)}%
+                                                        </span>
+                                                    )}
+                                                    <span className="h-[34px] px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 bg-rose-500/20 text-rose-400 border border-rose-500/40">
+                                                        <AlertCircle className="size-3.5" />
+                                                        Auftrag abgelaufen
+                                                    </span>
+                                                </div>
                                             )}
                                             {isOpen && (
                                                 <div className="flex items-center gap-1.5">
@@ -406,13 +520,129 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator }: OrderBo
                                     )}
 
                                     {isExpired && (
-                                        <div className="flex items-center gap-2 p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300">
-                                            <AlertCircle className="size-4 text-rose-400 shrink-0" />
-                                            <span>
-                                                <strong>Meldung:</strong> Auftrag abgelaufen. Das Gültigkeitsdatum (<strong>{formatDate(order.validUntil)}</strong>) wurde überschritten, ohne dass das Limit von {fmtMoney(order.limitPrice, order.currency)} ausgelöst wurde.
-                                            </span>
+                                        <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300">
+                                            <div className="flex items-center gap-2 min-w-0">
+                                                <AlertCircle className="size-4 text-rose-400 shrink-0" />
+                                                <span>
+                                                    <strong>Meldung:</strong> Auftrag abgelaufen. Das Gültigkeitsdatum (<strong>{formatDate(order.validUntil)}</strong>) wurde überschritten, ohne dass das Limit von {fmtMoney(order.limitPrice, order.currency)} ausgelöst wurde.
+                                                </span>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => reactivatingOrderId === order.id ? setReactivatingOrderId(null) : openReactivateForm(order)}
+                                                className="h-7 px-3 py-0 inline-flex items-center justify-center gap-1.5 leading-none rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 font-semibold text-xs transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                                                title="Auftrag mit neuer Stückzahl, neuem Limit und neuem Gültigkeitsdatum reaktivieren"
+                                            >
+                                                <RotateCcw className="size-3.5 shrink-0" />
+                                                <span>Reaktivieren</span>
+                                            </button>
                                         </div>
                                     )}
+
+                                    {/* Inline Reaktivieren-Formular */}
+                                    {reactivatingOrderId === order.id && (() => {
+                                        const liveLimit = Number(reactivateLimit.replace(',', '.'));
+                                        const liveGap = order.currentPrice > 0 && Number.isFinite(liveLimit) && liveLimit > 0
+                                            ? (order.mode === 'buy'
+                                                ? ((order.currentPrice - liveLimit) / liveLimit) * 100
+                                                : ((liveLimit - order.currentPrice) / liveLimit) * 100)
+                                            : null;
+                                        return (
+                                        <div className="p-3.5 rounded-xl border border-amber-500/40 bg-amber-500/8 space-y-3">
+                                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                                                <div className="flex items-center gap-2.5 flex-wrap">
+                                                    <span className="text-xs font-bold text-amber-400 flex items-center gap-1.5">
+                                                        <RotateCcw className="size-3.5 shrink-0" />
+                                                        Auftrag reaktivieren · Neue Zahlen &amp; Gültigkeitsdatum
+                                                    </span>
+                                                    {order.currentPrice > 0 && (
+                                                        <span className="h-6 px-2 py-0 inline-flex items-center gap-1.5 leading-none rounded-md bg-background/80 border border-border text-xs font-mono tabular-nums text-foreground">
+                                                            <span className="text-muted-foreground font-sans">Aktuell:</span>
+                                                            <strong>{fmtMoney(order.currentPrice, order.currency)}</strong>
+                                                            {liveGap !== null && (
+                                                                <span className={cn(
+                                                                    "font-bold",
+                                                                    liveGap <= 0 ? "text-emerald-400" : "text-red-400"
+                                                                )}>
+                                                                    · Gap {liveGap > 0 ? '+' : ''}{liveGap.toFixed(1)}%
+                                                                </span>
+                                                            )}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <div className="flex items-center gap-1 flex-wrap">
+                                                    {([
+                                                        { id: 'weekend', label: 'Wochenende' },
+                                                        { id: '7d', label: '+7 T.' },
+                                                        { id: '14d', label: '+14 T.' },
+                                                        { id: '30d', label: '+30 T.' },
+                                                        { id: 'ultimo', label: 'Ultimo' }
+                                                    ] as const).map(p => (
+                                                        <button
+                                                            key={p.id}
+                                                            type="button"
+                                                            onClick={() => setReactivateValidUntil(getQuickValidUntil(p.id))}
+                                                            className="h-6 px-2 py-0 inline-flex items-center justify-center leading-none rounded border border-border bg-background/80 hover:bg-muted text-xs font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                                                        >
+                                                            {p.label}
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+                                                <div className="sm:col-span-3 space-y-1">
+                                                    <label className="text-xs font-medium text-muted-foreground block">Stückzahl</label>
+                                                    <input
+                                                        type="number"
+                                                        min="0.0001"
+                                                        step="any"
+                                                        value={reactivateShares}
+                                                        onChange={(e) => setReactivateShares(e.target.value)}
+                                                        className="w-full h-8 px-2.5 py-0 rounded-lg border border-input bg-background text-foreground text-xs font-mono tabular-nums"
+                                                    />
+                                                </div>
+                                                <div className="sm:col-span-3 space-y-1">
+                                                    <label className="text-xs font-medium text-muted-foreground block">Limit {order.currency}</label>
+                                                    <input
+                                                        type="number"
+                                                        min="0.0001"
+                                                        step="any"
+                                                        value={reactivateLimit}
+                                                        onChange={(e) => setReactivateLimit(e.target.value)}
+                                                        className="w-full h-8 px-2.5 py-0 rounded-lg border border-input bg-background text-foreground text-xs font-mono tabular-nums"
+                                                    />
+                                                </div>
+                                                <div className="sm:col-span-3 space-y-1">
+                                                    <label className="text-xs font-medium text-muted-foreground block">Gültig bis</label>
+                                                    <input
+                                                        type="date"
+                                                        value={reactivateValidUntil}
+                                                        onChange={(e) => setReactivateValidUntil(e.target.value)}
+                                                        className="w-full h-8 px-2.5 py-0 rounded-lg border border-input bg-background text-foreground text-xs font-mono"
+                                                    />
+                                                </div>
+                                                <div className="sm:col-span-3 flex items-center gap-1.5">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleSaveReactivate(order)}
+                                                        disabled={!reactivateShares || !reactivateLimit || !reactivateValidUntil}
+                                                        className="flex-1 h-8 px-3 py-0 inline-flex items-center justify-center gap-1 leading-none rounded-lg bg-amber-500 hover:bg-amber-600 disabled:opacity-45 text-slate-950 font-bold text-xs transition-colors cursor-pointer whitespace-nowrap"
+                                                    >
+                                                        <RotateCcw className="size-3.5 shrink-0" />
+                                                        <span>Aktivieren</span>
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setReactivatingOrderId(null)}
+                                                        className="h-8 px-2.5 py-0 inline-flex items-center justify-center leading-none rounded-lg border border-border bg-background hover:bg-muted text-xs font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                                                    >
+                                                        Abbrechen
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        );
+                                    })()}
 
                                     {isOpen && (
                                         <div className="flex items-center justify-between gap-2 py-1.5 border-b border-border/30 text-xs">

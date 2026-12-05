@@ -50,12 +50,57 @@ export function normalizeYahooPrice(price: number, currency: string | null, symb
     return price;
 }
 
+// Notlösung für von Yahoo abgeschaltete Krypto-CHF-Paare (BTC-CHF, ETH-CHF usw.):
+// Lädt live das entsprechende *-USD-Paar und rechnet mit dem aktuellen USD/CHF-Kurs um.
+function getSyntheticCryptoUsdSymbol(symbol: string): string | null {
+    const m = /^(BTC|ETH|SOL|XRP|ADA|DOGE|LTC|DOT|AVAX|LINK|BNB)-CHF$/i.exec((symbol || '').trim());
+    return m ? `${m[1].toUpperCase()}-USD` : null;
+}
+
+let cachedUsdChfRate: { value: number; fetchedAt: number } | null = null;
+async function getCachedUsdChfRate(): Promise<number> {
+    if (cachedUsdChfRate && Date.now() - cachedUsdChfRate.fetchedAt < 5 * 60 * 1000) {
+        return cachedUsdChfRate.value;
+    }
+    try {
+        const res = await fetchStockPricePrecise('CHF=X');
+        if (res.price && Number.isFinite(res.price) && res.price > 0.5 && res.price < 1.5) {
+            cachedUsdChfRate = { value: res.price, fetchedAt: Date.now() };
+            return res.price;
+        }
+    } catch {
+        // Fallback unten
+    }
+    return cachedUsdChfRate?.value || 0.86;
+}
+
 export async function fetchStockHistory(
     symbol: string,
     range: TimeRange,
     _apiKey?: string,
     options?: { includePrePost?: boolean }
 ): Promise<{ data: ChartDataPoint[] | null, currency?: string, error?: string, previousClose?: number, open?: number, regularMarketPrice?: number, regularMarketTime?: Date }> {
+    const syntheticUsdSym = getSyntheticCryptoUsdSymbol(symbol);
+    if (syntheticUsdSym) {
+        const [usdHist, fx] = await Promise.all([
+            fetchStockHistory(syntheticUsdSym, range, _apiKey, options),
+            getCachedUsdChfRate()
+        ]);
+        if (!usdHist.data) return usdHist;
+        return {
+            ...usdHist,
+            currency: 'CHF',
+            data: usdHist.data.map(pt => ({
+                ...pt,
+                value: pt.value * fx,
+                sma200: pt.sma200 !== null && pt.sma200 !== undefined ? pt.sma200 * fx : pt.sma200
+            })),
+            previousClose: usdHist.previousClose !== undefined ? usdHist.previousClose * fx : undefined,
+            open: usdHist.open !== undefined ? usdHist.open * fx : undefined,
+            regularMarketPrice: usdHist.regularMarketPrice !== undefined ? usdHist.regularMarketPrice * fx : undefined
+        };
+    }
+
     try {
         const { period, interval } = getYahooParams(range);
         const includePrePostParam = (range === '1D' && options?.includePrePost) ? '&includePrePost=true' : '';
@@ -555,6 +600,7 @@ export async function fetchStockQuotes(symbols: string[]): Promise<Record<string
     dividendYield?: number,
     exDividendDate?: number | null,
     dividendPayDate?: number | null,
+    earningsDate?: string | null,
     longName?: string | null,
     shortName?: string | null,
     displayName?: string | null,
@@ -625,6 +671,7 @@ export async function fetchStockQuotes(symbols: string[]): Promise<Record<string
             isin?: string | null,
             exDividendDate?: number | null,
             dividendPayDate?: number | null,
+            earningsDate?: string | null,
             kcv?: number | null,
             fiftyDayAverage?: number | null,
             twoHundredDayAverage?: number | null,
@@ -725,6 +772,15 @@ export async function fetchStockQuotes(symbols: string[]): Promise<Record<string
                     isin: res.isin || null,
                     exDividendDate: res.exDividendDate ?? null,
                     dividendPayDate: res.dividendPayDate ?? null,
+                    earningsDate: (() => {
+                        const raw = res.earningsDate ?? res.earningsTimestamp ?? res.earningsTimestampStart;
+                        if (raw === undefined || raw === null) return null;
+                        const ms = typeof raw === 'number'
+                            ? (raw > 1e12 ? raw : raw * 1000)
+                            : (typeof raw === 'string' ? Date.parse(raw) : NaN);
+                        if (!Number.isFinite(ms) || ms <= 0) return null;
+                        return new Date(ms).toISOString().slice(0, 10);
+                    })(),
                     kcv: res.kcv || null,
                     fiftyDayAverage: res.fiftyDayAverage ? normalizeYahooPrice(extractValue(res.fiftyDayAverage), res.currency, res.symbol) : null,
                     twoHundredDayAverage: res.twoHundredDayAverage ? normalizeYahooPrice(extractValue(res.twoHundredDayAverage), res.currency, res.symbol) : null,
@@ -773,6 +829,7 @@ export async function fetchStockQuote(symbol: string, initialName?: string): Pro
     isin?: string | null,
     exDividendDate?: Date | null,
     dividendPayDate?: Date | null,
+    earningsDate?: string | null,
     kcv?: number | null,
     fiftyDayAverage?: number | null,
     twoHundredDayAverage?: number | null,
@@ -781,6 +838,26 @@ export async function fetchStockQuote(symbol: string, initialName?: string): Pro
     error?: string
 }> {
     try {
+        const syntheticUsdSym = getSyntheticCryptoUsdSymbol(symbol);
+        if (syntheticUsdSym) {
+            const [usdQuote, fx] = await Promise.all([
+                fetchStockQuote(syntheticUsdSym, initialName),
+                getCachedUsdChfRate()
+            ]);
+            const scale = (v?: number | null) => (typeof v === 'number' && Number.isFinite(v) ? v * fx : v ?? null);
+            return {
+                ...usdQuote,
+                price: scale(usdQuote.price),
+                currency: 'CHF',
+                open: scale(usdQuote.open),
+                previousClose: scale(usdQuote.previousClose),
+                fiftyDayAverage: scale(usdQuote.fiftyDayAverage),
+                twoHundredDayAverage: scale(usdQuote.twoHundredDayAverage),
+                fiftyTwoWeekHigh: scale(usdQuote.fiftyTwoWeekHigh),
+                fiftyTwoWeekLow: scale(usdQuote.fiftyTwoWeekLow)
+            };
+        }
+
         console.log(`[YahooService] Fetching Single Quote for ${symbol} using Batch Wrapper...`);
 
         // 1. Try Batch Path (Proven working for Watchlist)
@@ -835,6 +912,7 @@ export async function fetchStockQuote(symbol: string, initialName?: string): Pro
                 isin: batchResult.isin || resolveKnownIsin(symbol) || null,
                 exDividendDate: (batchResult as any).exDividendDate ? new Date((batchResult as any).exDividendDate * 1000) : null,
                 dividendPayDate: (batchResult as any).dividendPayDate ? new Date((batchResult as any).dividendPayDate * 1000) : null,
+                earningsDate: (batchResult as any).earningsDate || null,
                 kcv: batchResult.kcv || null,
                 fiftyDayAverage: (batchResult as any).fiftyDayAverage || null,
                 twoHundredDayAverage: (batchResult as any).twoHundredDayAverage || null,
@@ -2165,4 +2243,131 @@ export async function fetchSmartDividendSchedule(
         payOffsetDays,
         payOffsetSource
     };
+}
+
+const EARNINGS_CLIENT_TICKER_MAP: Record<string, string> = {
+    'NOVN.SW': 'NVS',
+    'ABBN.SW': 'ABBNY',
+    'UBSG.SW': 'UBS',
+    'NESN.SW': 'NSRGY',
+    'ROG.SW': 'RHHBY',
+    'ZURN.SW': 'ZURVY',
+    'SREN.SW': 'SSREY',
+    'SCMN.SW': 'SCMWY',
+    'ASML.AS': 'ASML',
+    'SAP.DE': 'SAP',
+    'SIE.DE': 'SIEGY',
+    'ALV.DE': 'ALIZY',
+    'MUV2.DE': 'MURGY',
+    'DTE.DE': 'DTEGY',
+    'BAS.DE': 'BASFY',
+    'R6C0.DE': 'SHEL',
+    'SHEL.L': 'SHEL',
+    'SHEL.AS': 'SHEL',
+    'NOVOB.CO': 'NVO',
+    'NOVO-B.CO': 'NVO',
+    'ABEA.DE': 'GOOG',
+    'ABEC.DE': 'GOOG',
+    'PBR-A': 'PBR',
+    'BRK-B': 'BRK.B',
+    'BRK-A': 'BRK.A',
+    'BF-B': 'BF.B',
+    'BATS.L': 'BTI',
+    'ULVR.L': 'UL',
+    'AZN.L': 'AZN',
+    'GSK.L': 'GSK',
+    'RIO.L': 'RIO',
+    'BP.L': 'BP',
+    'TTE.PA': 'TTE',
+    'MC.PA': 'LVMUY',
+    'OR.PA': 'LRLCY',
+    'SAN.PA': 'SNY',
+    'AI.PA': 'AIQUY'
+};
+
+function parseZacksEarningsIso(entry: any): string | null {
+    if (!entry || typeof entry !== 'object') return null;
+    const confirmed = typeof entry.confirmed_reporting_date === 'string' ? entry.confirmed_reporting_date.trim() : '';
+    const mdy = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(confirmed);
+    if (mdy) {
+        const iso = `${mdy[3]}-${mdy[1].padStart(2, '0')}-${mdy[2].padStart(2, '0')}`;
+        const ms = Date.parse(`${iso}T12:00:00Z`);
+        if (Number.isFinite(ms) && ms >= Date.now() - 14 * 86400000) return iso;
+    }
+    const expRaw = entry.expected_reporting_date;
+    const expNum = typeof expRaw === 'number' ? expRaw : Number(expRaw);
+    if (Number.isFinite(expNum) && expNum > 1e8) {
+        const ms = expNum > 1e12 ? expNum : expNum * 1000;
+        if (ms >= Date.now() - 14 * 86400000) {
+            return new Date(ms).toISOString().slice(0, 10);
+        }
+    }
+    return null;
+}
+
+/**
+ * Lädt die nächsten Quartalszahlen-Termine (YYYY-MM-DD) für eine Liste von Symbolen.
+ * Nutzt lokal/Vercel `/api/earnings-dates` (Zacks Batch-Feed ohne Yahoo-Crumb) und
+ * fällt auf GitHub Pages automatisch auf einen CORS-Proxy zurück.
+ */
+export async function fetchEarningsDates(symbols: string[]): Promise<Record<string, string>> {
+    const clean = Array.from(new Set(symbols.map(s => s.trim()).filter(Boolean)));
+    if (clean.length === 0) return {};
+
+    // 1. Lokaler Vite-Proxy / Vercel Serverless Endpoint
+    try {
+        const res = await fetch(`/api/earnings-dates?symbols=${encodeURIComponent(clean.join(','))}&_=${Date.now()}`);
+        if (res.ok) {
+            const contentType = res.headers.get('content-type') || '';
+            if (contentType.includes('application/json')) {
+                const json = await res.json();
+                if (json && typeof json.earnings === 'object' && json.earnings !== null) {
+                    return json.earnings as Record<string, string>;
+                }
+            }
+        }
+    } catch {
+        // Fallback für statisches Hosting (GitHub Pages)
+    }
+
+    // 2. Statisches Hosting Fallback (GitHub Pages): Zacks über CORS-Proxy
+    const zacksToOriginals = new Map<string, string[]>();
+    for (const orig of clean) {
+        const upper = orig.toUpperCase();
+        let zt = EARNINGS_CLIENT_TICKER_MAP[upper] || upper;
+        if (!EARNINGS_CLIENT_TICKER_MAP[upper] && /^[A-Z]{1,5}-[A-Z]$/.test(zt)) {
+            zt = zt.replace('-', '.');
+        }
+        if (/\.[A-Z]{2,3}$/.test(zt)) continue;
+        if (!zacksToOriginals.has(zt)) zacksToOriginals.set(zt, []);
+        zacksToOriginals.get(zt)!.push(orig);
+    }
+
+    const uniqueZacks = Array.from(zacksToOriginals.keys());
+    const earnings: Record<string, string> = {};
+    const CHUNK = 25;
+
+    for (let i = 0; i < uniqueZacks.length; i += CHUNK) {
+        const batch = uniqueZacks.slice(i, i + CHUNK);
+        try {
+            const target = `https://quote-feed.zacks.com/index?t=${encodeURIComponent(batch.join(','))}`;
+            const proxyUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(target)}`;
+            const r = await fetch(proxyUrl);
+            if (!r.ok) continue;
+            const data = await r.json();
+            for (const zt of batch) {
+                const entry = data?.[zt] || data?.[zt.toUpperCase()];
+                const iso = parseZacksEarningsIso(entry);
+                if (iso) {
+                    for (const orig of zacksToOriginals.get(zt) || []) {
+                        earnings[orig] = iso;
+                    }
+                }
+            }
+        } catch {
+            // Chunk ignorieren
+        }
+    }
+
+    return earnings;
 }

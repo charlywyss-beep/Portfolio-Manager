@@ -38,6 +38,13 @@ export interface PlannedPurchase {
 }
 
 
+export interface StockImportantEvent {
+    id: string;
+    date: string; // YYYY-MM-DD
+    title: string; // z.B. "Quartalszahlen", "Hauptversammlung", "Kapitalmarkttag"
+    note?: string; // Optionale Notiz zum Termin
+}
+
 export interface Stock {
     id: string;
     symbol: string;
@@ -58,6 +65,9 @@ export interface Stock {
     dividendExDate?: string; // Ex-dividend date (ISO format)
     dividendPayDate?: string; // Payment date (ISO format)
     dividendDates?: { exDate: string; payDate: string }[]; // NEW: Multiple dates support
+    importantEvents?: StockImportantEvent[]; // Manuelle wichtige Termine (z.B. Quartalszahlen, HV) für den Termin-Warnmelder
+    earningsDate?: string; // Automatisch von Yahoo abgerufenes Quartalszahlen-Datum (YYYY-MM-DD)
+    earningsDateDismissed?: string; // Vom Benutzer ausgeblendetes Yahoo-Quartalszahlen-Datum (YYYY-MM-DD)
     dividendFrequency?: 'none' | 'monthly' | 'quarterly' | 'annually' | 'semi-annually';
     withholdingTaxRate?: number; // Quellensteuersatz in % (z.B. 15, 30, 35, 0)
     logoUrl?: string;

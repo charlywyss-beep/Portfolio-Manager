@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { ArrowLeft, Trash2, Search, Pencil, Check, Calculator, ShieldCheck, Sparkles, Sliders, Save, AlertTriangle, Calendar, RefreshCw, ExternalLink } from 'lucide-react';
 import { usePortfolio } from '../context/PortfolioContext';
-import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import type { Stock, Currency } from '../types';
 import { useCurrencyFormatter, convertToCHF } from '../utils/currency';
 import { getWithholdingTaxRate, detectStockCountry, COUNTRY_TAX_RATES } from '../utils/tax';
@@ -49,7 +49,9 @@ const sanitizeDateYear = (dateStr: string, referenceDate?: string): string => {
 export function EditDividendPage() {
     const { stockId } = useParams();
     const [searchParams] = useSearchParams();
+    const location = useLocation();
     const navigate = useNavigate();
+    const prefillStock = (location.state as any)?.prefillStock as Partial<Stock> | undefined;
     const { stocks, positions, orderBook, updateStockDividend, updateStockPrice, updateStock, addStock } = usePortfolio();
     const { rates, formatCurrency } = useCurrencyFormatter();
 
@@ -306,8 +308,29 @@ export function EditDividendPage() {
             setScheduleFeedback(null);
             setSlotSources({});
             setSlotExtraPayDates({});
+        } else if (!stock && (prefillStock || rawId)) {
+            const sym = (prefillStock?.symbol || rawId || '').trim().toUpperCase();
+            setSymbol(sym);
+            setStockNameOverride(prefillStock?.name || sym);
+            setIsin(prefillStock?.isin || resolveKnownIsin(sym) || '');
+            setSector(prefillStock?.sector ? translateSector(prefillStock.sector) : '');
+            setLogoUrl(prefillStock?.logoUrl || '');
+            setPrice(prefillStock?.currentPrice && prefillStock.currentPrice > 0 ? prefillStock.currentPrice.toFixed(2) : '');
+            const inferredCur = (prefillStock?.currency as Currency)
+                || (/\.(DE|PA|AS|MI|MC|BR|VI|F)$/.test(sym) ? 'EUR'
+                    : (sym.endsWith('.SW') || sym.endsWith('-CHF')) ? 'CHF'
+                    : sym.endsWith('.L') ? 'GBP'
+                    : 'USD');
+            setCurrency(inferredCur);
+            setFrequency('none');
+            setYieldPercent('');
+            setAmount('');
+            setIsDirty(false);
+            setScheduleFeedback(null);
+            setSlotSources({});
+            setSlotExtraPayDates({});
         }
-    }, [stock?.id, stock?.symbol, matchingOrderFallback?.id]);
+    }, [stock?.id, stock?.symbol, matchingOrderFallback?.id, prefillStock?.symbol, rawId]);
 
 
     // Handlers
@@ -915,11 +938,21 @@ export function EditDividendPage() {
                                     <Pencil className="size-3.5" />
                                 </button>
                             </div>
+                        ) : (prefillStock || rawId) ? (
+                            <h1 className="text-xl font-bold truncate">{stockNameOverride || prefillStock?.name || rawId}</h1>
                         ) : (
-                            <h1 className="text-xl font-bold truncate">Dividende hinzufügen</h1>
+                            <h1 className="text-xl font-bold truncate">Stammdaten erfassen</h1>
                         )}
                         <div className="flex items-center gap-2 text-muted-foreground mt-0.5 text-xs sm:text-sm truncate">
-                            <span className="font-bold text-foreground">{stock ? stock.symbol : 'Neue Erfassung'}</span>
+                            <span className="font-bold text-foreground">
+                                {stock ? stock.symbol : (symbol || rawId || 'Neue Erfassung')}
+                            </span>
+                            {!stock && (prefillStock || rawId) && (
+                                <>
+                                    <span>•</span>
+                                    <span>Neu anlegen &amp; bearbeiten</span>
+                                </>
+                            )}
                             {stock && (sector || stock.sector) && (sector || stock.sector) !== 'Simuliert' && (
                                 <>
                                     <span>•</span>
