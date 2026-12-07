@@ -3328,18 +3328,21 @@ export function PriceHistoryChart({
                             onClick={(data: any) => {
                                 if (!isMeasureMode) return;
                                 const now = Date.now();
-                                if (now - lastMeasureClickRef.current < 150) return;
+                                if (now - lastMeasureClickRef.current < 250) return;
                                 lastMeasureClickRef.current = now;
 
                                 let point = data?.activePayload?.[0]?.payload;
                                 if (!point && data?.activeLabel) {
-                                    point = displayData.find(d => d.date === data.activeLabel);
+                                    point = displayData.find(d => d.date === data.activeLabel)
+                                        || chartDisplayData.find(d => d.date === data.activeLabel);
                                 }
                                 if (!point && hoveredData) {
-                                    point = displayData.find(d => d.date === hoveredData.date) || hoveredData;
+                                    point = displayData.find(d => d.date === hoveredData.date)
+                                        || chartDisplayData.find(d => d.date === hoveredData.date)
+                                        || hoveredData;
                                 }
 
-                                if (point) {
+                                if (point && typeof point.value === 'number' && !Number.isNaN(point.value)) {
                                     const isHigh = maxPoint && point.date === maxPoint.date && Math.abs(point.value - maxPoint.value) < 0.0001;
                                     const isLow = minPoint && point.date === minPoint.date && Math.abs(point.value - minPoint.value) < 0.0001;
                                     const newPoint: MeasurePoint = {
@@ -3350,28 +3353,8 @@ export function PriceHistoryChart({
                                     };
                                     setMeasurePoints(prev => {
                                         if (prev.length >= 2) return [newPoint];
+                                        if (prev.length === 1 && prev[0].date === newPoint.date) return prev;
                                         return [...prev, newPoint];
-                                    });
-                                }
-                            }}
-                            onMouseDown={(data: any) => {
-                                if (!isMeasureMode) return;
-                                const now = Date.now();
-                                if (now - lastMeasureClickRef.current < 150) return;
-                                lastMeasureClickRef.current = now;
-
-                                let point = data?.activePayload?.[0]?.payload;
-                                if (!point && data?.activeLabel) {
-                                    point = displayData.find(d => d.date === data.activeLabel);
-                                }
-                                if (!point && hoveredData) {
-                                    point = displayData.find(d => d.date === hoveredData.date) || hoveredData;
-                                }
-
-                                if (point) {
-                                    setMeasurePoints(prev => {
-                                        if (prev.length >= 2) return [point];
-                                        return [...prev, point];
                                     });
                                 }
                             }}
