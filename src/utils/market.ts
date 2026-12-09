@@ -69,7 +69,7 @@ function isUSMarketHoliday(now: Date): boolean {
 }
 
 // Erkennt echtes 24/7-Spot-Krypto (z. B. BTC-USD, ETH-CHF), aber keine börsengehandelten Krypto-ETPs wie BTCW.SW oder CBTC.SW
-function isSpotCryptoSymbol(sym: string): boolean {
+export function isSpotCryptoSymbol(sym: string): boolean {
     if (!sym || sym.includes('.')) return false;
     return (
         /^(BTC|ETH|SOL|XRP|ADA|DOGE|LTC|DOT|AVAX|LINK|BNB)-(USD|CHF|EUR|GBP|USDT|USDC)$/.test(sym) ||

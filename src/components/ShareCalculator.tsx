@@ -1,14 +1,78 @@
 
 import { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { PieChart, X, RotateCcw, ArrowRight } from 'lucide-react';
+import { PieChart, X, RotateCcw, ArrowRight, BookOpen, Check } from 'lucide-react';
 import { cn } from '../utils';
 import { usePortfolio } from '../context/PortfolioContext';
 import { useExchangeRates } from '../context/ExchangeRateContext';
-import { StockPickerSelect, buildStockPickerItems } from './StockPickerSelect';
+import { StockPickerSelect, buildStockPickerItems, type StockPickerItem } from './StockPickerSelect';
 import { getStockLimits } from '../pages/DividendCalculator';
+import { isSpotCryptoSymbol } from '../utils/market';
+import { fetchStockQuotes } from '../services/yahoo-finance';
+import type { Stock } from '../types';
 
 type Currency = 'CHF' | 'USD' | 'GBP' | 'EUR';
+
+interface QuickMarketAsset {
+    id: string;
+    name: string;
+    symbol: string;
+    quoteSymbol: string;
+    currency: Currency;
+    convertUsdToChf?: boolean;
+    subtitle: string;
+    sector: string;
+}
+
+const QUICK_MARKET_ASSETS: QuickMarketAsset[] = [
+    {
+        id: 'market:BTC-CHF',
+        name: 'Bitcoin',
+        symbol: 'BTC-CHF',
+        quoteSymbol: 'BTC-USD',
+        currency: 'CHF',
+        convertUsdToChf: true,
+        subtitle: 'Krypto · Spot CHF',
+        sector: 'Krypto'
+    },
+    {
+        id: 'market:ETH-CHF',
+        name: 'Ethereum',
+        symbol: 'ETH-CHF',
+        quoteSymbol: 'ETH-USD',
+        currency: 'CHF',
+        convertUsdToChf: true,
+        subtitle: 'Krypto · Spot CHF',
+        sector: 'Krypto'
+    },
+    {
+        id: 'market:GC=F',
+        name: 'Gold',
+        symbol: 'GC=F',
+        quoteSymbol: 'GC=F',
+        currency: 'USD',
+        subtitle: 'Edelmetall · Spot USD',
+        sector: 'Edelmetalle'
+    },
+    {
+        id: 'market:SI=F',
+        name: 'Silber',
+        symbol: 'SI=F',
+        quoteSymbol: 'SI=F',
+        currency: 'USD',
+        subtitle: 'Edelmetall · Spot USD',
+        sector: 'Edelmetalle'
+    }
+];
+
+const formatDateOffset = (days: number): string => {
+    const d = new Date();
+    d.setDate(d.getDate() + days);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+};
 
 const SHARE_CALC_STORAGE_KEY = 'finanz_rechner_share_calc';
 
@@ -18,6 +82,7 @@ interface SavedShareState {
     price: string;
     currency: Currency;
     budgetInChf: boolean;
+    fractionalMode?: boolean;
 }
 
 const loadSavedShareState = (): Partial<SavedShareState> => {
@@ -60,7 +125,7 @@ const formatPriceInput = (val: number) => {
 
 export function ShareCalculator({ className, transferredBudget }: ShareCalculatorProps) {
     const navigate = useNavigate();
-    const { stocks, positions, watchlists, updateSimulatorState } = usePortfolio();
+    const { stocks, positions, watchlists, updateSimulatorState, addOrderBookEntry } = usePortfolio();
     const { rates } = useExchangeRates();
 
     const [initial] = useState<Partial<SavedShareState>>(() => loadSavedShareState());
@@ -69,9 +134,40 @@ export function ShareCalculator({ className, transferredBudget }: ShareCalculato
     const [price, setPrice] = useState<string>(initial.price || '');
     const [currency, setCurrency] = useState<Currency>(normalizeCurrency(initial.currency));
     const [budgetInChf, setBudgetInChf] = useState<boolean>(Boolean(initial.budgetInChf) && normalizeCurrency(initial.currency) !== 'CHF');
+    const [fractionalMode, setFractionalMode] = useState<boolean>(Boolean(initial.fractionalMode));
     const [isTransferredFlash, setIsTransferredFlash] = useState<boolean>(false);
     // Eigene Stückzahl-Eingabe (null = Anzahl wird aus Betrag und Kurs berechnet)
     const [sharesEdit, setSharesEdit] = useState<string | null>(null);
+    // Live-Kurse für Krypto & Edelmetalle (BTC, ETH, Gold, Silber)
+    const [marketQuotes, setMarketQuotes] = useState<Record<string, number>>({});
+    // Inline-Panel für direkte Übernahme ins Auftragsbuch
+    const [showOrderBookForm, setShowOrderBookForm] = useState<boolean>(false);
+    const [orderBookMode, setOrderBookMode] = useState<'buy' | 'sell'>('buy');
+    const [orderBookValidUntil, setOrderBookValidUntil] = useState<string>(() => formatDateOffset(29));
+    const [orderBookCustomName, setOrderBookCustomName] = useState<string>('');
+    const [orderBookSavedFlash, setOrderBookSavedFlash] = useState<boolean>(false);
+
+    useEffect(() => {
+        let cancelled = false;
+        const symbols = Array.from(new Set(QUICK_MARKET_ASSETS.map(a => a.quoteSymbol)));
+        fetchStockQuotes(symbols)
+            .then((res) => {
+                if (cancelled || !res) return;
+                const next: Record<string, number> = {};
+                Object.entries(res).forEach(([sym, q]) => {
+                    if (q && typeof q.price === 'number' && q.price > 0) {
+                        next[sym] = q.price;
+                    }
+                });
+                if (Object.keys(next).length > 0) {
+                    setMarketQuotes(next);
+                }
+            })
+            .catch(() => {});
+        return () => {
+            cancelled = true;
+        };
+    }, []);
 
     useEffect(() => {
         try {
@@ -80,21 +176,79 @@ export function ShareCalculator({ className, transferredBudget }: ShareCalculato
                 amount,
                 price,
                 currency,
-                budgetInChf
+                budgetInChf,
+                fractionalMode
             };
             localStorage.setItem(SHARE_CALC_STORAGE_KEY, JSON.stringify(payload));
         } catch {}
-    }, [selectedStockId, amount, price, currency, budgetInChf]);
+    }, [selectedStockId, amount, price, currency, budgetInChf, fractionalMode]);
+
+    const getQuickAssetPrice = (asset: QuickMarketAsset): number => {
+        const rawUsd = marketQuotes[asset.quoteSymbol] || 0;
+        if (!(rawUsd > 0)) return 0;
+        if (asset.convertUsdToChf) {
+            const usdPerChf = rates.USD || 1;
+            return usdPerChf > 0 ? rawUsd / usdPerChf : rawUsd;
+        }
+        return rawUsd;
+    };
+
+    const quickMarketItems = useMemo<StockPickerItem[]>(() => {
+        return QUICK_MARKET_ASSETS.map((asset) => {
+            const livePrice = getQuickAssetPrice(asset);
+            const virtualStock: Stock = {
+                id: asset.id,
+                name: asset.name,
+                symbol: asset.symbol,
+                isin: '',
+                sector: asset.sector,
+                currentPrice: livePrice,
+                previousClose: livePrice,
+                currency: asset.currency,
+                dividendYield: 0,
+                dividendAmount: 0,
+                dividendFrequency: 'annually',
+                distributionPolicy: 'accumulating',
+                type: 'stock'
+            };
+            return {
+                value: asset.id,
+                stock: virtualStock,
+                subtitle: asset.subtitle,
+                group: 'Krypto & Edelmetalle',
+                category: 'crypto_metal'
+            };
+        });
+    }, [marketQuotes, rates.USD]);
 
     const pickerItems = useMemo(
-        () => buildStockPickerItems({ stocks, positions, watchlists }),
-        [stocks, positions, watchlists]
+        () => [
+            ...buildStockPickerItems({ stocks, positions, watchlists }),
+            ...quickMarketItems
+        ],
+        [stocks, positions, watchlists, quickMarketItems]
     );
 
     const selectedStock = useMemo(
         () => stocks.find(s => s.id === selectedStockId) || null,
         [stocks, selectedStockId]
     );
+
+    const selectedQuickAsset = useMemo(
+        () => QUICK_MARKET_ASSETS.find(a => a.id === selectedStockId) || null,
+        [selectedStockId]
+    );
+
+    const hasSelectedTitle = Boolean(selectedStock || selectedQuickAsset);
+
+    // Live-Kurs nachfüllen, falls ein Krypto-/Edelmetall-Titel gewählt wurde bevor die Quotes geladen waren
+    useEffect(() => {
+        if (!selectedQuickAsset || price !== '') return;
+        const livePrice = getQuickAssetPrice(selectedQuickAsset);
+        if (livePrice > 0) {
+            setPrice(formatPriceInput(livePrice));
+        }
+    }, [selectedQuickAsset, marketQuotes, rates.USD]);
 
     const selectedCurrentPrice = selectedStock
         ? normalizeStockPrice(selectedStock.currentPrice, selectedStock.currency)
@@ -141,12 +295,27 @@ export function ShareCalculator({ className, transferredBudget }: ShareCalculato
     const handleSelectStock = (stockId: string) => {
         setSelectedStockId(stockId);
         if (!stockId) return;
+
+        const quickAsset = QUICK_MARKET_ASSETS.find(a => a.id === stockId);
+        if (quickAsset) {
+            setCurrency(quickAsset.currency);
+            if (quickAsset.currency === 'CHF') setBudgetInChf(false);
+            setFractionalMode(true);
+            setSharesEdit(null);
+            const livePrice = getQuickAssetPrice(quickAsset);
+            setPrice(livePrice > 0 ? formatPriceInput(livePrice) : '');
+            return;
+        }
+
         const stock = stocks.find(s => s.id === stockId);
         if (!stock) return;
         const nextCur = normalizeCurrency(stock.currency);
         const curPrice = normalizeStockPrice(stock.currentPrice, stock.currency);
+        const isCrypto = isSpotCryptoSymbol(stock.symbol);
         setCurrency(nextCur);
         if (nextCur === 'CHF') setBudgetInChf(false);
+        setFractionalMode(isCrypto);
+        setSharesEdit(null);
         setPrice(formatPriceInput(curPrice));
     };
 
@@ -184,6 +353,23 @@ export function ShareCalculator({ className, transferredBudget }: ShareCalculato
     };
 
     const handleSharesChange = (raw: string) => {
+        if (fractionalMode) {
+            const normalized = raw.replace(',', '.').replace(/[^0-9.]/g, '');
+            const dotIdx = normalized.indexOf('.');
+            const cleaned = dotIdx === -1
+                ? normalized
+                : `${normalized.slice(0, dotIdx)}.${normalized.slice(dotIdx + 1).replace(/\./g, '').slice(0, 5)}`;
+            setSharesEdit(cleaned);
+            if (cleaned === '' || cleaned === '.') {
+                setAmount('');
+                return;
+            }
+            const parsed = parseFloat(cleaned);
+            if (Number.isFinite(parsed) && parsed > 0) {
+                syncAmountFromShares(parsed, priceNum, isChfConverted, fxRateChfToCur);
+            }
+            return;
+        }
         const digits = raw.replace(/\D/g, '');
         setSharesEdit(digits);
         if (digits === '') {
@@ -191,6 +377,12 @@ export function ShareCalculator({ className, transferredBudget }: ShareCalculato
             return;
         }
         syncAmountFromShares(parseInt(digits, 10), priceNum, isChfConverted, fxRateChfToCur);
+    };
+
+    const handleToggleFractionalMode = (nextFractional: boolean) => {
+        if (nextFractional === fractionalMode) return;
+        setFractionalMode(nextFractional);
+        setSharesEdit(null);
     };
 
     const handleAmountChange = (val: string) => {
@@ -219,20 +411,31 @@ export function ShareCalculator({ className, transferredBudget }: ShareCalculato
 
     // Bei eigener Stückzahl: Betrag folgt automatisch Kurs-, Währungs- und Umrechnungsänderungen
     useEffect(() => {
-        if (sharesEdit !== null && sharesEdit !== '') {
-            syncAmountFromShares(parseInt(sharesEdit, 10), parseFloat(price), isChfConverted, fxRateChfToCur);
+        if (sharesEdit !== null && sharesEdit !== '' && sharesEdit !== '.') {
+            const parsed = fractionalMode ? parseFloat(sharesEdit) : parseInt(sharesEdit, 10);
+            if (Number.isFinite(parsed) && parsed > 0) {
+                syncAmountFromShares(parsed, parseFloat(price), isChfConverted, fxRateChfToCur);
+            }
         }
-    }, [price, currency, budgetInChf, fxRateChfToCur]);
+    }, [price, currency, budgetInChf, fxRateChfToCur, fractionalMode]);
 
     let shares: number | null = null;
     let remaining: number | null = null;
 
     if (!isNaN(effectiveAmountInStockCurrency) && effectiveAmountInStockCurrency >= 0 && !isNaN(priceNum) && priceNum > 0) {
-        shares = Math.floor(effectiveAmountInStockCurrency / priceNum + 1e-9);
+        if (fractionalMode) {
+            shares = Math.floor((effectiveAmountInStockCurrency / priceNum) * 100000 + 1e-9) / 100000;
+        } else {
+            shares = Math.floor(effectiveAmountInStockCurrency / priceNum + 1e-9);
+        }
         remaining = Math.max(0, effectiveAmountInStockCurrency - (shares * priceNum));
     }
 
-    const displaySharesValue = sharesEdit !== null ? sharesEdit : (shares !== null ? String(shares) : '');
+    const displaySharesValue = sharesEdit !== null
+        ? sharesEdit
+        : (shares !== null
+            ? (fractionalMode ? Number(shares.toFixed(5)).toString() : String(shares))
+            : '');
 
     const canTransferToBuySim = shares !== null && shares > 0 && !isNaN(priceNum) && priceNum > 0;
 
@@ -267,6 +470,21 @@ export function ShareCalculator({ className, transferredBudget }: ShareCalculato
                 dividend: isAcc ? 0 : normalizedDiv
             });
             navigate(`/calculator?from=exchange-rates&price=${encodeURIComponent(roundedPrice.toString())}`);
+        } else if (selectedQuickAsset) {
+            updateSimulatorState({
+                mode: 'buy',
+                selectedStockId: 'new',
+                simName: selectedQuickAsset.name,
+                simSymbol: selectedQuickAsset.symbol,
+                simIsin: '',
+                simCurrency: selectedQuickAsset.currency,
+                simType: 'stock',
+                simDistributionPolicy: 'accumulating',
+                shares,
+                price: roundedPrice,
+                dividend: 0
+            });
+            navigate(`/calculator?from=exchange-rates&price=${encodeURIComponent(roundedPrice.toString())}`);
         } else {
             updateSimulatorState({
                 mode: 'buy',
@@ -284,6 +502,54 @@ export function ShareCalculator({ className, transferredBudget }: ShareCalculato
         }
     };
 
+    const handleSaveToOrderBook = () => {
+        if (!canTransferToBuySim || shares === null) return;
+        const roundedPrice = Number(priceNum.toFixed(4));
+        const volumeNative = shares * roundedPrice;
+        const volumeCHF = currency === 'CHF'
+            ? volumeNative
+            : (fxRateChfToCur > 0 ? volumeNative / fxRateChfToCur : volumeNative);
+
+        const stockName = selectedStock
+            ? selectedStock.name
+            : selectedQuickAsset
+                ? selectedQuickAsset.name
+                : (orderBookCustomName.trim() || (fractionalMode ? 'Krypto / Asset' : 'Manueller Auftrag'));
+        const stockSymbol = selectedStock
+            ? selectedStock.symbol
+            : selectedQuickAsset
+                ? selectedQuickAsset.symbol
+                : (orderBookCustomName.trim().toUpperCase().slice(0, 12) || 'MANUELL');
+
+        addOrderBookEntry({
+            validUntil: orderBookValidUntil || formatDateOffset(29),
+            mode: orderBookMode,
+            stockId: selectedStock ? selectedStock.id : 'new',
+            stockName,
+            stockSymbol,
+            stockIsin: selectedStock?.isin || '',
+            shares,
+            limitPrice: roundedPrice,
+            currency,
+            volumeNative,
+            volumeCHF,
+            totalFeesCHF: 0,
+            totalInvestOrProceedsCHF: volumeCHF,
+            dividendPerShare: 0,
+            distributionPolicy: selectedStock?.distributionPolicy || 'accumulating',
+            grossYield: 0,
+            netYield: 0,
+            taxRate: 0,
+            annualDividendCHF: 0,
+            annualDividendNative: 0
+        });
+
+        setShowOrderBookForm(false);
+        setOrderBookCustomName('');
+        setOrderBookSavedFlash(true);
+        window.setTimeout(() => setOrderBookSavedFlash(false), 2400);
+    };
+
     return (
         <div className={cn("bg-card rounded-xl border border-border p-5 shadow-sm flex flex-col", className)}>
             <div className="flex items-center justify-between gap-2 h-[42px] mb-3 shrink-0">
@@ -299,7 +565,7 @@ export function ShareCalculator({ className, transferredBudget }: ShareCalculato
 
                 {/* Währung kommt aus dem Titel; Auswahl nur ohne geladenen Titel */}
                 <div className="flex items-center gap-1.5 shrink-0">
-                    {!selectedStock && (
+                    {!hasSelectedTitle && (
                         <div className="inline-flex bg-muted/50 rounded-lg p-0.5 gap-0.5">
                             {(['CHF', 'USD', 'EUR', 'GBP'] as Currency[]).map((c) => (
                                 <button
@@ -445,7 +711,7 @@ export function ShareCalculator({ className, transferredBudget }: ShareCalculato
                     <div className="bg-muted/30 rounded-xl p-3 border border-border/50">
                         <div className="h-5 mb-1.5 flex items-center justify-between gap-1">
                             <label className="text-xs leading-5 font-medium text-muted-foreground truncate">
-                                Aktienkurs · {currency}
+                                {fractionalMode ? 'Kurs' : 'Aktienkurs'} · {currency}
                             </label>
                         </div>
                         <div className="relative">
@@ -478,18 +744,45 @@ export function ShareCalculator({ className, transferredBudget }: ShareCalculato
                     <div className="bg-muted/30 rounded-xl p-3 border border-border/50">
                         <div className="h-5 mb-1.5 flex items-center justify-between gap-1">
                             <label className="text-xs leading-5 font-medium text-muted-foreground truncate">
-                                Stückzahl
+                                {fractionalMode ? 'Menge' : 'Stückzahl'}
                             </label>
+                            <div
+                                className="h-5 inline-flex items-center rounded border border-border bg-background/80 p-px shrink-0"
+                                title="Ganze Stücke für Aktien/ETFs oder Bruchteile mit 5 Nachkommastellen für Krypto"
+                            >
+                                {[
+                                    { key: 'whole', label: 'Ganz', fractional: false },
+                                    { key: 'crypto', label: 'Krypto', fractional: true }
+                                ].map((opt) => {
+                                    const isActive = opt.fractional === fractionalMode;
+                                    return (
+                                        <button
+                                            key={opt.key}
+                                            type="button"
+                                            onClick={() => handleToggleFractionalMode(opt.fractional)}
+                                            className={cn(
+                                                "h-full px-1.5 py-0 inline-flex items-center justify-center leading-none text-xs font-bold rounded-sm transition-colors cursor-pointer whitespace-nowrap",
+                                                isActive
+                                                    ? (opt.fractional ? "bg-amber-500/20 text-amber-400" : "bg-emerald-500/20 text-emerald-400")
+                                                    : "text-muted-foreground hover:text-foreground"
+                                            )}
+                                            aria-pressed={isActive}
+                                        >
+                                            {opt.label}
+                                        </button>
+                                    );
+                                })}
+                            </div>
                         </div>
                         <div className="relative">
                             <input
                                 type="text"
-                                inputMode="numeric"
+                                inputMode={fractionalMode ? "decimal" : "numeric"}
                                 value={displaySharesValue}
                                 onChange={(e) => handleSharesChange(e.target.value)}
                                 onKeyDown={preventArrowStep}
                                 onFocus={(e) => e.target.select()}
-                                placeholder="z.B. 50"
+                                placeholder={fractionalMode ? "z.B. 0.04" : "z.B. 50"}
                                 className="w-full h-10 pl-3 pr-8 py-0 text-base font-bold font-mono tabular-nums rounded-lg bg-background text-foreground border border-input focus:outline-none focus:ring-2 focus:ring-primary/20 text-right"
                             />
                             {displaySharesValue !== '' && (
@@ -526,25 +819,138 @@ export function ShareCalculator({ className, transferredBudget }: ShareCalculato
                 </div>
             </div>
 
-            {/* Footer Action: Transfer to Kauf / Verkauf */}
-            <div className="mt-auto pt-4">
-                <button
-                    type="button"
-                    disabled={!canTransferToBuySim}
-                    onClick={handleTransferToBuySim}
-                    title={canTransferToBuySim && shares !== null
-                        ? `${shares.toLocaleString('de-CH')} Stk.${selectedStock ? ` ${selectedStock.symbol}` : ''} zu ${formatPriceInput(priceNum)} ${currency} in Kauf / Verkauf übernehmen`
-                        : 'Betrag und Aktienkurs eingeben'}
-                    className={cn(
-                        "w-full h-9 inline-flex items-center justify-center leading-none gap-1.5 px-3 py-0 rounded-lg border text-xs font-semibold transition-all whitespace-nowrap",
-                        canTransferToBuySim
-                            ? "border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 cursor-pointer active:scale-[0.99]"
-                            : "border-border/50 bg-muted/20 text-muted-foreground/50 cursor-not-allowed"
-                    )}
-                >
-                    <span>In Kauf / Verkauf übernehmen</span>
-                    <ArrowRight className="size-3.5 shrink-0" />
-                </button>
+            {/* Footer Actions: Kauf / Verkauf & Auftragsbuch */}
+            <div className="mt-auto pt-4 space-y-2.5">
+                {showOrderBookForm && canTransferToBuySim && (
+                    <div className="rounded-xl border border-blue-500/35 bg-blue-500/5 p-3 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-semibold text-foreground truncate">
+                                Auftrag speichern{selectedStock ? ` · ${selectedStock.name}` : selectedQuickAsset ? ` · ${selectedQuickAsset.name}` : ''}
+                            </span>
+                            <div className="h-7 inline-flex items-center rounded-lg border border-border bg-background/80 p-0.5 shrink-0">
+                                {([
+                                    { id: 'buy' as const, label: 'Kauf' },
+                                    { id: 'sell' as const, label: 'Verkauf' }
+                                ]).map(m => (
+                                    <button
+                                        key={m.id}
+                                        type="button"
+                                        onClick={() => setOrderBookMode(m.id)}
+                                        className={cn(
+                                            "h-full px-2 py-0 inline-flex items-center justify-center leading-none text-xs font-bold rounded-md transition-colors cursor-pointer whitespace-nowrap",
+                                            orderBookMode === m.id
+                                                ? (m.id === 'buy' ? "bg-emerald-500/20 text-emerald-400" : "bg-rose-500/20 text-rose-400")
+                                                : "text-muted-foreground hover:text-foreground"
+                                        )}
+                                    >
+                                        {m.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        {!hasSelectedTitle && (
+                            <input
+                                type="text"
+                                value={orderBookCustomName}
+                                onChange={(e) => setOrderBookCustomName(e.target.value)}
+                                placeholder="Name oder Symbol, z. B. Bitcoin"
+                                className="w-full h-8 px-2.5 text-xs rounded-lg bg-background text-foreground border border-input focus:outline-none focus:ring-2 focus:ring-primary/20"
+                            />
+                        )}
+
+                        <div className="flex flex-wrap items-center gap-1.5">
+                            <label className="text-xs text-muted-foreground shrink-0">Gültig bis</label>
+                            <input
+                                type="date"
+                                value={orderBookValidUntil}
+                                onChange={(e) => setOrderBookValidUntil(e.target.value)}
+                                className="h-7 px-2 text-xs font-mono tabular-nums rounded-lg bg-background text-foreground border border-input focus:outline-none focus:ring-2 focus:ring-primary/20"
+                            />
+                            <div className="flex items-center gap-1">
+                                {[
+                                    { label: '+7 T.', days: 7 },
+                                    { label: '+14 T.', days: 14 },
+                                    { label: '+29 T.', days: 29 }
+                                ].map(preset => (
+                                    <button
+                                        key={preset.days}
+                                        type="button"
+                                        onClick={() => setOrderBookValidUntil(formatDateOffset(preset.days))}
+                                        className="h-7 px-2 py-0 inline-flex items-center justify-center leading-none text-xs font-medium rounded-lg border border-border bg-background hover:bg-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer whitespace-nowrap"
+                                    >
+                                        {preset.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        <div className="flex items-center justify-end gap-1.5 pt-0.5">
+                            <button
+                                type="button"
+                                onClick={() => setShowOrderBookForm(false)}
+                                className="h-7 px-2.5 py-0 inline-flex items-center justify-center leading-none text-xs font-medium rounded-lg border border-border bg-background hover:bg-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer whitespace-nowrap"
+                            >
+                                Abbrechen
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handleSaveToOrderBook}
+                                className="h-7 px-3 py-0 inline-flex items-center justify-center leading-none gap-1 text-xs font-semibold rounded-lg border border-blue-500/60 bg-blue-600 hover:bg-blue-500 text-white transition-colors cursor-pointer whitespace-nowrap"
+                            >
+                                <Check className="size-3.5 shrink-0" />
+                                <span>Speichern</span>
+                            </button>
+                        </div>
+                    </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button
+                        type="button"
+                        disabled={!canTransferToBuySim}
+                        onClick={handleTransferToBuySim}
+                        title={canTransferToBuySim && shares !== null
+                            ? `${shares.toLocaleString('de-CH', { maximumFractionDigits: fractionalMode ? 5 : 0 })} Stk.${selectedStock ? ` ${selectedStock.symbol}` : selectedQuickAsset ? ` ${selectedQuickAsset.symbol}` : ''} zu ${formatPriceInput(priceNum)} ${currency} in Kauf / Verkauf übernehmen`
+                            : 'Betrag und Kurs eingeben'}
+                        className={cn(
+                            "w-full h-9 inline-flex items-center justify-center leading-none gap-1.5 px-3 py-0 rounded-lg border text-xs font-semibold transition-all whitespace-nowrap",
+                            canTransferToBuySim
+                                ? "border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 cursor-pointer active:scale-[0.99]"
+                                : "border-border/50 bg-muted/20 text-muted-foreground/50 cursor-not-allowed"
+                        )}
+                    >
+                        <span>In Kauf / Verkauf</span>
+                        <ArrowRight className="size-3.5 shrink-0" />
+                    </button>
+
+                    <button
+                        type="button"
+                        disabled={!canTransferToBuySim}
+                        onClick={() => setShowOrderBookForm(prev => !prev)}
+                        title={canTransferToBuySim ? 'Direkt als Limit-Order ins Auftragsbuch speichern' : 'Betrag und Kurs eingeben'}
+                        className={cn(
+                            "w-full h-9 inline-flex items-center justify-center leading-none gap-1.5 px-3 py-0 rounded-lg border text-xs font-semibold transition-all whitespace-nowrap",
+                            orderBookSavedFlash
+                                ? "border-emerald-500/50 bg-emerald-500/20 text-emerald-500 dark:text-emerald-400"
+                                : canTransferToBuySim
+                                    ? "border-blue-500/40 bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 cursor-pointer active:scale-[0.99]"
+                                    : "border-border/50 bg-muted/20 text-muted-foreground/50 cursor-not-allowed"
+                        )}
+                    >
+                        {orderBookSavedFlash ? (
+                            <>
+                                <Check className="size-3.5 shrink-0" />
+                                <span>Gespeichert</span>
+                            </>
+                        ) : (
+                            <>
+                                <BookOpen className="size-3.5 shrink-0" />
+                                <span>Ins Auftragsbuch</span>
+                            </>
+                        )}
+                    </button>
+                </div>
             </div>
         </div>
     );

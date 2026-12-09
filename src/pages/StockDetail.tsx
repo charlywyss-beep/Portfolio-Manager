@@ -2098,7 +2098,7 @@ export function StockDetail() {
                                     "flex justify-between items-center py-1 md:py-1.5 landscape:py-0.5 text-xs sm:text-sm",
                                     position && position.shares > 0 && "border-b border-border/50"
                                 )}>
-                                    <div className="flex items-center gap-2 min-w-0">
+                                    <div className="flex items-center gap-2 min-w-0 flex-wrap">
                                         <span className="w-28 shrink-0 text-muted-foreground">Kauflimit</span>
                                         {(displayTargetPrice || stock.targetPrice) ? (
                                             <span className={cn(unifiedPillBase, getModePillColors(targetColorMode, false))}>
@@ -2106,6 +2106,32 @@ export function StockDetail() {
                                                 <span>{targetBadgeLabel}</span>
                                             </span>
                                         ) : null}
+                                        {(() => {
+                                            const buyLimitVal = displayTargetPrice || stock.targetPrice || 0;
+                                            const curPx = stock.currentPrice || 0;
+                                            if (!(buyLimitVal > 0) || !(curPx > 0)) return null;
+                                            if (curPx <= buyLimitVal) {
+                                                const underPct = ((curPx - buyLimitVal) / buyLimitVal) * 100;
+                                                return (
+                                                    <span className="text-xs font-mono font-semibold tabular-nums whitespace-nowrap text-emerald-600 dark:text-emerald-400">
+                                                        {underPct <= -0.05 ? `Ziel erreicht · ${underPct.toFixed(1)} %` : 'Ziel erreicht'}
+                                                    </span>
+                                                );
+                                            }
+                                            const gapPct = ((buyLimitVal - curPx) / curPx) * 100;
+                                            const gapCls = targetColorMode === 'risk'
+                                                ? "text-amber-700 dark:text-amber-400"
+                                                : targetColorMode === 'quality'
+                                                    ? "text-purple-700 dark:text-purple-400"
+                                                    : targetColorMode === 'conservative'
+                                                        ? "text-blue-700 dark:text-blue-400"
+                                                        : "text-pink-700 dark:text-pink-400";
+                                            return (
+                                                <span className={cn("text-xs font-mono font-semibold tabular-nums whitespace-nowrap", gapCls)}>
+                                                    Noch {gapPct.toFixed(1)} %
+                                                </span>
+                                            );
+                                        })()}
                                     </div>
                                     <span className={cn(
                                         "font-medium tabular-nums shrink-0",
@@ -2291,16 +2317,14 @@ export function StockDetail() {
                                                 };
                                     const isLiveInZone = Boolean(activeLiveZone);
                                     const curPriceForZone = stock.currentPrice || 0;
-                                    const buyRefPrice = limitForZone > 0 ? limitForZone : displayZone.targetPrice;
-                                    const buyDistanceLabel = curPriceForZone > 0 && buyRefPrice > 0
-                                        ? (curPriceForZone <= buyRefPrice
-                                            ? (() => {
-                                                const underPct = ((curPriceForZone - buyRefPrice) / buyRefPrice) * 100;
-                                                return underPct <= -0.05
-                                                    ? `Kauf Ziel erreicht · ${underPct.toFixed(1)} %`
-                                                    : 'Kauf Ziel erreicht';
-                                            })()
-                                            : `Noch ${(((buyRefPrice - curPriceForZone) / curPriceForZone) * 100).toFixed(1)} % bis Kauf`)
+                                    const zoneDistanceLabel = curPriceForZone > 0
+                                        ? (isLiveInZone
+                                            ? 'Im Bereich'
+                                            : curPriceForZone > displayZone.maxPrice && displayZone.maxPrice > 0
+                                                ? `Noch ${(((displayZone.maxPrice - curPriceForZone) / curPriceForZone) * 100).toFixed(1)} % bis Zone`
+                                                : curPriceForZone < displayZone.minPrice
+                                                    ? 'Unter Zone'
+                                                    : 'Im Bereich')
                                         : null;
                                     return (
                                         <div
@@ -2320,9 +2344,9 @@ export function StockDetail() {
                                                     <span>{zoneMeta.pillLabel}</span>
                                                     {isLiveInZone && <span className="size-1.5 rounded-full bg-current ml-auto animate-pulse shrink-0" />}
                                                 </span>
-                                                {buyDistanceLabel && (
+                                                {zoneDistanceLabel && (
                                                     <span className={cn("text-xs font-mono font-semibold tabular-nums whitespace-nowrap", zoneMeta.priceCls)}>
-                                                        {buyDistanceLabel}
+                                                        {zoneDistanceLabel}
                                                     </span>
                                                 )}
                                             </div>

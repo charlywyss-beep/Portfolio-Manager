@@ -8,6 +8,7 @@ export interface StockPickerItem {
     stock: Stock;
     subtitle?: string;
     group: string;
+    category?: 'stock' | 'etf' | 'crypto_metal';
 }
 
 interface BuildStockPickerItemsArgs {
@@ -95,11 +96,8 @@ const formatPrice = (stock: Stock) => {
     const isPence = stock.currency === 'GBp';
     const price = isPence ? stock.currentPrice / 100 : stock.currentPrice;
     const currency = isPence ? 'GBP' : (stock.currency || 'CHF');
-    try {
-        return price.toLocaleString('de-CH', { style: 'currency', currency });
-    } catch {
-        return `${price.toFixed(2)} ${currency}`;
-    }
+    if (!Number.isFinite(price) || price <= 0) return '–';
+    return `${price.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`;
 };
 
 export function StockPickerSelect({
@@ -113,7 +111,7 @@ export function StockPickerSelect({
     const [isOpen, setIsOpen] = useState(false);
     const [query, setQuery] = useState('');
     const [openUpward, setOpenUpward] = useState(false);
-    const [typeFilter, setTypeFilter] = useState<'all' | 'stock' | 'etf'>('all');
+    const [typeFilter, setTypeFilter] = useState<'all' | 'stock' | 'etf' | 'crypto_metal'>('all');
     const containerRef = useRef<HTMLDivElement>(null);
     const searchInputRef = useRef<HTMLInputElement>(null);
 
@@ -155,11 +153,14 @@ export function StockPickerSelect({
         setIsOpen(prev => !prev);
     };
 
+    const getItemCategory = (item: StockPickerItem): 'stock' | 'etf' | 'crypto_metal' =>
+        item.category || (isEtf(item.stock) ? 'etf' : 'stock');
+
     const groups = useMemo(() => {
         const q = query.trim().toLowerCase();
         const filtered = items.filter(i => {
-            if (typeFilter === 'etf' && !isEtf(i.stock)) return false;
-            if (typeFilter === 'stock' && isEtf(i.stock)) return false;
+            const cat = getItemCategory(i);
+            if (typeFilter !== 'all' && cat !== typeFilter) return false;
             if (!q) return true;
             return (
                 i.stock.name.toLowerCase().includes(q) ||
@@ -181,8 +182,9 @@ export function StockPickerSelect({
 
     const typeCounts = useMemo(() => ({
         all: items.length,
-        stock: items.filter(i => !isEtf(i.stock)).length,
-        etf: items.filter(i => isEtf(i.stock)).length
+        stock: items.filter(i => getItemCategory(i) === 'stock').length,
+        etf: items.filter(i => getItemCategory(i) === 'etf').length,
+        crypto_metal: items.filter(i => getItemCategory(i) === 'crypto_metal').length
     }), [items]);
 
     return (
@@ -265,12 +267,13 @@ export function StockPickerSelect({
                         )}
                     </div>
 
-                    <div className="flex items-center gap-1.5 px-2.5 py-2 border-b border-slate-200 dark:border-slate-700/80 bg-muted/15 dark:bg-slate-800/40">
+                    <div className="flex flex-wrap items-center gap-1.5 px-2.5 py-2 border-b border-slate-200 dark:border-slate-700/80 bg-muted/15 dark:bg-slate-800/40">
                         {([
-                            { id: 'all', label: 'Alle' },
-                            { id: 'stock', label: 'Aktien' },
-                            { id: 'etf', label: 'ETFs' }
-                        ] as const).map(opt => (
+                            { id: 'all' as const, label: 'Alle' },
+                            { id: 'stock' as const, label: 'Aktien' },
+                            { id: 'etf' as const, label: 'ETFs' },
+                            ...(typeCounts.crypto_metal > 0 ? [{ id: 'crypto_metal' as const, label: 'Krypto & Metalle' }] : [])
+                        ]).map(opt => (
                             <button
                                 key={opt.id}
                                 type="button"
