@@ -170,15 +170,16 @@ export function PositionTable({
                                                 onSort?.('market');
                                             }}
                                             className={cn(
-                                                "text-[10px] px-2 py-0.5 rounded font-semibold transition-all border shrink-0 flex items-center gap-1 cursor-pointer",
+                                                "h-6 md:h-7 px-2 py-0 rounded-md text-xs font-semibold transition-all border shrink-0 inline-flex items-center justify-center gap-1 leading-none cursor-pointer normal-case tracking-normal whitespace-nowrap",
                                                 sortConfig?.key === 'market'
-                                                    ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/40 shadow-xs"
+                                                    ? "bg-emerald-500/20 text-emerald-500 dark:text-emerald-400 border-emerald-500/40 shadow-xs"
                                                     : "bg-muted/60 text-muted-foreground border-border hover:bg-muted hover:text-foreground"
                                             )}
                                             title="Geöffnete Börsen zuerst (A-Z)"
                                         >
-                                            <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                                            <span>Geöffnet zuerst</span>
+                                            <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+                                            <span className="sm:hidden">Offen</span>
+                                            <span className="hidden sm:inline">Geöffnet zuerst</span>
                                             {sortConfig?.key === 'market' && (
                                                 <span className="font-bold">{sortConfig.direction === 'asc' ? '↑' : '↓'}</span>
                                             )}

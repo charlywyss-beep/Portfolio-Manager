@@ -95,7 +95,31 @@ export function Watchlist() {
         : (watchlists.find(w => w.id === activeWatchlistId) || watchlists[0]);
 
     // Sorting
-    const [sortConfig, setSortConfig] = useState<{ key: 'name' | 'yield' | 'gap' | 'sellGap' | 'price' | 'exDate' | 'payDate', direction: 'asc' | 'desc' }>({ key: 'name', direction: 'asc' });
+    const [sortConfig, setSortConfig] = useState<{
+        key: 'market' | 'name' | 'yield' | 'gap' | 'sellGap' | 'price' | 'exDate' | 'payDate';
+        direction: 'asc' | 'desc';
+    }>(() => {
+        try {
+            const saved = localStorage.getItem('portfolio_watchlist_sort');
+            if (saved) {
+                const parsed = JSON.parse(saved);
+                if (parsed?.key && (parsed.direction === 'asc' || parsed.direction === 'desc')) {
+                    return parsed;
+                }
+            }
+        } catch {
+            // ignore
+        }
+        return { key: 'market', direction: 'asc' };
+    });
+
+    useEffect(() => {
+        try {
+            localStorage.setItem('portfolio_watchlist_sort', JSON.stringify(sortConfig));
+        } catch {
+            // ignore
+        }
+    }, [sortConfig]);
 
     // Strictly direct portfolio positions (used for the "Bestand" tab & count so alias ETFs like VHYL.AS aren't duplicated)
     const directOwnedStockIds = useMemo(() => {
@@ -333,6 +357,15 @@ export function Watchlist() {
 
     const watchlistStocks = useMemo(() => {
         return [...baseStocks].sort((a, b) => {
+            if (sortConfig.key === 'market') {
+                const isOpenA = estimateMarketState(a.symbol, a.currency) === 'REGULAR';
+                const isOpenB = estimateMarketState(b.symbol, b.currency) === 'REGULAR';
+                if (isOpenA !== isOpenB) {
+                    return isOpenA ? -1 : 1;
+                }
+                const cmp = a.name.localeCompare(b.name);
+                return sortConfig.direction === 'asc' ? cmp : -cmp;
+            }
             if (sortConfig.key === 'name') {
                 return sortConfig.direction === 'asc'
                     ? a.name.localeCompare(b.name)
@@ -970,8 +1003,14 @@ function WatchlistTable({
 
     const handleSort = (key: string) => {
         setSortConfig((prev: any) => {
+            if (key === 'aktie_toggle') {
+                if (prev.key === 'market' && prev.direction === 'asc') return { key: 'market', direction: 'desc' };
+                if (prev.key === 'market' && prev.direction === 'desc') return { key: 'name', direction: 'asc' };
+                if (prev.key === 'name' && prev.direction === 'asc') return { key: 'name', direction: 'desc' };
+                return { key: 'market', direction: 'asc' };
+            }
             const isSameKey = prev.key === key;
-            const defaultDir = (key === 'gap' || key === 'sellGap' || key === 'exDate' || key === 'payDate') ? 'asc' : 'desc';
+            const defaultDir = (key === 'market' || key === 'name' || key === 'gap' || key === 'sellGap' || key === 'exDate' || key === 'payDate') ? 'asc' : 'desc';
             let newDir: 'asc' | 'desc';
             if (!isSameKey) {
                 newDir = defaultDir;
@@ -984,6 +1023,15 @@ function WatchlistTable({
 
     const sortedStocks = useMemo(() => {
         return [...stocks].sort((a, b) => {
+            if (sortConfig.key === 'market') {
+                const isOpenA = estimateMarketState(a.symbol, a.currency) === 'REGULAR';
+                const isOpenB = estimateMarketState(b.symbol, b.currency) === 'REGULAR';
+                if (isOpenA !== isOpenB) {
+                    return isOpenA ? -1 : 1;
+                }
+                const cmp = a.name.localeCompare(b.name);
+                return sortConfig.direction === 'asc' ? cmp : -cmp;
+            }
             if (sortConfig.key === 'name') {
                 return sortConfig.direction === 'asc'
                     ? a.name.localeCompare(b.name)
@@ -1097,19 +1145,42 @@ function WatchlistTable({
                 <thead>
                     <tr className="border-b bg-muted/20">
                         {/* 0. Aktie */}
-                        <th className="px-3 xl:px-4 py-0 xl:py-2 h-12 xl:h-auto font-semibold text-foreground xl:text-muted-foreground text-[15px] xl:text-xs uppercase tracking-wider sticky top-0 left-0 z-40 bg-card shadow-[5px_0_5px_-5px_rgba(0,0,0,0.1)] w-[180px] sm:w-[240px] md:w-[260px] min-w-[180px] sm:min-w-[240px] md:min-w-[260px] max-w-[220px] sm:max-w-[260px] md:max-w-[280px] xl:w-auto xl:min-w-[360px] xl:max-w-none touch-pan-y align-middle">
-                            <button
-                                type="button"
-                                onClick={() => handleSort('name')}
-                                className="flex items-center gap-1 hover:text-foreground text-inherit cursor-pointer select-none text-left"
-                            >
-                                <span>Aktie</span>
-                                {sortConfig.key === 'name' && (
-                                    <span className="font-bold text-sm">
-                                        {sortConfig.direction === 'asc' ? '↑' : '↓'}
-                                    </span>
-                                )}
-                            </button>
+                        <th
+                            onClick={() => handleSort('aktie_toggle')}
+                            className="px-3 xl:px-4 py-0 xl:py-2 h-12 xl:h-auto font-semibold text-foreground xl:text-muted-foreground text-[15px] xl:text-xs uppercase tracking-wider sticky top-0 left-0 z-40 bg-card shadow-[5px_0_5px_-5px_rgba(0,0,0,0.1)] w-[180px] sm:w-[240px] md:w-[260px] min-w-[180px] sm:min-w-[240px] md:min-w-[260px] max-w-[220px] sm:max-w-[260px] md:max-w-[280px] xl:w-auto xl:min-w-[360px] xl:max-w-none touch-pan-y align-middle cursor-pointer select-none"
+                            title="Klick: Wechselt zwischen Geöffnet (A-Z / Z-A) und rein Alphabetisch"
+                        >
+                            <div className="flex items-center justify-between gap-1.5 w-full">
+                                <div className="flex items-center gap-1 hover:text-foreground min-w-0">
+                                    <span>Aktie</span>
+                                    {sortConfig.key === 'name' && (
+                                        <span className="font-bold text-xs text-primary shrink-0">
+                                            {sortConfig.direction === 'asc' ? 'A-Z ↑' : 'Z-A ↓'}
+                                        </span>
+                                    )}
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleSort('market');
+                                    }}
+                                    className={cn(
+                                        "h-6 xl:h-7 px-2 py-0 rounded-md text-xs font-semibold transition-all border shrink-0 inline-flex items-center justify-center gap-1 leading-none cursor-pointer normal-case tracking-normal whitespace-nowrap",
+                                        sortConfig.key === 'market'
+                                            ? "bg-emerald-500/20 text-emerald-500 dark:text-emerald-400 border-emerald-500/40 shadow-xs"
+                                            : "bg-muted/60 text-muted-foreground border-border hover:bg-muted hover:text-foreground"
+                                    )}
+                                    title="Geöffnete Börsen zuerst (A-Z)"
+                                >
+                                    <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+                                    <span className="sm:hidden">Offen</span>
+                                    <span className="hidden sm:inline">Geöffnet zuerst</span>
+                                    {sortConfig.key === 'market' && (
+                                        <span className="font-bold">{sortConfig.direction === 'asc' ? '↑' : '↓'}</span>
+                                    )}
+                                </button>
+                            </div>
                         </th>
 
                         {/* 1. Div. Rendite */}
