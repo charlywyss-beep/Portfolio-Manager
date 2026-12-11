@@ -6,11 +6,12 @@ import { useMemo, useState, useEffect, Fragment, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, ReferenceLine, ReferenceDot } from 'recharts';
 import { useCurrencyFormatter } from '../utils/currency';
-import { Ruler, X, ArrowLeft, ArrowLeftRight, ArrowUpRight, Maximize2, Minimize2, HelpCircle, ShieldCheck, Sparkles, TriangleAlert, Sliders, RefreshCw, GitCompareArrows, Loader2, Check } from 'lucide-react';
+import { Ruler, X, ArrowLeft, ArrowLeftRight, ArrowUpRight, Maximize2, Minimize2, HelpCircle, ShieldCheck, Sparkles, TriangleAlert, Sliders, RefreshCw, GitCompareArrows, Loader2, Check, Bell, BellRing } from 'lucide-react';
 import { cn } from '../utils';
 import { type TimeRange, type ChartDataPoint, fetchStockHistory } from '../services/yahoo-finance';
 import { useExchangeRates } from '../context/ExchangeRateContext';
 import { usePortfolio } from '../context/PortfolioContext';
+import type { StockPriceAlert } from '../types';
 
 function isUsEquitySymbol(symbol: string | undefined): boolean {
     const s = (symbol || '').trim().toUpperCase();
@@ -256,19 +257,19 @@ export function formatRangeLabel(range: string): string {
 export const FIBONACCI_INFO_ITEMS = [
     {
         term: "1. Was sind Fibonacci-Retracements?",
-        text: "Nach einer Kursbewegung korrigiert eine Aktie selten in einer geraden Linie. Fibonacci-Retracements teilen die Spanne zwischen Hoch (0.0%) und Tief (100.0%) in mathematische Natur-Verhältnisse ein, an denen Kurse erfahrungsgemäss Unterstützung finden und wieder nach oben drehen."
+        text: "Nach einer Kursbewegung korrigiert eine Aktie selten in einer geraden Linie. Fibonacci-Retracements teilen die Spanne zwischen Hoch `0.0 %` und Tief `100.0 %` in bewährte Zonen ein, an denen Kurse erfahrungsgemäss Unterstützung finden und wieder nach oben drehen."
     },
     {
-        term: "2. Die Schlüssel-Level & ihre Bedeutung",
-        text: "• **61.8% • Goldener Schnitt (Golden Ratio):** Die mit Abstand wichtigste Marke an den weltweiten Finanzmärkten. Dreht der Kurs oberhalb oder genau am Goldenen Schnitt, gilt der übergeordnete Aufwärtstrend als intakt und bestätigt.\n\n• **50.0% • Mitte:** Psychologische Schlüsselmarke für gesunde Standard-Korrekturen (Halbierung der vorherigen Gewinne).\n\n• **78.6% • Letzter Support:** Die letzte Bastion vor einem vollständigen Trendbruch (100.0% Tief).\n\n• **23.6% & 38.2%:** Flache Konsolidierungen in extrem dynamischen Bullenmärkten."
+        term: "2. Die 3 wirklich wichtigen Support-Zonen",
+        text: "• **61.8 % · Goldener Schnitt & Zone 50.0 % – 61.8 %:** Die wichtigste Kaufzone in einem intakten Aufwärtstrend. Viele Profis und Algorithmen legen ihre Limits genau in diesen Bereich – dreht der Kurs hier, gilt der Trend als bestätigt.\n\n• **78.6 % · Letzte Bastion:** Entscheidende Haltelinie nach stärkeren Abverkäufen. Hält sie, beginnt oft eine Bodenbildung; bricht sie nachhaltig, läuft der Kurs statistisch oft noch weiter Richtung `100.0 %`-Tief.\n\n• **38.2 % & 100.0 %:** `38.2 %` zählt vor allem bei sehr starken Dauerläufern (oft zusammen mit dem `GD 50`); `100.0 %` markiert das alte Tief / Doppelboden. **`23.6 %`** ist meist nur eine kleine Verschnaufpause und kann im Alltag ignoriert werden."
     },
     {
-        term: "3. Auf welchen Zeitraum schauen Profis? (Multi-Timeframe)",
-        text: "Profis nutzen den **Top-Down-Ansatz (vom Großen ins Kleine)**:\n\n• **1 Jahr (1J) • Die Haupt-Referenz (80% aller Profis):** Misst das 52-Wochen-Hoch/-Tief. Der 1J-Goldene Schnitt ist der weltweite Standard zur Beurteilung, ob eine Jahresrallye noch intakt ist.\n\n• **3 Jahre (3J) • Der Makro-Boden:** Bestätigt mehrjährige Trendzyklen. Liegen der 1J- und 3J-Goldene Schnitt eng beieinander, bildet sich eine extrem starke **Cluster-Zone**.\n\n• **3 Monate (3M) • Timing für Einstiege:** Dient kurzfristigen Swing-Tradern, um temporäre Quartals-Dips gezielt abzupassen."
+        term: "3. Top-Abgleich 1J ↔ 3J · Welche Zonen zählen?",
+        text: "Statt alle Linien übereinander zu legen, kurz zwischen **`1J`** und **`3J`** umschalten und gezielt auf Überschneidungen achten:\n\n• **Top-Abgleich im Aufwärtstrend:** Fällt der **`1J`-Goldene Schnitt `61.8 %`** ungefähr auf **`3J`-`38.2 %` oder `50.0 %`** – oder direkt auf die **200-Tage-Linie `SMA 200`** → **stärkstes Einstiegs-Signal überhaupt.**\n\n• **Top-Abgleich nach starkem Rückgang:** Liegen **`1J`-`78.6 %`** und **`3J`-`78.6 %`** dicht beieinander, entsteht eine klare Entscheidungs-Zone – hält sie, spricht vieles für eine Bodenbildung; bricht sie, lohnt sich ein Kursalarm knapp darunter.\n\n• **Makro-Cluster `1J` + `3J`:** Liegen beide Goldenen Schnitte eng zusammen, bildet sich eine besonders starke mehrjährige Unterstützungs-Zone.\n\n• **`3M` für das Feintuning:** Hilft zusätzlich, kurzfristige Quartals-Rücksetzer abzupassen."
     },
     {
-        term: "4. Das Profi-Geheimnis: Konfluenz & Cluster",
-        text: "Ein Fibo-Level gewinnt massiv an Trefferquote, wenn mehrere Signale auf derselben Kurshöhe zusammentreffen:\n\n• **200-Tage-Linie (SMA 200)** verläuft in unmittelbarer Nähe\n• **Dein Kauflimit** oder der **Faire Wert** liegen in der Fibo-Zone\n• **Frühere Höchst-/Tiefstkurse** dienen als horizontale Unterstützung"
+        term: "4. 10-Sekunden-Konfluenz-Check",
+        text: "Eine einzelne Fibonacci-Linie ist nur ein Hinweis – richtig aussagekräftig wird eine Zone immer erst bei **mindestens 2 Treffern auf derselben Kurshöhe**:\n\n• **`1J`-Fibo + `3J`-Fibo** nah beieinander\n• **`61.8 %` oder `78.6 %` + `SMA 200`** bzw. **`GD 50`**\n• **`61.8 %` oder `78.6 %` + dein Fairer Wert** oder **Kaufzone 1–2**\n• **Frühere Tiefst- oder Ausbruchszonen** als horizontale Unterstützung"
     },
     {
         term: "5. Tipp: Kombination mit dem Messwerkzeug",
@@ -302,6 +303,8 @@ interface PriceHistoryChartProps {
     }>;
     sellLimit?: number;
     buyLimit?: number;
+    priceAlerts?: StockPriceAlert[];
+    onOpenPriceAlerts?: () => void;
     modelBuyPrice?: number;
     zone1Price?: number;
     fairValue?: number;
@@ -356,6 +359,8 @@ export function PriceHistoryChart({
     purchases,
     sellLimit,
     buyLimit,
+    priceAlerts,
+    onOpenPriceAlerts,
     modelBuyPrice,
     zone1Price,
     fairValue,
@@ -435,6 +440,22 @@ export function PriceHistoryChart({
     const [comparePickerPos, setComparePickerPos] = useState<{ top: number; left: number } | null>(null);
     const compareBtnRef = useRef<HTMLButtonElement>(null);
     const comparePopoverRef = useRef<HTMLDivElement>(null);
+    const chartBoxRef = useRef<HTMLDivElement>(null);
+    const [chartBoxHeight, setChartBoxHeight] = useState<number>(480);
+
+    useEffect(() => {
+        const el = chartBoxRef.current;
+        if (!el) return;
+        const updateHeight = () => {
+            const h = el.getBoundingClientRect().height;
+            if (h > 80) setChartBoxHeight(h);
+        };
+        updateHeight();
+        if (typeof ResizeObserver === 'undefined') return;
+        const ro = new ResizeObserver(updateHeight);
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, [isFullscreen]);
 
     // Sync / reset comparison when navigating to another symbol or opening with a preselected compare target
     const initialCompareKey = initialCompareTarget ? `${initialCompareTarget.symbol}|${initialCompareTarget.name}|${initialCompareTarget.currency || ''}` : '';
@@ -745,6 +766,22 @@ export function PriceHistoryChart({
     const effectiveFairValue = fairValue && fairValue > 0 ? fairValue * conversionRate : undefined;
     const effectiveZone1Price = zone1Price && zone1Price > 0 ? zone1Price * conversionRate : undefined;
     const effectiveSellLimit = sellLimit ? sellLimit * conversionRate : undefined;
+    const effectivePriceAlerts = useMemo(() => {
+        if (!priceAlerts || priceAlerts.length === 0) return [];
+        return priceAlerts
+            .filter(a => Number.isFinite(a.targetPrice) && a.targetPrice > 0)
+            .map(a => {
+                const effPrice = a.targetPrice * conversionRate;
+                const triggered = currentPrice > 0
+                    ? (a.direction === 'above' ? currentPrice >= a.targetPrice : currentPrice <= a.targetPrice)
+                    : false;
+                return {
+                    ...a,
+                    effectivePrice: effPrice,
+                    triggered
+                };
+            });
+    }, [priceAlerts, conversionRate, currentPrice]);
 
     // Strategy line themes based on valuationMode
     const fvTheme = useMemo(() => {
@@ -950,6 +987,12 @@ export function PriceHistoryChart({
             calcMin = Math.min(calcMin, effectiveBuyLimit);
             calcMax = Math.max(calcMax, effectiveBuyLimit);
         }
+        for (const alert of effectivePriceAlerts) {
+            if (alert.effectivePrice > 0) {
+                calcMin = Math.min(calcMin, alert.effectivePrice);
+                calcMax = Math.max(calcMax, alert.effectivePrice);
+            }
+        }
         if (effectiveModelBuyPrice && effectiveModelBuyPrice > 0) {
             calcMin = Math.min(calcMin, effectiveModelBuyPrice);
             calcMax = Math.max(calcMax, effectiveModelBuyPrice);
@@ -1036,20 +1079,6 @@ export function PriceHistoryChart({
 
     const domainMin = yAxisInfo.domain[0];
     const domainMax = yAxisInfo.domain[1];
-
-    // Helper: Offset Y for right-side labels so they never collide if several lines are very close.
-    // Nahe Linien werden gestapelt: die höchste Linie bekommt das oberste Label, die tiefere jeweils darunter.
-    const getRightLabelYOffset = (val: number, otherVals: (number | undefined)[]) => {
-        const chartSpan = domainMax - domainMin;
-        if (chartSpan <= 0) return -4;
-        const neighbors = otherVals.filter(
-            (o): o is number => typeof o === 'number' && o > 0 && Math.abs(val - o) / chartSpan < 0.05
-        );
-        if (neighbors.length === 0) return -4;
-        // Höchste Linie: Label knapp darüber; jede tiefere Linie rutscht eine Zeile (14 px) weiter nach unten
-        const higherCount = neighbors.filter(o => o > val).length;
-        return -5 + higherCount * 14;
-    };
 
     // Zone-1-Linie nur dann in die Label-Abstände einrechnen, wenn sie auch gezeichnet wird
     const zone1Shown = (effectiveZone1Price && effectiveZone1Price >= domainMin && effectiveZone1Price <= domainMax
@@ -1224,6 +1253,96 @@ export function PriceHistoryChart({
 
         return null;
     }, [extendedHours, displayData, selectedRange, conversionRate, effectiveCurrentPrice]);
+
+    // Einheitliche Pixel-Kollisionslösung für ALLE rechtsseitigen Linien-Labels (Ø Kauf, Limite, Fairer Wert, Zone 1, Verkaufslimit & alle Kursalarme):
+    // Standard: Text knapp ÜBER der eigenen Linie (-5 px). Liegen Linien eng zusammen, weicht der tiefere Text
+    // sauber UNTER seine Linie (+13 px) bzw. mit garantiertem Mindestabstand (16 px) aus – niemals überschrieben.
+    const rightLabelYOffsets = useMemo(() => {
+        const offsets = new Map<string, number>();
+        const chartSpan = domainMax - domainMin;
+        if (chartSpan <= 0) return offsets;
+
+        const entries: Array<{ id: string; price: number }> = [];
+        const pushIfVisible = (id: string, price?: number | null) => {
+            if (typeof price === 'number' && Number.isFinite(price) && price > 0 && price >= domainMin && price <= domainMax) {
+                entries.push({ id, price });
+            }
+        };
+
+        pushIfVisible('purchase', effectivePurchasePrice);
+        pushIfVisible('buyLimit', effectiveBuyLimit);
+        if (effectiveModelBuyPrice && (!effectiveBuyLimit || Math.abs(effectiveModelBuyPrice - effectiveBuyLimit) > 0.05)) {
+            pushIfVisible('modelBuy', effectiveModelBuyPrice);
+        }
+        pushIfVisible('zone1', zone1Shown);
+        pushIfVisible('fairValue', effectiveFairValue);
+        if (selectedRange === '1D' && showPrePost && effectiveExtendedHours?.price) {
+            pushIfVisible('extended', effectiveExtendedHours.price);
+        }
+        pushIfVisible('sellLimit', effectiveSellLimit);
+        for (const alert of effectivePriceAlerts) {
+            pushIfVisible(`alert:${alert.id}`, alert.effectivePrice);
+        }
+
+        if (entries.length === 0) return offsets;
+
+        // Von oben (höchster Preis = kleinstes Pixel-Y) nach unten sortieren
+        entries.sort((a, b) => b.price - a.price);
+
+        const topPad = 14;
+        const bottomPad = 30;
+        const usableH = Math.max(120, chartBoxHeight - topPad - bottomPad);
+        const minGap = 16;
+
+        const placed = entries.map((e) => {
+            const lineY = topPad + ((domainMax - e.price) / chartSpan) * usableH;
+            return { id: e.id, lineY, y: lineY - 5 };
+        });
+
+        // Pass 1 (oben -> unten): Kollisionen auflösen; wenn ein Text auf der eigenen Linie landen würde, sauber DARUNTER (+13 px) springen
+        for (let i = 1; i < placed.length; i++) {
+            const prev = placed[i - 1];
+            const curr = placed[i];
+            if (curr.y < prev.y + minGap) {
+                let nextY = prev.y + minGap;
+                // Vermeiden, dass die eigene horizontale Linie mitten durch den Text schneidet
+                if (nextY > curr.lineY - 2 && nextY < curr.lineY + 11) {
+                    nextY = curr.lineY + 13;
+                }
+                curr.y = nextY;
+            }
+        }
+
+        // Pass 2 (unterer Rand): Falls der unterste Text über den Chartboden hinausgeht, Block sanft nach oben schieben
+        const maxAllowedY = topPad + usableH - 4;
+        if (placed[placed.length - 1].y > maxAllowedY) {
+            placed[placed.length - 1].y = maxAllowedY;
+            for (let i = placed.length - 2; i >= 0; i--) {
+                if (placed[i].y > placed[i + 1].y - minGap) {
+                    placed[i].y = placed[i + 1].y - minGap;
+                }
+            }
+        }
+
+        for (const item of placed) {
+            offsets.set(item.id, Math.round(item.y - item.lineY));
+        }
+        return offsets;
+    }, [
+        domainMin,
+        domainMax,
+        chartBoxHeight,
+        effectivePurchasePrice,
+        effectiveBuyLimit,
+        effectiveModelBuyPrice,
+        zone1Shown,
+        effectiveFairValue,
+        selectedRange,
+        showPrePost,
+        effectiveExtendedHours,
+        effectiveSellLimit,
+        effectivePriceAlerts
+    ]);
 
     const totalDurationDays = useMemo(() => {
         if (!displayData || displayData.length < 2) return 0;
@@ -2877,6 +2996,39 @@ export function PriceHistoryChart({
                                     <span className="text-xs font-bold leading-none">Märkte</span>
                                     <ArrowUpRight className="size-3.5 shrink-0" />
                                 </a>
+                                {isFullscreen && onOpenPriceAlerts && (() => {
+                                    const triggeredAlert = effectivePriceAlerts.find(a => a.triggered);
+                                    const alertCount = effectivePriceAlerts.length;
+                                    return (
+                                        <button
+                                            type="button"
+                                            onClick={onOpenPriceAlerts}
+                                            className={cn(
+                                                toolbarToggleClass,
+                                                "text-xs",
+                                                triggeredAlert
+                                                    ? (triggeredAlert.direction === 'above'
+                                                        ? "bg-emerald-500 hover:bg-emerald-400 text-white border-emerald-500"
+                                                        : "bg-rose-500 hover:bg-rose-400 text-white border-rose-500")
+                                                    : alertCount > 0
+                                                        ? "bg-sky-500/15 hover:bg-sky-500/25 text-sky-600 dark:text-sky-400 border-sky-500/45"
+                                                        : "bg-sky-50 dark:bg-sky-900/15 hover:bg-sky-100 dark:hover:bg-sky-900/30 text-sky-700 dark:text-sky-400 border-sky-300 dark:border-sky-500/40"
+                                            )}
+                                            title="Kursalarm direkt aus dem Vollbild-Chart setzen oder bearbeiten"
+                                        >
+                                            {triggeredAlert ? <BellRing className="size-3.5 shrink-0 animate-bounce" /> : <Bell className="size-3.5 shrink-0" />}
+                                            <span className="text-xs font-bold leading-none">Alarm</span>
+                                            {alertCount > 0 && (
+                                                <span className={cn(
+                                                    "px-1.5 py-0.5 rounded-full text-xs font-bold leading-none tabular-nums",
+                                                    triggeredAlert ? "bg-white/20 text-white" : "bg-sky-500/20 text-sky-600 dark:text-sky-300"
+                                                )}>
+                                                    {alertCount}
+                                                </span>
+                                            )}
+                                        </button>
+                                    );
+                                })()}
                             </div>
 
                             {/* Messfeld im Vollbild direkt rechts neben Sicherheit A (bricht bei kleinem Fenster automatisch um) */}
@@ -3145,12 +3297,15 @@ export function PriceHistoryChart({
                 </div>
             )}
 
-            <div className={cn(
-                "relative w-full min-w-0",
-                isFullscreen
-                    ? "flex-1 w-full min-h-0 min-w-0"
-                    : "h-[320px] sm:h-[410px] landscape:h-[190px] min-h-[180px]"
-            )}>
+            <div
+                ref={chartBoxRef}
+                className={cn(
+                    "relative w-full min-w-0",
+                    isFullscreen
+                        ? "flex-1 w-full min-h-0 min-w-0"
+                        : "h-[320px] sm:h-[380px] md:h-[440px] lg:h-[clamp(440px,calc(100dvh_-_345px),700px)] xl:h-[clamp(480px,calc(100dvh_-_345px),780px)] [@media(max-height:520px)]:h-[190px] min-h-[180px]"
+                )}
+            >
                 {/* Desktop Dynamic Hover Overlay (Fixed position inside chart - zero layout shift / zero flicker) */}
                 {hoveredData && (
                     <div className="hidden sm:flex items-center gap-3.5 text-sm z-20 pointer-events-none absolute bottom-7 left-2 bg-background/50 dark:bg-slate-950/50 backdrop-blur-[1px] border border-border/50 rounded-lg px-3 py-1.5 shadow-sm">
@@ -3614,7 +3769,9 @@ export function PriceHistoryChart({
                                         return `${sign}${formatted}%`;
                                     }
                                     if (activeYAxisInfo.step >= 1 && (Number.isInteger(val) || Math.abs(val - Math.round(val)) < 1e-4)) {
-                                        return Math.round(val).toString();
+                                        return new Intl.NumberFormat('de-CH', {
+                                            maximumFractionDigits: 0,
+                                        }).format(Math.round(val));
                                     }
                                     const decimals = activeYAxisInfo.step >= 1 ? 0 : activeYAxisInfo.step >= 0.1 ? 1 : activeYAxisInfo.step >= 0.01 ? 2 : 3;
                                     return new Intl.NumberFormat('de-CH', {
@@ -3624,7 +3781,7 @@ export function PriceHistoryChart({
                                 }}
                                 axisLine={false}
                                 tickLine={false}
-                                width={isCompareActive ? 54 : 44}
+                                width={isCompareActive ? 58 : (activeDomainMax >= 10000 ? 60 : activeDomainMax >= 1000 ? 52 : 46)}
                                 mirror={false}
                             />
                             {/* Zero baseline when normalized % comparison overlay is active */}
@@ -3789,8 +3946,8 @@ export function PriceHistoryChart({
                                         const { viewBox } = props || {};
                                         if (!viewBox) return <g />;
                                         const { x, y, width } = viewBox;
-                                        const rightEdge = x + width - 6;
-                                        const yOffset = getRightLabelYOffset(effectivePurchasePrice, [effectiveBuyLimit, effectiveModelBuyPrice, effectiveFairValue, zone1Shown]);
+                                        const rightEdge = x + width - 16;
+                                        const yOffset = rightLabelYOffsets.get('purchase') ?? -5;
                                         return (
                                             <g className="select-none pointer-events-none">
                                                 <text
@@ -3798,10 +3955,10 @@ export function PriceHistoryChart({
                                                     y={y + yOffset}
                                                     textAnchor="end"
                                                     fill="#ffffff"
-                                                    stroke="#0f172a"
-                                                    strokeWidth={2.5}
+                                                    stroke="#080d1a"
+                                                    strokeWidth={3}
                                                     paintOrder="stroke fill"
-                                                    fontSize={isFullscreen ? 11 : 9.5}
+                                                    fontSize={12}
                                                     fontWeight={700}
                                                 >
                                                     Ø Kauf · {formatCurrency(effectivePurchasePrice, displayCurrency, false)}
@@ -3824,8 +3981,8 @@ export function PriceHistoryChart({
                                         const { viewBox } = props || {};
                                         if (!viewBox) return <g />;
                                         const { x, y, width } = viewBox;
-                                        const rightEdge = x + width - 6;
-                                        const yOffset = getRightLabelYOffset(effectiveBuyLimit, [effectivePurchasePrice, effectiveModelBuyPrice, effectiveFairValue, zone1Shown]);
+                                        const rightEdge = x + width - 16;
+                                        const yOffset = rightLabelYOffsets.get('buyLimit') ?? -5;
                                         return (
                                             <g className="select-none pointer-events-none">
                                                 <text
@@ -3833,10 +3990,10 @@ export function PriceHistoryChart({
                                                     y={y + yOffset}
                                                     textAnchor="end"
                                                     fill={buyLimitTheme.fill}
-                                                    stroke="#0f172a"
-                                                    strokeWidth={2.5}
+                                                    stroke="#080d1a"
+                                                    strokeWidth={3}
                                                     paintOrder="stroke fill"
-                                                    fontSize={isFullscreen ? 11 : 9.5}
+                                                    fontSize={12}
                                                     fontWeight={700}
                                                 >
                                                     {buyLimitTheme.labelPrefix} · {formatCurrency(effectiveBuyLimit, displayCurrency, false)}
@@ -3859,8 +4016,8 @@ export function PriceHistoryChart({
                                         const { viewBox } = props || {};
                                         if (!viewBox) return <g />;
                                         const { x, y, width } = viewBox;
-                                        const rightEdge = x + width - 6;
-                                        const yOffset = getRightLabelYOffset(effectiveModelBuyPrice, [effectivePurchasePrice, effectiveBuyLimit, effectiveFairValue, zone1Shown]);
+                                        const rightEdge = x + width - 16;
+                                        const yOffset = rightLabelYOffsets.get('modelBuy') ?? -5;
                                         return (
                                             <g className="select-none pointer-events-none">
                                                 <text
@@ -3868,10 +4025,10 @@ export function PriceHistoryChart({
                                                     y={y + yOffset}
                                                     textAnchor="end"
                                                     fill={fvTheme.fill}
-                                                    stroke="#0f172a"
-                                                    strokeWidth={2.5}
+                                                    stroke="#080d1a"
+                                                    strokeWidth={3}
                                                     paintOrder="stroke fill"
-                                                    fontSize={isFullscreen ? 11 : 9.5}
+                                                    fontSize={12}
                                                     fontWeight={700}
                                                 >
                                                     {fvTheme.modelBuyLabel} · {formatCurrency(effectiveModelBuyPrice, displayCurrency, false)}
@@ -3895,8 +4052,8 @@ export function PriceHistoryChart({
                                         const { viewBox } = props || {};
                                         if (!viewBox) return <g />;
                                         const { x, y, width } = viewBox;
-                                        const rightEdge = x + width - 6;
-                                        const yOffset = getRightLabelYOffset(effectiveZone1Price, [effectivePurchasePrice, effectiveBuyLimit, effectiveModelBuyPrice, effectiveFairValue]);
+                                        const rightEdge = x + width - 16;
+                                        const yOffset = rightLabelYOffsets.get('zone1') ?? -5;
                                         return (
                                             <g className="select-none pointer-events-none">
                                                 <text
@@ -3904,10 +4061,10 @@ export function PriceHistoryChart({
                                                     y={y + yOffset}
                                                     textAnchor="end"
                                                     fill="#5eead4"
-                                                    stroke="#0f172a"
-                                                    strokeWidth={2.5}
+                                                    stroke="#080d1a"
+                                                    strokeWidth={3}
                                                     paintOrder="stroke fill"
-                                                    fontSize={isFullscreen ? 11 : 9.5}
+                                                    fontSize={12}
                                                     fontWeight={700}
                                                 >
                                                     Zone 1 · 1. Tranche · 1J-Fibo · {formatCurrency(effectiveZone1Price, displayCurrency, false)}
@@ -3930,8 +4087,8 @@ export function PriceHistoryChart({
                                         const { viewBox } = props || {};
                                         if (!viewBox) return <g />;
                                         const { x, y, width } = viewBox;
-                                        const rightEdge = x + width - 6;
-                                        const yOffset = getRightLabelYOffset(effectiveFairValue, [effectivePurchasePrice, effectiveBuyLimit, effectiveModelBuyPrice, zone1Shown]);
+                                        const rightEdge = x + width - 16;
+                                        const yOffset = rightLabelYOffsets.get('fairValue') ?? -5;
                                         return (
                                             <g className="select-none pointer-events-none">
                                                 <text
@@ -3939,10 +4096,10 @@ export function PriceHistoryChart({
                                                     y={y + yOffset}
                                                     textAnchor="end"
                                                     fill={fvTheme.fill}
-                                                    stroke="#0f172a"
-                                                    strokeWidth={2.5}
+                                                    stroke="#080d1a"
+                                                    strokeWidth={3}
                                                     paintOrder="stroke fill"
-                                                    fontSize={isFullscreen ? 11 : 9.5}
+                                                    fontSize={12}
                                                     fontWeight={700}
                                                 >
                                                     {fvTheme.labelPrefix} · {formatCurrency(effectiveFairValue, displayCurrency, false)}
@@ -3965,8 +4122,8 @@ export function PriceHistoryChart({
                                         const { viewBox } = props || {};
                                         if (!viewBox) return <g />;
                                         const { x, y, width } = viewBox;
-                                        const rightEdge = x + width - 6;
-                                        const yOffset = getRightLabelYOffset(effectiveExtendedHours.price!, [effectivePurchasePrice, effectiveBuyLimit, effectiveModelBuyPrice, effectiveFairValue]);
+                                        const rightEdge = x + width - 16;
+                                        const yOffset = rightLabelYOffsets.get('extended') ?? -5;
                                         const color = effectiveExtendedHours.isPre ? "#fbbf24" : "#a5b4fc";
                                         return (
                                             <g className="select-none pointer-events-none">
@@ -3975,10 +4132,10 @@ export function PriceHistoryChart({
                                                     y={y + yOffset}
                                                     textAnchor="end"
                                                     fill={color}
-                                                    stroke="#0f172a"
-                                                    strokeWidth={2.5}
+                                                    stroke="#080d1a"
+                                                    strokeWidth={3}
                                                     paintOrder="stroke fill"
-                                                    fontSize={isFullscreen ? 11 : 9.5}
+                                                    fontSize={12}
                                                     fontWeight={700}
                                                 >
                                                     {effectiveExtendedHours.label} · {formatCurrency(effectiveExtendedHours.price!, displayCurrency, false)}
@@ -4034,8 +4191,8 @@ export function PriceHistoryChart({
                                         const { viewBox } = props || {};
                                         if (!viewBox) return <g />;
                                         const { x, y, width } = viewBox;
-                                        const rightEdge = x + width - 6;
-                                        const yOffset = getRightLabelYOffset(effectiveSellLimit, [effectivePurchasePrice, effectiveBuyLimit, effectiveModelBuyPrice, effectiveFairValue, zone1Shown]);
+                                        const rightEdge = x + width - 16;
+                                        const yOffset = rightLabelYOffsets.get('sellLimit') ?? -5;
                                         return (
                                             <g className="select-none pointer-events-none">
                                                 <text
@@ -4043,10 +4200,10 @@ export function PriceHistoryChart({
                                                     y={y + yOffset}
                                                     textAnchor="end"
                                                     fill="#ef4444"
-                                                    stroke="#0f172a"
-                                                    strokeWidth={2.5}
+                                                    stroke="#080d1a"
+                                                    strokeWidth={3}
                                                     paintOrder="stroke fill"
-                                                    fontSize={isFullscreen ? 11 : 9.5}
+                                                    fontSize={12}
                                                     fontWeight={700}
                                                 >
                                                     Verkaufslimit · {formatCurrency(effectiveSellLimit, displayCurrency, false)}
@@ -4056,6 +4213,53 @@ export function PriceHistoryChart({
                                     }}
                                 />
                             )}
+
+                            {/* Manuelle Kursalarme (unabhängig vom Kauflimit – eigene Farben & Strich-Punkt-Muster: Steigt über = Smaragdgrün, Fällt unter = Korall-Rose) */}
+                            {effectivePriceAlerts.map((alert) => {
+                                if (alert.effectivePrice < domainMin || alert.effectivePrice > domainMax) return null;
+                                const isAbove = alert.direction === 'above';
+                                const strokeColor = isAbove
+                                    ? (alert.triggered ? '#22c55e' : '#10b981')
+                                    : (alert.triggered ? '#fb7185' : '#f43f5e');
+                                const fillColor = isAbove
+                                    ? (alert.triggered ? '#4ade80' : '#34d399')
+                                    : (alert.triggered ? '#fda4af' : '#fb7185');
+                                const dirSymbol = isAbove ? '≥' : '≤';
+                                return (
+                                    <ReferenceLine
+                                        key={`price-alert-${alert.id}`}
+                                        y={alert.effectivePrice}
+                                        stroke={strokeColor}
+                                        strokeWidth={alert.triggered ? 2.4 : 1.9}
+                                        strokeDasharray="8 3 2 3"
+                                        strokeOpacity={0.95}
+                                        label={(props: any) => {
+                                            const { viewBox } = props || {};
+                                            if (!viewBox) return <g />;
+                                            const { x, y, width } = viewBox;
+                                            const rightEdge = x + width - 16;
+                                            const yOffset = rightLabelYOffsets.get(`alert:${alert.id}`) ?? -5;
+                                            return (
+                                                <g className="select-none pointer-events-none">
+                                                    <text
+                                                        x={rightEdge}
+                                                        y={y + yOffset}
+                                                        textAnchor="end"
+                                                        fill={fillColor}
+                                                        stroke="#080d1a"
+                                                        strokeWidth={3}
+                                                        paintOrder="stroke fill"
+                                                        fontSize={12}
+                                                        fontWeight={700}
+                                                    >
+                                                        {alert.triggered ? 'Alarm ✓ ' : 'Alarm '}{dirSymbol} {formatCurrency(alert.effectivePrice, displayCurrency, false)}
+                                                    </text>
+                                                </g>
+                                            );
+                                        }}
+                                    />
+                                );
+                            })}
 
                             {/* High / Low Extremum Marker (when H: or T: is clicked) */}
                             {selectedExtremum && (() => {
@@ -4165,12 +4369,12 @@ export function PriceHistoryChart({
                                             <g className="select-none pointer-events-none">
                                                 <text
                                                     x={x + 6}
-                                                    y={y - 3}
+                                                    y={y - 5}
                                                     fill={level.color}
-                                                    stroke="#0f172a"
-                                                    strokeWidth={2.5}
+                                                    stroke="#080d1a"
+                                                    strokeWidth={3.5}
                                                     paintOrder="stroke fill"
-                                                    fontSize={isFullscreen ? 11 : 9.5}
+                                                    fontSize={12}
                                                     fontWeight={700}
                                                 >
                                                     Fibo {level.label}{level.name ? ` ${level.name}` : ''} · {level.formattedPrice}

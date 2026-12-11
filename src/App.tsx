@@ -4,6 +4,7 @@ import { FairValueCalculator } from './pages/FairValueCalculator';
 import { Moon, Sun, LayoutDashboard, Wallet, Calculator, TrendingUp, Settings as SettingsIcon, Eye, ArrowLeftRight, Landmark, Telescope, Menu, X, BarChart2, Cloud, Globe, Layers, ArrowUpRight } from 'lucide-react';
 import { CloudSyncModal } from './components/CloudSyncModal';
 import { EventAlertWidget } from './components/EventAlertWidget';
+import { PriceAlertWidget } from './components/PriceAlertWidget';
 import { OrderBookSidebarWidget } from './components/OrderBookSidebarWidget';
 
 
@@ -310,10 +311,13 @@ function App() {
                 <NavItem to="/exchange-rates" icon={ArrowLeftRight} label="Finanz Rechner" onClick={closeSidebarOnMobile} />
               </nav>
 
-              {/* Unterer Sidebar-Bereich: Auftragsbuch + Termin-Warnmelder über Einstellungen, darüber Abstand zu Light Mode */}
+              {/* Unterer Sidebar-Bereich: Auftragsbuch + Kursalarme + Termin-Warnmelder über Einstellungen */}
               <div className="px-2.5 xl:px-3.5 pt-2 shrink-0">
                 <div className="mb-2.5 xl:mb-3">
                   <OrderBookSidebarWidget onNavigate={closeSidebarOnMobile} />
+                </div>
+                <div className="mb-2.5 xl:mb-3">
+                  <PriceAlertWidget onNavigate={closeSidebarOnMobile} />
                 </div>
                 <div className="mb-3 xl:mb-4">
                   <EventAlertWidget onNavigate={closeSidebarOnMobile} />

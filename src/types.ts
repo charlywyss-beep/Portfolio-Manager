@@ -45,6 +45,14 @@ export interface StockImportantEvent {
     note?: string; // Optionale Notiz zum Termin
 }
 
+export interface StockPriceAlert {
+    id: string;
+    targetPrice: number; // Zielkurs in Originalwährung
+    direction: 'below' | 'above'; // 'below' = fällt auf/unter Ziel, 'above' = steigt auf/über Ziel
+    note?: string; // Optionale Notiz (z.B. "Zone 2 Nachkauf prüfen")
+    createdAt: string; // ISO-Zeitstempel
+}
+
 export interface Stock {
     id: string;
     symbol: string;
@@ -66,6 +74,7 @@ export interface Stock {
     dividendPayDate?: string; // Payment date (ISO format)
     dividendDates?: { exDate: string; payDate: string }[]; // NEW: Multiple dates support
     importantEvents?: StockImportantEvent[]; // Manuelle wichtige Termine (z.B. Quartalszahlen, HV) für den Termin-Warnmelder
+    priceAlerts?: StockPriceAlert[]; // Manuelle Kursalarme (unabhängig vom Kauflimit) für den Kursalarm-Warnmelder
     earningsDate?: string; // Automatisch von Yahoo abgerufenes Quartalszahlen-Datum (YYYY-MM-DD)
     earningsDateDismissed?: string; // Vom Benutzer ausgeblendetes Yahoo-Quartalszahlen-Datum (YYYY-MM-DD)
     dividendFrequency?: 'none' | 'monthly' | 'quarterly' | 'annually' | 'semi-annually';

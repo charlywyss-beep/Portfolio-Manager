@@ -1280,6 +1280,12 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
             if (data.closingSnapshotsHistory) {
                 localStorage.setItem('portfolio_closing_snapshots_history', JSON.stringify(data.closingSnapshotsHistory));
             }
+            if (data.marketPriceAlerts) {
+                localStorage.setItem('portfolio_market_price_alerts', JSON.stringify(data.marketPriceAlerts));
+                if (typeof window !== 'undefined') {
+                    window.dispatchEvent(new Event('portfolio-market-price-alerts-changed'));
+                }
+            }
             return true;
         } catch (e) {
             console.error("Import failed", e);
@@ -1520,6 +1526,12 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
             closingSnapshotsHistory: (() => {
                 try {
                     const raw = localStorage.getItem('portfolio_closing_snapshots_history');
+                    return raw ? JSON.parse(raw) : null;
+                } catch { return null; }
+            })(),
+            marketPriceAlerts: (() => {
+                try {
+                    const raw = localStorage.getItem('portfolio_market_price_alerts');
                     return raw ? JSON.parse(raw) : null;
                 } catch { return null; }
             })()

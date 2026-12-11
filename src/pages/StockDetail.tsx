@@ -5,7 +5,7 @@ import { useParams, useNavigate, useSearchParams, useLocation } from 'react-rout
 import { usePortfolio } from '../context/PortfolioContext';
 
 import { useCurrencyFormatter } from '../utils/currency';
-import { ArrowLeft, ArrowRight, RefreshCw, TrendingUp, Map as MapIcon, Save, Trash2, Calculator, BarChart2, ShieldCheck, Sparkles, Sliders, TriangleAlert, Pencil, Edit, Landmark, Activity, BarChart3, Calendar, Layers, Link2, ClipboardList, Info, Maximize2, Telescope, ChevronDown, ChevronUp, Radar, Plus, X, FileText } from 'lucide-react';
+import { ArrowLeft, ArrowRight, RefreshCw, TrendingUp, Map as MapIcon, Save, Trash2, Calculator, BarChart2, ShieldCheck, Sparkles, Sliders, TriangleAlert, Pencil, Edit, Landmark, Activity, BarChart3, Calendar, Layers, Link2, ClipboardList, Info, Maximize2, Telescope, ChevronDown, ChevronUp, Radar, Plus, X, FileText, Bell, BellRing } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { InfoHelp } from '../components/InfoHelp';
 import { DelayedDataBadge } from '../components/DelayedDataBadge';
@@ -25,6 +25,8 @@ import { AddToWatchlistModal } from '../components/AddToWatchlistModal'; // New 
 import { EditPositionModal } from '../components/EditPositionModal';
 import { TradeRadarModal } from '../components/TradeRadarModal';
 import { EVENT_TITLE_PRESETS, formatEventCountdown, formatEventDateCH, getDaysUntilEvent } from '../components/EventAlertWidget';
+import { StockPriceAlertModal, isPriceAlertTriggered, getPriceAlertDistancePct } from '../components/PriceAlertWidget';
+import { MARKET_PRICE_ALERTS_EVENT, getMarketPriceAlertsForSymbol } from '../utils/marketPriceAlerts';
 import { buildRadarReturnUrl, buildTradeRadar, parseRadarReturnParams, type RadarCategory, type RadarViewSnapshot } from '../utils/tradeRadar';
 
 import { fetchStockHistory, fetchStockQuote, fetchEtfTopHoldings, type EtfTopHoldingsResult, type TimeRange, type ChartDataPoint } from '../services/yahoo-finance';
@@ -112,6 +114,7 @@ export function StockDetail() {
     const { rates } = useExchangeRates();
     const [isWatchlistModalOpen, setIsWatchlistModalOpen] = useState(false); // Modal State
     const [isEditPositionModalOpen, setIsEditPositionModalOpen] = useState(false);
+    const [isPriceAlertModalOpen, setIsPriceAlertModalOpen] = useState(false);
     const [isTradeRadarOpen, setIsTradeRadarOpen] = useState(() => searchParams.get('radar') === 'true');
     const [radarReturnOverride, setRadarReturnOverride] = useState<RadarViewSnapshot | null>(() => parseRadarReturnParams(searchParams));
 
@@ -173,6 +176,25 @@ export function StockDetail() {
         : resolvedVirtualFallback;
 
     const stock = stockFromContext || activeVirtualStock;
+
+    // Live-Synchronisierung der Kursalarme (führt stock.priceAlerts und Markt-Alarme nach Symbol zusammen, z. B. BTC-CHF, SI=F, GC=F)
+    const [virtualAlertsTick, setVirtualAlertsTick] = useState(0);
+    useEffect(() => {
+        const onChanged = () => setVirtualAlertsTick(t => t + 1);
+        window.addEventListener(MARKET_PRICE_ALERTS_EVENT, onChanged);
+        return () => window.removeEventListener(MARKET_PRICE_ALERTS_EVENT, onChanged);
+    }, []);
+
+    const effectivePriceAlerts = useMemo(() => {
+        void virtualAlertsTick;
+        if (!stock) return [];
+        const ctxAlerts = stockFromContext?.priceAlerts || [];
+        const marketAlerts = getMarketPriceAlertsForSymbol(stock.symbol);
+        if (marketAlerts.length === 0) return ctxAlerts;
+        if (ctxAlerts.length === 0) return marketAlerts;
+        const seen = new Set(ctxAlerts.map(a => a.id));
+        return [...ctxAlerts, ...marketAlerts.filter(a => !seen.has(a.id))];
+    }, [stock, stockFromContext, virtualAlertsTick]);
 
     const tradeRadar = useMemo(() => {
         if (!isTradeRadarOpen) {
@@ -1394,7 +1416,7 @@ export function StockDetail() {
                         {/* Saisonalität Button (Landscape and Tablet/Desktop: stays in left group) */}
                         <button
                             onClick={() => navigate(`/seasonality/${stock.symbol}`)}
-                            className="h-7 hidden sm:inline-flex landscape:inline-flex items-center justify-center gap-1.5 bg-white dark:bg-card text-violet-600 dark:text-violet-400 hover:bg-violet-50 dark:hover:bg-violet-950/30 transition-all font-semibold rounded-lg shadow-sm border border-violet-200 dark:border-violet-800 py-0 px-2 sm:px-2.5 text-xs group active:scale-95 whitespace-nowrap shrink-0"
+                            className="h-7 hidden sm:inline-flex landscape:inline-flex items-center justify-center gap-1.5 bg-white dark:bg-card text-violet-600 dark:text-violet-400 hover:bg-violet-50 dark:hover:bg-violet-950/30 transition-all font-semibold rounded-lg shadow-sm border border-violet-200 dark:border-violet-800 py-0 px-2 sm:px-2.5 text-xs group active:scale-95 whitespace-nowrap shrink-0 cursor-pointer"
                             title="Saisonalitätsanalyse"
                         >
                             <BarChart2 className="size-3.5 shrink-0" />
@@ -1403,19 +1425,84 @@ export function StockDetail() {
                                 <span className="lg:hidden">Saison</span>
                             </span>
                         </button>
+
+                        {/* Kursalarm Button (Landscape and Tablet/Desktop) */}
+                        {(() => {
+                            const alerts = effectivePriceAlerts;
+                            const triggeredAlert = alerts.find((a: any) => isPriceAlertTriggered(a, stock.currentPrice));
+                            const triggeredCount = alerts.filter((a: any) => isPriceAlertTriggered(a, stock.currentPrice)).length;
+                            return (
+                                <button
+                                    type="button"
+                                    onClick={() => setIsPriceAlertModalOpen(true)}
+                                    className={cn(
+                                        "h-7 hidden sm:inline-flex landscape:inline-flex items-center justify-center gap-1.5 transition-all font-semibold rounded-lg shadow-sm border leading-none py-0 px-2 sm:px-2.5 text-xs active:scale-95 whitespace-nowrap shrink-0 cursor-pointer",
+                                        triggeredCount > 0
+                                            ? (triggeredAlert?.direction === 'above'
+                                                ? "bg-emerald-500 text-white border-emerald-500 hover:bg-emerald-400"
+                                                : "bg-rose-500 text-white border-rose-500 hover:bg-rose-400")
+                                            : alerts.length > 0
+                                                ? "bg-sky-500/15 text-sky-600 dark:text-sky-400 border-sky-500/40 hover:bg-sky-500/25"
+                                                : "bg-white dark:bg-card text-sky-600 dark:text-sky-400 hover:bg-sky-50 dark:hover:bg-sky-950/30 border-sky-200 dark:border-sky-800"
+                                    )}
+                                    title="Kursalarm für diesen Titel setzen oder verwalten"
+                                >
+                                    {triggeredCount > 0 ? <BellRing className="size-3.5 shrink-0 animate-bounce" /> : <Bell className="size-3.5 shrink-0" />}
+                                    <span>Alarm</span>
+                                    {alerts.length > 0 && (
+                                        <span className={cn(
+                                            "px-1.5 py-0.5 rounded-full text-xs font-bold leading-none tabular-nums",
+                                            triggeredCount > 0 ? "bg-white/20 text-white" : "bg-sky-500/20 text-sky-600 dark:text-sky-300"
+                                        )}>
+                                            {alerts.length}
+                                        </span>
+                                    )}
+                                </button>
+                            );
+                        })()}
                     </div>
 
-                    {/* Right group: In portrait mobile, Saison sits here so it wraps cleanly to Row 2 with Live-Kurs and Refresh */}
+                    {/* Right group: In portrait mobile, Saison + Alarm sit here so they wrap cleanly to Row 2 */}
                     <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                         {/* Saisonalität Button (Portrait mobile only: sits in right group on row 2) */}
                         <button
                             onClick={() => navigate(`/seasonality/${stock.symbol}`)}
-                            className="h-7 inline-flex sm:hidden landscape:hidden items-center justify-center gap-1.5 bg-white dark:bg-card text-violet-600 dark:text-violet-400 hover:bg-violet-50 dark:hover:bg-violet-950/30 transition-all font-semibold rounded-lg shadow-sm border border-violet-200 dark:border-violet-800 py-0 px-2 text-xs group active:scale-95 whitespace-nowrap shrink-0"
+                            className="h-7 inline-flex sm:hidden landscape:hidden items-center justify-center gap-1.5 bg-white dark:bg-card text-violet-600 dark:text-violet-400 hover:bg-violet-50 dark:hover:bg-violet-950/30 transition-all font-semibold rounded-lg shadow-sm border border-violet-200 dark:border-violet-800 py-0 px-2 text-xs group active:scale-95 whitespace-nowrap shrink-0 cursor-pointer"
                             title="Saisonalitätsanalyse"
                         >
                             <BarChart2 className="size-3.5 shrink-0" />
                             <span>Saison</span>
                         </button>
+
+                        {/* Kursalarm Button (Portrait mobile only) */}
+                        {(() => {
+                            const alerts = effectivePriceAlerts;
+                            const triggeredAlert = alerts.find((a: any) => isPriceAlertTriggered(a, stock.currentPrice));
+                            const triggeredCount = alerts.filter((a: any) => isPriceAlertTriggered(a, stock.currentPrice)).length;
+                            return (
+                                <button
+                                    type="button"
+                                    onClick={() => setIsPriceAlertModalOpen(true)}
+                                    className={cn(
+                                        "h-7 inline-flex sm:hidden landscape:hidden items-center justify-center gap-1 transition-all font-semibold rounded-lg shadow-sm border leading-none py-0 px-2 text-xs active:scale-95 whitespace-nowrap shrink-0 cursor-pointer",
+                                        triggeredCount > 0
+                                            ? (triggeredAlert?.direction === 'above'
+                                                ? "bg-emerald-500 text-white border-emerald-500"
+                                                : "bg-rose-500 text-white border-rose-500")
+                                            : alerts.length > 0
+                                                ? "bg-sky-500/15 text-sky-600 dark:text-sky-400 border-sky-500/40"
+                                                : "bg-white dark:bg-card text-sky-600 dark:text-sky-400 border-sky-200 dark:border-sky-800"
+                                    )}
+                                    title="Kursalarm setzen oder verwalten"
+                                >
+                                    {triggeredCount > 0 ? <BellRing className="size-3.5 shrink-0" /> : <Bell className="size-3.5 shrink-0" />}
+                                    <span>Alarm</span>
+                                    {alerts.length > 0 && (
+                                        <span className="font-mono font-bold tabular-nums">{alerts.length}</span>
+                                    )}
+                                </button>
+                            );
+                        })()}
 
                         <DelayedDataBadge
                             quoteDate={quoteDate || (stock.lastQuoteDate ? new Date(stock.lastQuoteDate) : null)}
@@ -1675,7 +1762,7 @@ export function StockDetail() {
             </div>
 
             {/* Price Chart (Kursverlauf) - Über ganze Breite */}
-            <div className="stock-detail-chart-card bg-card border border-border rounded-xl px-2 md:px-4 pt-3 md:pt-4 pb-2 md:pb-2.5 landscape:py-1.5 shadow-sm min-h-[360px] landscape:min-h-0 h-auto flex flex-col w-full mb-6 overflow-hidden isolate relative z-0">
+            <div className="stock-detail-chart-card bg-card dark:bg-[#080d1a] border border-border dark:border-slate-800/90 rounded-xl px-2 md:px-4 pt-3 md:pt-4 pb-2 md:pb-2.5 landscape:py-1.5 shadow-sm min-h-[360px] landscape:min-h-0 h-auto flex flex-col w-full mb-6 overflow-hidden isolate relative z-0">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-2 md:mb-3 landscape:mb-1.5 shrink-0 px-1 md:px-2">
                     {/* Left: Title */}
                     <div className="flex items-center gap-2">
@@ -1732,6 +1819,8 @@ export function StockDetail() {
                         purchases={position?.purchases}
                         sellLimit={stock.sellLimit}
                         buyLimit={valuationData.buyPrice || stock.targetPrice}
+                        priceAlerts={effectivePriceAlerts}
+                        onOpenPriceAlerts={() => setIsPriceAlertModalOpen(true)}
                         modelBuyPrice={valuationData.modelBuyPrice ?? undefined}
                         zone1Price={valuationData.supportZones?.find((z: any) => z.id === 'zone1')?.targetPrice}
                         fairValue={valuationData.fairValue || stock.fairValue}
@@ -2286,6 +2375,89 @@ export function StockDetail() {
                                         })()}
                                     </div>
                                 )}
+
+                                {/* Manuelle Kursalarme (unabhängig vom Kauflimit – auch für Krypto, Gold & Silber) */}
+                                {(() => {
+                                    const alerts = effectivePriceAlerts;
+                                    if (alerts.length === 0) {
+                                        return (
+                                            <div
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    setIsPriceAlertModalOpen(true);
+                                                }}
+                                                className="flex justify-between items-center py-1 md:py-1.5 landscape:py-0.5 text-xs sm:text-sm cursor-pointer hover:bg-sky-500/10 -mx-1.5 px-1.5 rounded transition-colors"
+                                                title="Unabhängigen Kursalarm setzen (lässt dein Kauflimit unverändert)"
+                                            >
+                                                <div className="flex items-center gap-2 min-w-0">
+                                                    <span className="w-28 shrink-0 text-muted-foreground">Kursalarm</span>
+                                                    <span className="h-6 px-2 py-0 inline-flex items-center justify-center gap-1 text-xs leading-none font-semibold rounded border border-sky-500/35 bg-sky-500/10 text-sky-600 dark:text-sky-400 whitespace-nowrap">
+                                                        <Bell className="size-3 shrink-0" />
+                                                        <span>+ Alarm setzen</span>
+                                                    </span>
+                                                </div>
+                                                <span className="text-muted-foreground font-medium tabular-nums shrink-0">-</span>
+                                            </div>
+                                        );
+                                    }
+                                    return alerts.map((alert: any) => {
+                                        const triggered = isPriceAlertTriggered(alert, stock.currentPrice);
+                                        const distPct = getPriceAlertDistancePct(alert, stock.currentPrice);
+                                        const isAbove = alert.direction === 'above';
+                                        return (
+                                            <div
+                                                key={alert.id}
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    setIsPriceAlertModalOpen(true);
+                                                }}
+                                                className={cn(
+                                                    "flex justify-between items-center py-1 md:py-1.5 landscape:py-0.5 text-xs sm:text-sm cursor-pointer -mx-1.5 px-1.5 rounded transition-colors",
+                                                    triggered
+                                                        ? (isAbove ? "bg-emerald-500/15 hover:bg-emerald-500/20" : "bg-rose-500/15 hover:bg-rose-500/20")
+                                                        : (isAbove ? "hover:bg-emerald-500/10" : "hover:bg-rose-500/10")
+                                                )}
+                                                title={alert.note ? `Kursalarm · ${alert.note} · Klick zum Bearbeiten` : 'Kursalarm bearbeiten oder neuen Alarm hinzufügen'}
+                                            >
+                                                <div className="flex items-center gap-2 min-w-0">
+                                                    <span className="w-28 shrink-0 text-muted-foreground">Kursalarm</span>
+                                                    <span className={cn(
+                                                        unifiedPillBase,
+                                                        triggered
+                                                            ? (isAbove ? "bg-emerald-500 text-white border-emerald-500" : "bg-rose-500 text-white border-rose-500")
+                                                            : isAbove
+                                                                ? "text-emerald-800 dark:text-emerald-300 bg-emerald-500/15 border-emerald-500/35"
+                                                                : "text-rose-800 dark:text-rose-300 bg-rose-500/15 border-rose-500/35"
+                                                    )}>
+                                                        {triggered ? <BellRing className="size-3 shrink-0" /> : <Bell className="size-3 shrink-0" />}
+                                                        <span>{isAbove ? 'Steigt über ≥' : 'Fällt unter ≤'}</span>
+                                                    </span>
+                                                    {triggered ? (
+                                                        <span className={cn(
+                                                            "text-xs font-bold whitespace-nowrap",
+                                                            isAbove ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"
+                                                        )}>
+                                                            Erreicht
+                                                        </span>
+                                                    ) : distPct !== null ? (
+                                                        <span className={cn(
+                                                            "text-xs font-mono font-semibold tabular-nums whitespace-nowrap",
+                                                            isAbove ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"
+                                                        )}>
+                                                            Noch {distPct > 0 ? '+' : ''}{distPct.toFixed(1)} %
+                                                        </span>
+                                                    ) : null}
+                                                </div>
+                                                <span className={cn(
+                                                    "font-semibold tabular-nums shrink-0",
+                                                    isAbove ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"
+                                                )}>
+                                                    {formatCurrency(alert.targetPrice, stock.currency, false)}
+                                                </span>
+                                            </div>
+                                        );
+                                    });
+                                })()}
 
                                 {/* Trennlinie zwischen gesetzten Limiten und DCF-Bewertungsmodell */}
                                 <div className="my-1.5 h-px bg-slate-400/25 dark:bg-slate-500/30" />
@@ -3487,6 +3659,18 @@ export function StockDetail() {
                     />
                 );
             })()}
+            <StockPriceAlertModal
+                isOpen={isPriceAlertModalOpen}
+                onClose={() => setIsPriceAlertModalOpen(false)}
+                stock={stock}
+                isVirtual={!stockFromContext}
+                zone2MidPrice={(() => {
+                    const z2 = valuationData.supportZones?.find((z: any) => z.id === 'zone2');
+                    if (!z2) return undefined;
+                    if (z2.minPrice && z2.maxPrice) return (z2.minPrice + z2.maxPrice) / 2;
+                    return z2.targetPrice;
+                })()}
+            />
         </div >
     );
 }

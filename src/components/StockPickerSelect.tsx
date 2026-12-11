@@ -293,7 +293,7 @@ export function StockPickerSelect({
                         ))}
                     </div>
 
-                    <div className="max-h-96 overflow-y-auto divide-y divide-border">
+                    <div className="max-h-[45dvh] sm:max-h-96 overflow-y-auto divide-y divide-border">
                         {groups.length === 0 ? (
                             <div className="px-3 py-6 text-xs text-muted-foreground text-center">
                                 Keine Treffer in Beständen und Watchlists
