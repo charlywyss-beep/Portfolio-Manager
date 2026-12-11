@@ -1968,13 +1968,13 @@ export function PriceHistoryChart({
         const delta = highVal - lowVal;
 
         const ratios = [
-            { ratio: 0.000, label: '0.0%', name: 'Hoch', color: '#10b981', dash: '3 3' },
-            { ratio: 0.236, label: '23.6%', name: '', color: '#06b6d4', dash: '2 2' },
-            { ratio: 0.382, label: '38.2%', name: '', color: '#38bdf8', dash: '2 2' },
-            { ratio: 0.500, label: '50.0%', name: 'Mitte', color: '#a855f7', dash: '3 3' },
-            { ratio: 0.618, label: '61.8%', name: 'Goldener Schnitt', color: '#eab308', dash: '2 2' },
-            { ratio: 0.786, label: '78.6%', name: 'Support', color: '#f472b6', dash: '2 2' },
-            { ratio: 1.000, label: '100.0%', name: 'Tief', color: '#f87171', dash: '3 3' }
+            { ratio: 0.000, label: '0.0%', name: 'Hoch', color: '#10b981', dash: '2 3' },
+            { ratio: 0.236, label: '23.6%', name: '', color: '#06b6d4', dash: '2 3' },
+            { ratio: 0.382, label: '38.2%', name: '', color: '#38bdf8', dash: '2 3' },
+            { ratio: 0.500, label: '50.0%', name: 'Mitte', color: '#a855f7', dash: '2 3' },
+            { ratio: 0.618, label: '61.8%', name: 'Φ', color: '#eab308', dash: '2 3' },
+            { ratio: 0.786, label: '78.6%', name: 'Support', color: '#f472b6', dash: '2 3' },
+            { ratio: 1.000, label: '100.0%', name: 'Tief', color: '#f87171', dash: '2 3' }
         ];
 
         const levels = ratios.map(r => {
@@ -1994,6 +1994,60 @@ export function PriceHistoryChart({
             isFromMeasurement: !!measurement
         };
     }, [showFibonacci, isFullscreen, measurement, maxPoint, minPoint, formatCurrency, displayCurrency]);
+
+    // Split-Linien bei Überdeckung zwischen Fibonacci (links) und Strategie-/Alarm-Linien (rechts):
+    // Liegen eine Fibo-Linie und eine rechte Linie enger als 1.6 % der Chart-Höhe beieinander,
+    // läuft die Fibo-Linie sauber von links bis zur Mitte und die Strategie-Linie ab der Mitte nach rechts.
+    const { isStrategySplitRight, isFiboSplitLeft } = useMemo(() => {
+        const span = domainMax - domainMin;
+        const threshold = span > 0 ? span * 0.016 : 0;
+        const fiboPrices = (fibonacciData?.levels || []).map(l => l.price);
+        const rightPrices: number[] = [];
+        const addIfVis = (p?: number | null) => {
+            if (typeof p === 'number' && Number.isFinite(p) && p > 0 && p >= domainMin && p <= domainMax) {
+                rightPrices.push(p);
+            }
+        };
+        addIfVis(effectivePurchasePrice);
+        addIfVis(effectiveBuyLimit);
+        if (effectiveModelBuyPrice && (!effectiveBuyLimit || Math.abs(effectiveModelBuyPrice - effectiveBuyLimit) > 0.05)) {
+            addIfVis(effectiveModelBuyPrice);
+        }
+        addIfVis(zone1Shown);
+        addIfVis(effectiveFairValue);
+        if (selectedRange === '1D' && showPrePost && effectiveExtendedHours?.price) {
+            addIfVis(effectiveExtendedHours.price);
+        }
+        addIfVis(effectiveSellLimit);
+        for (const a of effectivePriceAlerts) {
+            addIfVis(a.effectivePrice);
+        }
+
+        return {
+            isStrategySplitRight: (price?: number | null) => {
+                if (!fibonacciData || !price || threshold <= 0) return false;
+                return fiboPrices.some(fp => Math.abs(price - fp) < threshold);
+            },
+            isFiboSplitLeft: (fiboPrice: number) => {
+                if (threshold <= 0 || rightPrices.length === 0) return false;
+                return rightPrices.some(rp => Math.abs(fiboPrice - rp) < threshold);
+            }
+        };
+    }, [
+        domainMin,
+        domainMax,
+        fibonacciData,
+        effectivePurchasePrice,
+        effectiveBuyLimit,
+        effectiveModelBuyPrice,
+        zone1Shown,
+        effectiveFairValue,
+        selectedRange,
+        showPrePost,
+        effectiveExtendedHours,
+        effectiveSellLimit,
+        effectivePriceAlerts
+    ]);
 
     const measureBannerElement = isMeasureMode ? (
         <div className={cn(
@@ -3935,13 +3989,15 @@ export function PriceHistoryChart({
                             {!isCompareActive && (
                                 <>
                             {/* 1. Kaufpreis (Ø Kauf) - Prominent in Weiß (neutral & unabhängig von Bewertung) */}
-                            {effectivePurchasePrice && effectivePurchasePrice >= domainMin && effectivePurchasePrice <= domainMax && (
+                            {effectivePurchasePrice && effectivePurchasePrice >= domainMin && effectivePurchasePrice <= domainMax && (() => {
+                                const splitRight = isStrategySplitRight(effectivePurchasePrice);
+                                return (
                                 <ReferenceLine
                                     y={effectivePurchasePrice}
-                                    stroke="#ffffff"
+                                    stroke={splitRight ? "transparent" : "#ffffff"}
                                     strokeWidth={2}
                                     strokeDasharray="6 4"
-                                    strokeOpacity={0.95}
+                                    strokeOpacity={splitRight ? 0 : 0.95}
                                     label={(props: any) => {
                                         const { viewBox } = props || {};
                                         if (!viewBox) return <g />;
@@ -3950,6 +4006,18 @@ export function PriceHistoryChart({
                                         const yOffset = rightLabelYOffsets.get('purchase') ?? -5;
                                         return (
                                             <g className="select-none pointer-events-none">
+                                                {splitRight && (
+                                                    <line
+                                                        x1={x + width * 0.5 + 2}
+                                                        y1={y}
+                                                        x2={x + width}
+                                                        y2={y}
+                                                        stroke="#ffffff"
+                                                        strokeWidth={2}
+                                                        strokeDasharray="6 4"
+                                                        strokeOpacity={0.95}
+                                                    />
+                                                )}
                                                 <text
                                                     x={rightEdge}
                                                     y={y + yOffset}
@@ -3967,16 +4035,19 @@ export function PriceHistoryChart({
                                         );
                                     }}
                                 />
-                            )}
+                                );
+                            })()}
 
                             {/* 2. Kauflimit (Buy Limit) - Passt sich dynamisch der gewählten Sichtweise an */}
-                            {effectiveBuyLimit && effectiveBuyLimit >= domainMin && effectiveBuyLimit <= domainMax && (
+                            {effectiveBuyLimit && effectiveBuyLimit >= domainMin && effectiveBuyLimit <= domainMax && (() => {
+                                const splitRight = isStrategySplitRight(effectiveBuyLimit);
+                                return (
                                 <ReferenceLine
                                     y={effectiveBuyLimit}
-                                    stroke={buyLimitTheme.stroke}
+                                    stroke={splitRight ? "transparent" : buyLimitTheme.stroke}
                                     strokeWidth={2}
                                     strokeDasharray="5 3"
-                                    strokeOpacity={0.95}
+                                    strokeOpacity={splitRight ? 0 : 0.95}
                                     label={(props: any) => {
                                         const { viewBox } = props || {};
                                         if (!viewBox) return <g />;
@@ -3985,6 +4056,18 @@ export function PriceHistoryChart({
                                         const yOffset = rightLabelYOffsets.get('buyLimit') ?? -5;
                                         return (
                                             <g className="select-none pointer-events-none">
+                                                {splitRight && (
+                                                    <line
+                                                        x1={x + width * 0.5 + 2}
+                                                        y1={y}
+                                                        x2={x + width}
+                                                        y2={y}
+                                                        stroke={buyLimitTheme.stroke}
+                                                        strokeWidth={2}
+                                                        strokeDasharray="5 3"
+                                                        strokeOpacity={0.95}
+                                                    />
+                                                )}
                                                 <text
                                                     x={rightEdge}
                                                     y={y + yOffset}
@@ -4002,16 +4085,19 @@ export function PriceHistoryChart({
                                         );
                                     }}
                                 />
-                            )}
+                                );
+                            })()}
 
                             {/* 3. Modell-Kaufpreis (z. B. Kaufpreis Sicherheit A) - Passt sich dynamisch an, wenn ein manuelles Kauflimit aktiv ist */}
-                            {effectiveModelBuyPrice && effectiveModelBuyPrice >= domainMin && effectiveModelBuyPrice <= domainMax && (!effectiveBuyLimit || Math.abs(effectiveModelBuyPrice - effectiveBuyLimit) > 0.05) && (
+                            {effectiveModelBuyPrice && effectiveModelBuyPrice >= domainMin && effectiveModelBuyPrice <= domainMax && (!effectiveBuyLimit || Math.abs(effectiveModelBuyPrice - effectiveBuyLimit) > 0.05) && (() => {
+                                const splitRight = isStrategySplitRight(effectiveModelBuyPrice);
+                                return (
                                 <ReferenceLine
                                     y={effectiveModelBuyPrice}
-                                    stroke={fvTheme.stroke}
+                                    stroke={splitRight ? "transparent" : fvTheme.stroke}
                                     strokeWidth={1.8}
                                     strokeDasharray="4 3"
-                                    strokeOpacity={0.9}
+                                    strokeOpacity={splitRight ? 0 : 0.9}
                                     label={(props: any) => {
                                         const { viewBox } = props || {};
                                         if (!viewBox) return <g />;
@@ -4020,6 +4106,18 @@ export function PriceHistoryChart({
                                         const yOffset = rightLabelYOffsets.get('modelBuy') ?? -5;
                                         return (
                                             <g className="select-none pointer-events-none">
+                                                {splitRight && (
+                                                    <line
+                                                        x1={x + width * 0.5 + 2}
+                                                        y1={y}
+                                                        x2={x + width}
+                                                        y2={y}
+                                                        stroke={fvTheme.stroke}
+                                                        strokeWidth={1.8}
+                                                        strokeDasharray="4 3"
+                                                        strokeOpacity={0.9}
+                                                    />
+                                                )}
                                                 <text
                                                     x={rightEdge}
                                                     y={y + yOffset}
@@ -4037,17 +4135,20 @@ export function PriceHistoryChart({
                                         );
                                     }}
                                 />
-                            )}
+                                );
+                            })()}
 
                             {/* 5. Zone 1 · 1. Tranche (Mitte der ersten Kaufzone) */}
                             {effectiveZone1Price && effectiveZone1Price >= domainMin && effectiveZone1Price <= domainMax
-                                && (!effectiveBuyLimit || Math.abs(effectiveZone1Price - effectiveBuyLimit) > 0.05) && (
+                                && (!effectiveBuyLimit || Math.abs(effectiveZone1Price - effectiveBuyLimit) > 0.05) && (() => {
+                                const splitRight = isStrategySplitRight(effectiveZone1Price);
+                                return (
                                 <ReferenceLine
                                     y={effectiveZone1Price}
-                                    stroke="#14b8a6"
+                                    stroke={splitRight ? "transparent" : "#14b8a6"}
                                     strokeWidth={1.8}
                                     strokeDasharray="2 3"
-                                    strokeOpacity={0.95}
+                                    strokeOpacity={splitRight ? 0 : 0.95}
                                     label={(props: any) => {
                                         const { viewBox } = props || {};
                                         if (!viewBox) return <g />;
@@ -4056,6 +4157,18 @@ export function PriceHistoryChart({
                                         const yOffset = rightLabelYOffsets.get('zone1') ?? -5;
                                         return (
                                             <g className="select-none pointer-events-none">
+                                                {splitRight && (
+                                                    <line
+                                                        x1={x + width * 0.5 + 2}
+                                                        y1={y}
+                                                        x2={x + width}
+                                                        y2={y}
+                                                        stroke="#14b8a6"
+                                                        strokeWidth={1.8}
+                                                        strokeDasharray="2 3"
+                                                        strokeOpacity={0.95}
+                                                    />
+                                                )}
                                                 <text
                                                     x={rightEdge}
                                                     y={y + yOffset}
@@ -4073,16 +4186,19 @@ export function PriceHistoryChart({
                                         );
                                     }}
                                 />
-                            )}
+                                );
+                            })()}
 
                             {/* 4. Fairer Wert (Fair Value) - Passt sich dynamisch der gewählten Sichtweise an */}
-                            {effectiveFairValue && effectiveFairValue >= domainMin && effectiveFairValue <= domainMax && (
+                            {effectiveFairValue && effectiveFairValue >= domainMin && effectiveFairValue <= domainMax && (() => {
+                                const splitRight = isStrategySplitRight(effectiveFairValue);
+                                return (
                                 <ReferenceLine
                                     y={effectiveFairValue}
-                                    stroke={fvTheme.stroke}
+                                    stroke={splitRight ? "transparent" : fvTheme.stroke}
                                     strokeWidth={1.8}
                                     strokeDasharray="4 4"
-                                    strokeOpacity={0.95}
+                                    strokeOpacity={splitRight ? 0 : 0.95}
                                     label={(props: any) => {
                                         const { viewBox } = props || {};
                                         if (!viewBox) return <g />;
@@ -4091,6 +4207,18 @@ export function PriceHistoryChart({
                                         const yOffset = rightLabelYOffsets.get('fairValue') ?? -5;
                                         return (
                                             <g className="select-none pointer-events-none">
+                                                {splitRight && (
+                                                    <line
+                                                        x1={x + width * 0.5 + 2}
+                                                        y1={y}
+                                                        x2={x + width}
+                                                        y2={y}
+                                                        stroke={fvTheme.stroke}
+                                                        strokeWidth={1.8}
+                                                        strokeDasharray="4 4"
+                                                        strokeOpacity={0.95}
+                                                    />
+                                                )}
                                                 <text
                                                     x={rightEdge}
                                                     y={y + yOffset}
@@ -4108,7 +4236,8 @@ export function PriceHistoryChart({
                                         );
                                     }}
                                 />
-                            )}
+                                );
+                            })()}
 
                             {/* 5. Vorbörse / Nachbörse Referenzlinie (1D wenn Vor-/Nachbörse aktiv) */}
                             {selectedRange === '1D' && showPrePost && effectiveExtendedHours && effectiveExtendedHours.price && effectiveExtendedHours.price >= domainMin && effectiveExtendedHours.price <= domainMax && (
@@ -4182,11 +4311,14 @@ export function PriceHistoryChart({
                                     />
                                 </Fragment>
                             ))}
-                            {effectiveSellLimit && (
+                            {effectiveSellLimit && (() => {
+                                const splitRight = isStrategySplitRight(effectiveSellLimit);
+                                return (
                                 <ReferenceLine
                                     y={effectiveSellLimit}
-                                    stroke="#dc2626"
+                                    stroke={splitRight ? "transparent" : "#dc2626"}
                                     strokeDasharray="3 3"
+                                    strokeOpacity={splitRight ? 0 : 1}
                                     label={(props: any) => {
                                         const { viewBox } = props || {};
                                         if (!viewBox) return <g />;
@@ -4195,6 +4327,17 @@ export function PriceHistoryChart({
                                         const yOffset = rightLabelYOffsets.get('sellLimit') ?? -5;
                                         return (
                                             <g className="select-none pointer-events-none">
+                                                {splitRight && (
+                                                    <line
+                                                        x1={x + width * 0.5 + 2}
+                                                        y1={y}
+                                                        x2={x + width}
+                                                        y2={y}
+                                                        stroke="#dc2626"
+                                                        strokeWidth={1.5}
+                                                        strokeDasharray="3 3"
+                                                    />
+                                                )}
                                                 <text
                                                     x={rightEdge}
                                                     y={y + yOffset}
@@ -4212,7 +4355,8 @@ export function PriceHistoryChart({
                                         );
                                     }}
                                 />
-                            )}
+                                );
+                            })()}
 
                             {/* Manuelle Kursalarme (unabhängig vom Kauflimit – eigene Farben & Strich-Punkt-Muster: Steigt über = Smaragdgrün, Fällt unter = Korall-Rose) */}
                             {effectivePriceAlerts.map((alert) => {
@@ -4225,14 +4369,16 @@ export function PriceHistoryChart({
                                     ? (alert.triggered ? '#4ade80' : '#34d399')
                                     : (alert.triggered ? '#fda4af' : '#fb7185');
                                 const dirSymbol = isAbove ? '≥' : '≤';
+                                const splitRight = isStrategySplitRight(alert.effectivePrice);
+                                const alertStrokeWidth = alert.triggered ? 2.4 : 1.9;
                                 return (
                                     <ReferenceLine
                                         key={`price-alert-${alert.id}`}
                                         y={alert.effectivePrice}
-                                        stroke={strokeColor}
-                                        strokeWidth={alert.triggered ? 2.4 : 1.9}
+                                        stroke={splitRight ? "transparent" : strokeColor}
+                                        strokeWidth={alertStrokeWidth}
                                         strokeDasharray="8 3 2 3"
-                                        strokeOpacity={0.95}
+                                        strokeOpacity={splitRight ? 0 : 0.95}
                                         label={(props: any) => {
                                             const { viewBox } = props || {};
                                             if (!viewBox) return <g />;
@@ -4241,6 +4387,18 @@ export function PriceHistoryChart({
                                             const yOffset = rightLabelYOffsets.get(`alert:${alert.id}`) ?? -5;
                                             return (
                                                 <g className="select-none pointer-events-none">
+                                                    {splitRight && (
+                                                        <line
+                                                            x1={x + width * 0.5 + 2}
+                                                            y1={y}
+                                                            x2={x + width}
+                                                            y2={y}
+                                                            stroke={strokeColor}
+                                                            strokeWidth={alertStrokeWidth}
+                                                            strokeDasharray="8 3 2 3"
+                                                            strokeOpacity={0.95}
+                                                        />
+                                                    )}
                                                     <text
                                                         x={rightEdge}
                                                         y={y + yOffset}
@@ -4352,21 +4510,36 @@ export function PriceHistoryChart({
                                     strokeOpacity={0.7}
                                 />
                             )}
-                            {/* Fibonacci Retracements */}
-                            {fibonacciData && fibonacciData.levels.map((level) => (
+                            {/* Fibonacci Retracements (komplett einheitlich fein gepunktet; Split-Linie links bis Mitte bei Überdeckung) */}
+                            {fibonacciData && fibonacciData.levels.map((level) => {
+                                const splitLeft = isFiboSplitLeft(level.price);
+                                const fiboStrokeWidth = 1.2;
+                                return (
                                 <ReferenceLine
                                     key={`fibo-${level.label}`}
                                     y={level.price}
-                                    stroke={level.color}
+                                    stroke={splitLeft ? "transparent" : level.color}
                                     strokeDasharray={level.dash}
-                                    strokeWidth={level.ratio === 0.618 || level.ratio === 0.786 ? 1.5 : 1}
-                                    strokeOpacity={0.85}
+                                    strokeWidth={fiboStrokeWidth}
+                                    strokeOpacity={splitLeft ? 0 : 0.78}
                                     label={(props: any) => {
                                         const { viewBox } = props || {};
                                         if (!viewBox) return <g />;
-                                        const { x, y } = viewBox;
+                                        const { x, y, width } = viewBox;
                                         return (
                                             <g className="select-none pointer-events-none">
+                                                {splitLeft && (
+                                                    <line
+                                                        x1={x}
+                                                        y1={y}
+                                                        x2={x + width * 0.5 - 2}
+                                                        y2={y}
+                                                        stroke={level.color}
+                                                        strokeWidth={fiboStrokeWidth}
+                                                        strokeDasharray={level.dash}
+                                                        strokeOpacity={0.78}
+                                                    />
+                                                )}
                                                 <text
                                                     x={x + 6}
                                                     y={y - 5}
@@ -4377,13 +4550,22 @@ export function PriceHistoryChart({
                                                     fontSize={12}
                                                     fontWeight={700}
                                                 >
-                                                    Fibo {level.label}{level.name ? ` ${level.name}` : ''} · {level.formattedPrice}
+                                                    {level.name === 'Φ' ? (
+                                                        <>
+                                                            Fibo {level.label}
+                                                            <tspan dx={6} fontSize={15} fontFamily="Georgia, Cambria, serif" fontWeight={900}>Φ</tspan>
+                                                            <tspan dx={4}>· {level.formattedPrice}</tspan>
+                                                        </>
+                                                    ) : (
+                                                        <>Fibo {level.label}{level.name ? ` ${level.name}` : ''} · {level.formattedPrice}</>
+                                                    )}
                                                 </text>
                                             </g>
                                         );
                                     }}
                                 />
-                            ))}
+                                );
+                            })}
                             </>
                             )}
                             <Tooltip
