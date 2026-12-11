@@ -188,7 +188,7 @@ export function BottomingPhaseCard({
     return (
         <div
             className={cn(
-                "bg-card border border-border border-l-4 rounded-xl shadow-sm transition-all",
+                "bg-card border border-border border-l-4 rounded-xl shadow-sm transition-all overflow-hidden break-words",
                 theme.accentBorder,
                 isCompact ? "p-3 space-y-2.5" : "p-4 md:p-5 space-y-3",
                 className
@@ -254,11 +254,14 @@ export function BottomingPhaseCard({
                             )}
                             title={item.label}
                         >
-                            <span className={cn("truncate", isCompact ? "hidden sm:inline" : "hidden md:inline")}>
+                            <span className={cn("truncate", isCompact ? "hidden md:inline" : "hidden md:inline")}>
                                 {item.label}
                             </span>
-                            <span className={cn("truncate", isCompact ? "sm:hidden" : "md:hidden")}>
+                            <span className="hidden sm:inline md:hidden truncate">
                                 {item.shortLabel}
+                            </span>
+                            <span className="sm:hidden font-mono font-bold">
+                                {item.step}
                             </span>
                         </div>
                     );
@@ -294,7 +297,7 @@ export function BottomingPhaseCard({
                     </div>
                 )}
 
-                <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <div className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                     <span className="text-muted-foreground">Korrektur-Tief:</span>
                     <span className="font-mono font-bold text-foreground tabular-nums">
                         {formatCurrency(analysis.lowPrice, displayCurrency, false)}

@@ -1520,14 +1520,21 @@ function WatchlistTable({
                                             <button
                                                 type="button"
                                                 onClick={() => onOpenFairValue(stock)}
-                                                className="inline-flex flex-col items-center xl:items-end justify-center gap-0.5 px-1.5 py-1 -mx-1.5 -my-1 rounded-lg hover:bg-muted/70 transition-colors cursor-pointer text-center xl:text-right"
+                                                className={cn(
+                                                    "inline-flex flex-col items-end justify-center gap-0.5 px-1 xl:px-1.5 py-1 xl:-mx-1.5 -my-1 rounded-lg hover:bg-muted/70 transition-colors cursor-pointer text-right",
+                                                    effectiveTargetPrice && "w-full max-w-[152px] xl:w-auto xl:max-w-none"
+                                                )}
                                                 title={effectiveTargetPrice
                                                     ? `${limitBadge.title} · Im Fairen-Wert-Rechner öffnen`
                                                     : 'Kauflimit im Fairen-Wert-Rechner setzen'}
                                             >
-                                                <div className="inline-flex items-center justify-center xl:justify-end gap-1.5">
-                                                    {isUnderTarget && (
-                                                        <div className="size-2 rounded-full bg-green-500 animate-pulse shrink-0" title="Limit erreicht!" />
+                                                <div className="inline-flex items-center justify-end gap-1 sm:gap-1.5 w-full">
+                                                    {effectiveTargetPrice && (
+                                                        <span className="w-2 flex items-center justify-center shrink-0">
+                                                            {isUnderTarget && (
+                                                                <span className="size-2 rounded-full bg-green-500 animate-pulse block" title="Limit erreicht!" />
+                                                            )}
+                                                        </span>
                                                     )}
                                                     {effectiveTargetPrice && (
                                                         <span
@@ -1540,8 +1547,8 @@ function WatchlistTable({
                                                         </span>
                                                     )}
                                                     <span className={cn(
-                                                        "font-bold tabular-nums text-[15px] xl:text-sm whitespace-nowrap leading-tight",
-                                                        effectiveTargetPrice && "xl:min-w-[98px] xl:text-right",
+                                                        "font-bold tabular-nums text-sm sm:text-[15px] xl:text-sm whitespace-nowrap leading-tight",
+                                                        effectiveTargetPrice && "flex-1 xl:flex-none xl:min-w-[98px] text-right",
                                                         isUnderTarget ? "text-green-600 dark:text-green-400" : "text-foreground"
                                                     )}>
                                                         {effectiveTargetPrice ? formatCurrency(effectiveTargetPrice, stock.currency, false) : '-'}
@@ -1549,7 +1556,7 @@ function WatchlistTable({
                                                 </div>
                                                 {buyGap !== null && (
                                                     <span className={cn(
-                                                        "text-xs font-semibold whitespace-nowrap leading-tight",
+                                                        "text-xs font-semibold whitespace-nowrap leading-tight tabular-nums",
                                                         buyGap <= 0 ? "text-green-600 dark:text-green-400 font-bold" : "text-red-500 dark:text-red-400"
                                                     )}>
                                                         Gap: {buyGap > 0 ? '+' : ''}{buyGap.toFixed(1)}%
@@ -1580,14 +1587,21 @@ function WatchlistTable({
                                             <button
                                                 type="button"
                                                 onClick={() => onOpenFairValue(stock)}
-                                                className="inline-flex flex-col items-center xl:items-end justify-center gap-0.5 px-1.5 py-1 -mx-1.5 -my-1 rounded-lg hover:bg-muted/70 transition-colors cursor-pointer text-center xl:text-right"
+                                                className={cn(
+                                                    "inline-flex flex-col items-end justify-center gap-0.5 px-1 xl:px-1.5 py-1 xl:-mx-1.5 -my-1 rounded-lg hover:bg-muted/70 transition-colors cursor-pointer text-right",
+                                                    effectiveSellLimit && "w-full max-w-[152px] xl:w-auto xl:max-w-none"
+                                                )}
                                                 title={effectiveSellLimit
                                                     ? `${sellBadge.title} · Im Fairen-Wert-Rechner öffnen`
                                                     : 'Verkaufslimit im Fairen-Wert-Rechner setzen'}
                                             >
-                                                <div className="inline-flex items-center justify-center xl:justify-end gap-1.5">
-                                                    {isOverSell && (
-                                                        <div className="size-2.5 rounded-full bg-green-500 animate-pulse shrink-0" title="Verkaufslimit erreicht!" />
+                                                <div className="inline-flex items-center justify-end gap-1 sm:gap-1.5 w-full">
+                                                    {effectiveSellLimit && (
+                                                        <span className="w-2 flex items-center justify-center shrink-0">
+                                                            {isOverSell && (
+                                                                <span className="size-2 rounded-full bg-green-500 animate-pulse block" title="Verkaufslimit erreicht!" />
+                                                            )}
+                                                        </span>
                                                     )}
                                                     {effectiveSellLimit && (
                                                         <span
@@ -1600,8 +1614,8 @@ function WatchlistTable({
                                                         </span>
                                                     )}
                                                     <span className={cn(
-                                                        "font-bold tabular-nums text-[15px] xl:text-sm whitespace-nowrap leading-tight",
-                                                        effectiveSellLimit && "xl:min-w-[98px] xl:text-right",
+                                                        "font-bold tabular-nums text-sm sm:text-[15px] xl:text-sm whitespace-nowrap leading-tight",
+                                                        effectiveSellLimit && "flex-1 xl:flex-none xl:min-w-[98px] text-right",
                                                         isOverSell ? "text-green-600 dark:text-green-400" : "text-foreground"
                                                     )}>
                                                         {effectiveSellLimit ? formatCurrency(effectiveSellLimit, stock.currency, false) : '-'}
@@ -1609,7 +1623,7 @@ function WatchlistTable({
                                                 </div>
                                                 {sellGap !== null && (
                                                     <span className={cn(
-                                                        "text-xs font-semibold whitespace-nowrap leading-tight",
+                                                        "text-xs font-semibold whitespace-nowrap leading-tight tabular-nums",
                                                         sellGap >= 0 ? "text-green-600 dark:text-green-400 font-bold" : "text-muted-foreground"
                                                     )}>
                                                         Gap: {sellGap > 0 ? '+' : ''}{sellGap.toFixed(1)}%

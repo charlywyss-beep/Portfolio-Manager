@@ -143,10 +143,10 @@ export const renderCompareQuickFormula = (scrollToItem: (id: string) => void) =>
                     <span className="size-5 rounded-full bg-sky-600 group-hover:bg-sky-500 text-white text-xs font-bold inline-flex items-center justify-center shrink-0 mt-0.5 transition-colors">5</span>
                     <div className="min-w-0 flex-1">
                         <div className="font-bold text-foreground group-hover:text-sky-600 dark:group-hover:text-sky-300 transition-colors">Abstand &amp; Mauszeiger ablesen (neutral, kein Verlust!)</div>
-                        <div>
-                            <span className="whitespace-nowrap"><strong className="text-foreground">Abstand +:</strong> Hauptkurve liegt vorn</span>
+                        <div className="break-words">
+                            <span><strong className="text-foreground">Abstand +:</strong> Hauptkurve liegt vorn</span>
                             <span className="mx-1.5 text-muted-foreground/60">·</span>
-                            <span className="whitespace-nowrap"><strong className="text-foreground">Abstand −:</strong> Vergleichslinie liegt vorn (<code className="px-1 py-0.5 rounded bg-muted font-mono text-xs text-foreground">ES=F</code> prüfen)</span>
+                            <span><strong className="text-foreground">Abstand −:</strong> Vergleichslinie liegt vorn (<code className="px-1 py-0.5 rounded bg-muted font-mono text-xs text-foreground">ES=F</code> prüfen)</span>
                         </div>
                     </div>
                     <span className="text-xs font-semibold text-sky-600/70 dark:text-sky-300/70 group-hover:text-sky-500 shrink-0 mt-0.5">↓</span>
@@ -162,12 +162,12 @@ export const renderCompareQuickFormula = (scrollToItem: (id: string) => void) =>
                     <span className="size-5 rounded-full bg-sky-600 group-hover:bg-sky-500 text-white text-xs font-bold inline-flex items-center justify-center shrink-0 mt-0.5 transition-colors">6</span>
                     <div className="min-w-0 flex-1">
                         <div className="font-bold text-foreground group-hover:text-sky-600 dark:group-hover:text-sky-300 transition-colors">Schweizer Morgen-Zeitplan (Mo–Fr)</div>
-                        <div>
-                            <span className="whitespace-nowrap">Tokio <code className="px-1 py-0.5 rounded bg-muted font-mono text-xs text-foreground">01:00–07:30</code> (beste Zeit <code className="px-1 py-0.5 rounded bg-muted font-mono text-xs text-foreground">06:45–07:30</code>)</span>
+                        <div className="break-words">
+                            <span>Tokio <code className="px-1 py-0.5 rounded bg-muted font-mono text-xs text-foreground">01:00–07:30</code> (beste Zeit <code className="px-1 py-0.5 rounded bg-muted font-mono text-xs text-foreground">06:45–07:30</code>)</span>
                             <span className="mx-1.5 text-muted-foreground/60">·</span>
-                            <span className="whitespace-nowrap">SIX <code className="px-1 py-0.5 rounded bg-muted font-mono text-xs text-foreground">09:00</code></span>
+                            <span>SIX <code className="px-1 py-0.5 rounded bg-muted font-mono text-xs text-foreground">09:00</code></span>
                             <span className="mx-1.5 text-muted-foreground/60">·</span>
-                            <span className="whitespace-nowrap">USA <code className="px-1 py-0.5 rounded bg-muted font-mono text-xs text-foreground">15:30</code></span>
+                            <span>USA <code className="px-1 py-0.5 rounded bg-muted font-mono text-xs text-foreground">15:30</code></span>
                         </div>
                     </div>
                     <span className="text-xs font-semibold text-sky-600/70 dark:text-sky-300/70 group-hover:text-sky-500 shrink-0 mt-0.5">↓</span>
@@ -183,12 +183,12 @@ export const renderCompareQuickFormula = (scrollToItem: (id: string) => void) =>
                     <span className="size-5 rounded-full bg-sky-600 group-hover:bg-sky-500 text-white text-xs font-bold inline-flex items-center justify-center shrink-0 mt-0.5 transition-colors">7</span>
                     <div className="min-w-0 flex-1">
                         <div className="font-bold text-foreground group-hover:text-sky-600 dark:group-hover:text-sky-300 transition-colors">24h-Praxisregel &amp; passende Ticker</div>
-                        <div>
-                            <span className="whitespace-nowrap">Morgens <code className="px-1 py-0.5 rounded bg-muted font-mono text-xs text-foreground">2559.T</code></span>
+                        <div className="break-words">
+                            <span>Morgens <code className="px-1 py-0.5 rounded bg-muted font-mono text-xs text-foreground">2559.T</code></span>
                             <span className="mx-1.5 text-muted-foreground/60">·</span>
-                            <span className="whitespace-nowrap"><code className="px-1 py-0.5 rounded bg-muted font-mono text-xs text-foreground">10:00–15:30</code> <code className="px-1 py-0.5 rounded bg-muted font-mono text-xs text-foreground">ES=F</code>/<code className="px-1 py-0.5 rounded bg-muted font-mono text-xs text-foreground">NQ=F</code></span>
+                            <span><code className="px-1 py-0.5 rounded bg-muted font-mono text-xs text-foreground">10:00–15:30</code> <code className="px-1 py-0.5 rounded bg-muted font-mono text-xs text-foreground">ES=F</code>/<code className="px-1 py-0.5 rounded bg-muted font-mono text-xs text-foreground">NQ=F</code></span>
                             <span className="mx-1.5 text-muted-foreground/60">·</span>
-                            <span className="whitespace-nowrap">Ab <code className="px-1 py-0.5 rounded bg-muted font-mono text-xs text-foreground">15:30</code> <code className="px-1 py-0.5 rounded bg-muted font-mono text-xs text-foreground">VT</code></span>
+                            <span>Ab <code className="px-1 py-0.5 rounded bg-muted font-mono text-xs text-foreground">15:30</code> <code className="px-1 py-0.5 rounded bg-muted font-mono text-xs text-foreground">VT</code></span>
                         </div>
                     </div>
                     <span className="text-xs font-semibold text-sky-600/70 dark:text-sky-300/70 group-hover:text-sky-500 shrink-0 mt-0.5">↓</span>

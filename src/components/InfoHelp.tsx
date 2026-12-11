@@ -16,7 +16,7 @@ function renderInlineCode(text: string, keyPrefix: string) {
             return (
                 <code
                     key={`${keyPrefix}-c-${cIdx}`}
-                    className="px-1 py-0.5 rounded bg-muted/90 border border-border/60 font-mono text-xs font-semibold text-foreground dark:text-slate-100 whitespace-nowrap"
+                    className="px-1 py-0.5 rounded bg-muted/90 border border-border/60 font-mono text-xs font-semibold text-foreground dark:text-slate-100 break-words"
                 >
                     {cp.slice(1, -1)}
                 </code>
@@ -140,29 +140,29 @@ export function InfoHelp({ title, items, header, footer, trigger, buttonClassNam
             </button>
             {open && createPortal(
                 <div
-                    className="fixed inset-0 z-[100000] flex items-center justify-center bg-black/60 p-4"
+                    className="fixed inset-0 z-[100000] flex items-center justify-center bg-black/60 p-3 sm:p-4"
                     onClick={(ev) => { ev.stopPropagation(); setOpen(false); }}
                 >
                     <div
                         ref={modalRef}
-                        className="bg-card text-foreground border border-border rounded-xl shadow-2xl w-full max-w-lg sm:max-w-xl md:max-w-2xl max-h-[85vh] overflow-y-auto p-5 cursor-default"
+                        className="bg-card text-foreground border border-border rounded-xl shadow-2xl w-full max-w-[calc(100vw-1.5rem)] sm:max-w-xl md:max-w-2xl max-h-[85dvh] overflow-y-auto overflow-x-hidden p-4 sm:p-5 cursor-default break-words"
                         onClick={(ev) => ev.stopPropagation()}
                     >
-                        <div className="flex items-center justify-between gap-3 mb-4 pb-3 border-b border-border/70">
-                            <h4 className="font-bold text-lg flex items-center gap-2 leading-snug">
+                        <div className="flex items-start sm:items-center justify-between gap-2.5 mb-4 pb-3 border-b border-border/70">
+                            <h4 className="font-bold text-base sm:text-lg flex items-center gap-2 leading-snug min-w-0 break-words">
                                 <Info className="size-5 text-blue-500 shrink-0" />
-                                <span>Erklärung: {title}</span>
+                                <span className="min-w-0 break-words">Erklärung: {title}</span>
                             </h4>
                             <button
                                 type="button"
                                 onClick={() => setOpen(false)}
-                                className="px-2.5 py-1 rounded-lg text-sm font-semibold bg-muted hover:bg-muted/70 shrink-0 cursor-pointer"
+                                className="h-7 px-2.5 py-0 inline-flex items-center justify-center leading-none rounded-lg text-xs sm:text-sm font-semibold bg-muted hover:bg-muted/70 shrink-0 cursor-pointer"
                             >
                                 Schliessen
                             </button>
                         </div>
-                        {resolvedHeader && <div className="mb-4">{resolvedHeader}</div>}
-                        <dl className="space-y-4 text-sm">
+                        {resolvedHeader && <div className="mb-4 min-w-0 break-words">{resolvedHeader}</div>}
+                        <dl className="space-y-4 text-sm min-w-0">
                             {items.map((it) => {
                                 const isHighlighted = Boolean(it.id && highlightedId === it.id);
                                 return (
@@ -171,12 +171,12 @@ export function InfoHelp({ title, items, header, footer, trigger, buttonClassNam
                                         data-help-id={it.id}
                                         className={
                                             isHighlighted
-                                                ? "scroll-mt-3 pt-3.5 first:pt-2.5 border-t first:border-t-0 border-border/50 rounded-xl bg-sky-500/15 ring-1 ring-sky-500/50 px-3 pb-3 -mx-3 transition-all duration-300"
+                                                ? "scroll-mt-3 pt-3.5 first:pt-2.5 border-t first:border-t-0 border-border/50 rounded-xl bg-sky-500/15 ring-1 ring-sky-500/50 px-3 pb-3 -mx-2 sm:-mx-3 transition-all duration-300"
                                                 : "scroll-mt-3 pt-3.5 first:pt-0 border-t first:border-t-0 border-border/50 transition-all duration-300"
                                         }
                                     >
-                                        <dt className="font-bold text-foreground mb-1.5 flex items-center justify-between gap-2">
-                                            <span>{it.term}</span>
+                                        <dt className="font-bold text-foreground mb-1.5 flex items-center justify-between gap-2 min-w-0">
+                                            <span className="min-w-0 break-words">{it.term}</span>
                                             {hasJumpNav && it.id && (
                                                 <button
                                                     type="button"
@@ -188,14 +188,14 @@ export function InfoHelp({ title, items, header, footer, trigger, buttonClassNam
                                                 </button>
                                             )}
                                         </dt>
-                                        <dd className="text-muted-foreground leading-relaxed whitespace-pre-line">
+                                        <dd className="text-muted-foreground leading-relaxed whitespace-pre-line break-words [overflow-wrap:anywhere]">
                                             {typeof it.text === 'string' ? renderFormattedHelpText(it.text) : it.text}
                                         </dd>
                                     </div>
                                 );
                             })}
                         </dl>
-                        {footer && <div className="mt-4 pt-3 border-t border-border text-sm text-muted-foreground">{footer}</div>}
+                        {footer && <div className="mt-4 pt-3 border-t border-border text-sm text-muted-foreground break-words [overflow-wrap:anywhere]">{footer}</div>}
                     </div>
                 </div>,
                 document.body
