@@ -28,6 +28,11 @@ export function ExecuteOrderModal({ isOpen, onClose, order, onExecute }: Execute
             'Swissquote',
             'Saxo Bank',
             'Interactive Brokers',
+            'Kraken',
+            'Relai',
+            'Bitvavo',
+            'Coinbase',
+            'SwissBorg',
             'PostFinance',
             'UBS',
             'Raiffeisen',
@@ -64,8 +69,8 @@ export function ExecuteOrderModal({ isOpen, onClose, order, onExecute }: Execute
         setShares(initialShares);
         setExecutedPrice(initialPrice);
         setExecutedDate(order.executedAt ? order.executedAt.split('T')[0] : new Date().toISOString().split('T')[0]);
-        // Zu Beginn leer, es sei denn es wurde bereits ein Broker gespeichert
-        setBroker(order.executedBroker || '');
+        // Vorbelegen, falls bereits bei Auftragserfassung oder Ausführung ein Broker gespeichert wurde
+        setBroker(order.executedBroker || order.broker || '');
 
         const initialFees = parseFloat((order.totalFeesCHF || 0).toFixed(2));
         setFeesCHF(initialFees);

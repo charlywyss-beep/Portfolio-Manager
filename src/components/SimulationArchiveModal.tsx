@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { X, Search, FileText, ArrowDownToLine, Trash2, FolderArchive, Calendar, TrendingUp, TrendingDown } from 'lucide-react';
+import { X, Search, FileText, ArrowDownToLine, Trash2, FolderArchive, Calendar, TrendingUp, TrendingDown, Building2 } from 'lucide-react';
 import { usePortfolio } from '../context/PortfolioContext';
 import type { SavedSimulation } from '../types';
 
@@ -24,7 +24,8 @@ export function SimulationArchiveModal({ isOpen, onClose, onLoadSimulation, onEx
             return (
                 (sim.stockName && sim.stockName.toLowerCase().includes(term)) ||
                 (sim.stockSymbol && sim.stockSymbol.toLowerCase().includes(term)) ||
-                (sim.stockIsin && sim.stockIsin.toLowerCase().includes(term))
+                (sim.stockIsin && sim.stockIsin.toLowerCase().includes(term)) ||
+                (sim.broker && sim.broker.toLowerCase().includes(term))
             );
         });
     }, [simulations, filter, searchTerm]);
@@ -186,6 +187,12 @@ export function SimulationArchiveModal({ isOpen, onClose, onLoadSimulation, onEx
                                         {sim.stockIsin && (
                                             <span className="text-[11px] text-muted-foreground hidden md:inline">
                                                 ISIN: {sim.stockIsin}
+                                            </span>
+                                        )}
+                                        {sim.broker && (
+                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-semibold rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
+                                                <Building2 className="size-3 shrink-0" />
+                                                {sim.broker}
                                             </span>
                                         )}
                                     </div>

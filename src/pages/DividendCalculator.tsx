@@ -6,7 +6,7 @@ import { OrderBookModal } from '../components/OrderBookModal';
 import { TradeRadarModal } from '../components/TradeRadarModal';
 import type { SavedSimulation, OrderBookEntry } from '../types';
 
-import { Coins, Settings2, Plus, Check, Eye, Pencil, FileText, Search, PlusCircle, X, BarChart3, PieChart, RefreshCw, HelpCircle, BookOpen, AlertTriangle, Telescope, FolderArchive, BookmarkPlus, ClipboardList, Calendar, Radar, Calculator as CalculatorIcon } from 'lucide-react';
+import { Coins, Settings2, Plus, Check, Eye, Pencil, FileText, Search, PlusCircle, X, BarChart3, PieChart, RefreshCw, HelpCircle, BookOpen, AlertTriangle, Telescope, FolderArchive, BookmarkPlus, ClipboardList, Calendar, Radar, Calculator as CalculatorIcon, Building2 } from 'lucide-react';
 import { StockTypeFilter, matchesStockType, sortStocksByTypeThenName, type StockTypeFilterValue } from '../components/StockTypeFilter';
 import { fetchStockHistory, searchStocks, fetchStockQuote, fetchSmartDividendSchedule, resolveKnownIsin } from '../services/yahoo-finance';
 
@@ -15,16 +15,74 @@ import { usePortfolio } from '../context/PortfolioContext';
 import { useExchangeRates } from '../context/ExchangeRateContext';
 import { convertToCHF } from '../utils/currency';
 import { cn } from '../utils';
-import { computeSmartAutoParams, applyRiskModeParams, calculateDcfFairValue, isActiveParamsFreshForSymbol } from '../utils/fairValue';
+import { computeSmartAutoParams, applyRiskModeParams, calculateDcfFairValue, isActiveParamsFreshForSymbol, loadCryptoFairValueAnchor, computeCryptoFairValueForMode } from '../utils/fairValue';
 import { buildTradeRadar, parseRadarReturnParams, resolveRadarInitialSource, type RadarCategory, type RadarViewSnapshot } from '../utils/tradeRadar';
 import { getWithholdingTaxRate } from '../utils/tax';
+import { isSpotCryptoSymbol } from '../utils/market';
+
+const BANK_FEES_STORAGE_KEY = 'portfolio_last_bank_fees';
+
+const getCryptoCoinLabel = (sym: string): string => {
+    const clean = (sym || '').trim().toUpperCase();
+    const m = /^([A-Z0-9]+)-(CHF|USD|EUR|GBP)$/.exec(clean);
+    return m ? m[1] : 'Coins';
+};
+
+const saveBankFeesIfNonCrypto = (fees: any) => {
+    if (!fees) return;
+    const looksLikeBank = (fees.courtageMin || 0) > 0 || (fees.exchangeFee || 0) > 0 || (fees.stampDutyPercent || 0) > 0;
+    if (looksLikeBank) {
+        try {
+            localStorage.setItem(BANK_FEES_STORAGE_KEY, JSON.stringify({
+                courtagePercent: fees.courtagePercent,
+                courtageMin: fees.courtageMin,
+                stampDutyPercent: fees.stampDutyPercent,
+                exchangeFee: fees.exchangeFee,
+                fxMarkupPercent: fees.fxMarkupPercent
+            }));
+        } catch {
+            // ignore storage errors
+        }
+    }
+};
+
+const getRestoredBankFees = (currentFees: any, stampDutyOverride?: number) => {
+    const looksLikeCrypto = (currentFees?.courtageMin || 0) === 0 && (currentFees?.exchangeFee || 0) === 0 && (currentFees?.stampDutyPercent || 0) === 0;
+    if (!looksLikeCrypto) {
+        return stampDutyOverride !== undefined
+            ? { ...currentFees, stampDutyPercent: stampDutyOverride }
+            : currentFees;
+    }
+    try {
+        const raw = localStorage.getItem(BANK_FEES_STORAGE_KEY);
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            return {
+                ...currentFees,
+                ...parsed,
+                ...(stampDutyOverride !== undefined ? { stampDutyPercent: stampDutyOverride } : {})
+            };
+        }
+    } catch {
+        // ignore parse errors
+    }
+    return {
+        ...currentFees,
+        courtagePercent: 0.1,
+        courtageMin: 35,
+        exchangeFee: 5.75,
+        fxMarkupPercent: 1.5,
+        stampDutyPercent: stampDutyOverride !== undefined ? stampDutyOverride : 0.075
+    };
+};
 
 const getStampDutyForStock = (stock: { currency?: string; symbol?: string; isin?: string } | null | undefined): number => {
     if (!stock) return 0.075;
+    if (isSpotCryptoSymbol(stock.symbol || '')) return 0;
     const curr = (stock.currency || '').toUpperCase();
     const sym = (stock.symbol || '').toUpperCase();
     const isin = (stock.isin || '').toUpperCase();
-    const isUK = curr === 'GBP' || curr === 'GBP' || sym.endsWith('.L') || isin.startsWith('GB');
+    const isUK = curr === 'GBP' || sym.endsWith('.L') || isin.startsWith('GB');
     if (isUK) return 0.65;
     if (curr !== 'CHF' && curr !== '') return 0.15;
     return 0.075;
@@ -82,6 +140,21 @@ export const getStockLimits = (stock: any, fxRates?: Record<string, number> | nu
     let fvC: number | null = null;
 
     if (effectivePrice > 0 && symKey) {
+        const cryptoAnchor = isSpotCryptoSymbol(symKey) ? loadCryptoFairValueAnchor(symKey) : null;
+        if (cryptoAnchor) {
+            const cA = computeCryptoFairValueForMode('conservative', cryptoAnchor.sma200W, cryptoAnchor.sma200D);
+            const cB = computeCryptoFairValueForMode('quality', cryptoAnchor.sma200W, cryptoAnchor.sma200D);
+            const cC = computeCryptoFairValueForMode('risk', cryptoAnchor.sma200W, cryptoAnchor.sma200D);
+            fvA = parseFloat(cA.fairValue.toFixed(2));
+            limitA = parseFloat(cA.buyPrice.toFixed(2));
+            sellA = parseFloat((cA.fairValue * 1.25).toFixed(2));
+            fvB = parseFloat(cB.fairValue.toFixed(2));
+            limitB = parseFloat(cB.buyPrice.toFixed(2));
+            sellB = parseFloat((cB.fairValue * 1.30).toFixed(2));
+            fvC = parseFloat(cC.fairValue.toFixed(2));
+            limitC = parseFloat(cC.buyPrice.toFixed(2));
+            sellC = parseFloat((cC.fairValue * 1.25).toFixed(2));
+        } else {
         const qStub = {
             price: effectivePrice,
             dividendYield: stock.dividendYield,
@@ -143,6 +216,7 @@ export const getStockLimits = (stock: any, fxRates?: Record<string, number> | nu
             }
         } catch {
             // ignore
+        }
         }
     }
 
@@ -551,10 +625,19 @@ export function DividendCalculator() {
                 const initSellPrice = urlMode === 'sell' ? effectivePrice : savedSellNorm;
 
                 const stampDutyParam = getStampDutyForStock(stock);
+                const stockIsCrypto = isSpotCryptoSymbol(stock.symbol);
                 const stockIsAccumulating = stock.distributionPolicy === 'accumulating';
 
                 const stockFreq = stock.dividendFrequency && stock.dividendFrequency !== 'none' ? stock.dividendFrequency : 'annually';
-                const annualDiv = resolveAnnualDividendForStock(stock);
+                const annualDiv = stockIsCrypto ? 0 : resolveAnnualDividendForStock(stock);
+
+                if (stockIsCrypto) saveBankFeesIfNonCrypto(simulatorState.fees);
+                const nextFees = stockIsCrypto
+                    ? { ...simulatorState.fees, courtagePercent: 0.25, courtageMin: 0, stampDutyPercent: 0, exchangeFee: 0, fxMarkupPercent: 0 }
+                    : getRestoredBankFees(simulatorState.fees, stampDutyParam);
+                const defaultCryptoShares = stockIsCrypto && urlMode === 'buy' && effectivePrice >= 1000 && !(stock.plannedPurchase?.shares && stock.plannedPurchase.shares > 0)
+                    ? parseFloat((1000 / effectivePrice).toFixed(6))
+                    : undefined;
 
                 updateSimulatorState({
                     selectedStockId: stock.id,
@@ -563,19 +646,22 @@ export function DividendCalculator() {
                         ? { shares: ownedPos.shares }
                         : stock.plannedPurchase?.shares && stock.plannedPurchase.shares > 0
                             ? { shares: stock.plannedPurchase.shares }
-                            : {}),
+                            : defaultCryptoShares !== undefined
+                                ? { shares: defaultCryptoShares }
+                                : {}),
                     simName: stock.name,
                     simSymbol: stock.symbol,
                     simIsin: stock.isin || '',
+                    simBroker: ownedPos?.broker || (stockIsCrypto ? 'Kraken' : ''),
                     simCurrency: stock.currency === 'GBp' ? 'GBP' : stock.currency,
-                    simType: stock.type,
+                    simType: stockIsCrypto ? 'crypto' : stock.type,
                     simDistributionPolicy: stock.distributionPolicy || (stockIsAccumulating ? 'accumulating' : 'distributing'),
-                    simFrequency: stockIsAccumulating ? undefined : stockFreq,
+                    simFrequency: stockIsAccumulating || stockIsCrypto ? undefined : stockFreq,
                     price: parseFloat(effectivePrice.toFixed(4)),
                     buyPrice: parseFloat(initBuyPrice.toFixed(4)),
                     sellPrice: parseFloat(initSellPrice.toFixed(4)),
                     dividend: annualDiv,
-                    fees: { ...simulatorState.fees, stampDutyPercent: stampDutyParam }
+                    fees: nextFees
                 });
                 lastLoadedParamRef.current = currentParamKey;
             }
@@ -997,7 +1083,8 @@ export function DividendCalculator() {
                         taxRate: taxRatePdf,
                         annualDividendCHF,
                         annualDividendNative: annualDivNative,
-                        feesConfig: { ...fees }
+                        feesConfig: { ...fees },
+                        broker: (simulatorState.simBroker || '').trim() || undefined
                     });
                 }
             } catch (e) {
@@ -1009,10 +1096,38 @@ export function DividendCalculator() {
     };
 
     // Destructure Simulator State
-    const { shares, price, buyPrice, sellPrice, dividend, selectedStockId, simName, simSymbol, simIsin, simCurrency, simFrequency, simDistributionPolicy, fees, mode } = simulatorState;
+    const { shares, price, buyPrice, sellPrice, dividend, selectedStockId, simName, simSymbol, simIsin, simCurrency, simFrequency, simDistributionPolicy, simBroker, fees, mode } = simulatorState;
+    const brokerSuggestions = useMemo(() => {
+        const set = new Set<string>([
+            'Swissquote',
+            'Saxo Bank',
+            'Interactive Brokers',
+            'Kraken',
+            'Relai',
+            'Bitvavo',
+            'Coinbase',
+            'SwissBorg',
+            'PostFinance',
+            'UBS',
+            'Raiffeisen',
+            'Zürcher Kantonalbank',
+            'Neon',
+            'Trade Republic',
+            'DEGIRO'
+        ]);
+        (positions || []).forEach(p => { if (p.broker) set.add(p.broker); });
+        (orderBook || []).forEach(o => {
+            if (o.broker) set.add(o.broker);
+            if (o.executedBroker) set.add(o.executedBroker);
+        });
+        (simulations || []).forEach(s => { if (s.broker) set.add(s.broker); });
+        return Array.from(set);
+    }, [positions, orderBook, simulations]);
     const selectedStock = stocks.find(s => s.id === selectedStockId);
     const isManual = !selectedStockId || selectedStockId === 'new';
-    const isETF = (selectedStock?.type === 'etf') || (simulatorState.simType === 'etf');
+    const isCrypto = simulatorState.simType === 'crypto' || isSpotCryptoSymbol(selectedStock?.symbol || simSymbol || '');
+    const cryptoCoinLabel = getCryptoCoinLabel(selectedStock?.symbol || simSymbol || '');
+    const isETF = !isCrypto && ((selectedStock?.type === 'etf') || (simulatorState.simType === 'etf'));
     const isAccumulating = isManual
         ? simDistributionPolicy === 'accumulating'
         : selectedStock?.distributionPolicy === 'accumulating';
@@ -1123,6 +1238,17 @@ export function DividendCalculator() {
     const [orderValidUntil, setOrderValidUntil] = useState<string>(getEndOfWeekDate);
     const [dividendInputMode, setDividendInputMode] = useState<'annual' | 'periodic'>('annual');
     const [yieldInputMode, setYieldInputMode] = useState<'annual' | 'periodic'>('annual');
+    const [cryptoAmountText, setCryptoAmountText] = useState<string>('');
+    const isEditingCryptoAmountRef = useRef(false);
+
+    useEffect(() => {
+        if (isEditingCryptoAmountRef.current) return;
+        if (price > 0 && shares > 0) {
+            setCryptoAmountText(String(parseFloat((shares * price).toFixed(2))));
+        } else {
+            setCryptoAmountText('');
+        }
+    }, [shares, price, isCrypto]);
 
 
     const handleLoadSimulation = (sim: SavedSimulation) => {
@@ -1156,6 +1282,7 @@ export function DividendCalculator() {
             simName: sim.stockName,
             simSymbol: sim.stockSymbol,
             simIsin: sim.stockIsin || '',
+            simBroker: sim.broker || (matchedStock ? (positions.find(p => p.stockId === matchedStock.id && p.shares > 0)?.broker || '') : ''),
             shares: sim.shares,
             price: sim.price,
             buyPrice: sim.mode === 'buy' ? sim.price : otherBuy,
@@ -1211,7 +1338,8 @@ export function DividendCalculator() {
                 taxRate,
                 annualDividendCHF,
                 annualDividendNative: annualDivNative,
-                feesConfig: { ...fees }
+                feesConfig: { ...fees },
+                broker: (simBroker || '').trim() || undefined
             });
         }
 
@@ -1257,6 +1385,7 @@ export function DividendCalculator() {
             simName: order.stockName,
             simSymbol: order.stockSymbol,
             simIsin: order.stockIsin || '',
+            simBroker: order.executedBroker || order.broker || (matchedStock ? (positions.find(p => p.stockId === matchedStock.id && p.shares > 0)?.broker || '') : ''),
             shares: order.shares,
             price: order.limitPrice,
             buyPrice: order.mode === 'buy' ? order.limitPrice : otherBuy,
@@ -1307,7 +1436,8 @@ export function DividendCalculator() {
             taxRate,
             annualDividendCHF,
             annualDividendNative: annualDivNative,
-            feesConfig: { ...fees }
+            feesConfig: { ...fees },
+            broker: (simBroker || '').trim() || undefined
         });
 
         setShowOrderBookSavedFeedback(true);
@@ -1835,10 +1965,11 @@ export function DividendCalculator() {
         if (stock) {
             setActiveTab('search');
             const newStamp = getStampDutyForStock(stock);
+            const stockIsCrypto = isSpotCryptoSymbol(stock.symbol);
 
             const stockIsAccumulating = stock.distributionPolicy === 'accumulating';
             // Calculate Annual Dividend (inkl. Fallback über dividendYield * currentPrice)
-            const annualDiv = resolveAnnualDividendForStock(stock);
+            const annualDiv = stockIsCrypto ? 0 : resolveAnnualDividendForStock(stock);
 
             const livePrice = stock.currency === 'GBp' ? stock.currentPrice / 100 : stock.currentPrice;
             const savedTargetNorm = stock.targetPrice && stock.targetPrice > 0
@@ -1848,6 +1979,15 @@ export function DividendCalculator() {
                 ? (stock.currency === 'GBp' ? stock.sellLimit / 100 : stock.sellLimit)
                 : livePrice;
             const initialModePrice = mode === 'sell' ? savedSellNorm : savedTargetNorm;
+            const ownedPos = positions.find(p => p.stockId === stock.id && p.shares > 0);
+
+            if (stockIsCrypto) saveBankFeesIfNonCrypto(fees);
+            const nextFees = stockIsCrypto
+                ? { ...fees, courtagePercent: 0.25, courtageMin: 0, stampDutyPercent: 0, exchangeFee: 0, fxMarkupPercent: 0 }
+                : getRestoredBankFees(fees, newStamp);
+            const autoCryptoShares = stockIsCrypto && mode === 'buy' && initialModePrice >= 1000 && shares >= 1
+                ? parseFloat((1000 / initialModePrice).toFixed(6))
+                : undefined;
 
             updateSimulatorState({
                 selectedStockId: stock.id,
@@ -1855,16 +1995,18 @@ export function DividendCalculator() {
                 simSymbol: stock.symbol,
                 simIsin: stock.isin || '',
                 simCurrency: stock.currency === 'GBp' ? 'GBP' : stock.currency,
-                simType: stock.type || 'stock',
+                simType: stockIsCrypto ? 'crypto' : (stock.type || 'stock'),
                 simSector: stock.sector || '',
                 simValor: stock.valor || '',
+                simBroker: ownedPos?.broker || (stockIsCrypto ? 'Kraken' : ''),
                 simDistributionPolicy: stock.distributionPolicy || (stockIsAccumulating ? 'accumulating' : 'distributing'),
-                simFrequency: stockIsAccumulating ? undefined : (stock.dividendFrequency && stock.dividendFrequency !== 'none' ? stock.dividendFrequency : 'annually'),
+                simFrequency: stockIsAccumulating || stockIsCrypto ? undefined : (stock.dividendFrequency && stock.dividendFrequency !== 'none' ? stock.dividendFrequency : 'annually'),
                 dividend: annualDiv,
                 price: initialModePrice,
                 buyPrice: savedTargetNorm,
                 sellPrice: savedSellNorm,
-                fees: { ...fees, stampDutyPercent: newStamp },
+                ...(autoCryptoShares !== undefined ? { shares: autoCryptoShares } : {}),
+                fees: nextFees,
             });
         }
     };
@@ -1877,9 +2019,10 @@ export function DividendCalculator() {
         setActiveTab('search');
 
         const newStamp = getStampDutyForStock(stock);
+        const stockIsCrypto = isSpotCryptoSymbol(stock.symbol);
         const stockIsAccumulating = stock.distributionPolicy === 'accumulating';
         const stockFreq = stock.dividendFrequency && stock.dividendFrequency !== 'none' ? stock.dividendFrequency : 'annually';
-        const annualDiv = resolveAnnualDividendForStock(stock);
+        const annualDiv = stockIsCrypto ? 0 : resolveAnnualDividendForStock(stock);
 
         const basePrice = suggestedPrice && suggestedPrice > 0 ? suggestedPrice : stock.currentPrice;
         const normalizedPrice = parseFloat((stock.currency === 'GBp' ? basePrice / 100 : basePrice).toFixed(2));
@@ -1892,6 +2035,14 @@ export function DividendCalculator() {
             : livePrice;
         const ownedPos = positions.find(p => p.stockId === stock.id && p.shares > 0);
 
+        if (stockIsCrypto) saveBankFeesIfNonCrypto(fees);
+        const nextFees = stockIsCrypto
+            ? { ...fees, courtagePercent: 0.25, courtageMin: 0, stampDutyPercent: 0, exchangeFee: 0, fxMarkupPercent: 0 }
+            : getRestoredBankFees(fees, newStamp);
+        const autoCryptoShares = stockIsCrypto && tradeMode === 'buy' && normalizedPrice >= 1000 && shares >= 1
+            ? parseFloat((1000 / normalizedPrice).toFixed(6))
+            : undefined;
+
         updateSimulatorState({
             mode: tradeMode,
             selectedStockId: stock.id,
@@ -1899,17 +2050,18 @@ export function DividendCalculator() {
             simSymbol: stock.symbol,
             simIsin: stock.isin || '',
             simCurrency: stock.currency === 'GBp' ? 'GBP' : stock.currency,
-            simType: stock.type || 'stock',
+            simType: stockIsCrypto ? 'crypto' : (stock.type || 'stock'),
             simSector: stock.sector || '',
             simValor: stock.valor || '',
+            simBroker: ownedPos?.broker || (stockIsCrypto ? 'Kraken' : ''),
             simDistributionPolicy: stock.distributionPolicy || (stockIsAccumulating ? 'accumulating' : 'distributing'),
-            simFrequency: stockIsAccumulating ? undefined : stockFreq,
+            simFrequency: stockIsAccumulating || stockIsCrypto ? undefined : stockFreq,
             dividend: annualDiv,
             price: normalizedPrice,
             buyPrice: tradeMode === 'buy' ? normalizedPrice : savedTargetNorm,
             sellPrice: tradeMode === 'sell' ? normalizedPrice : savedSellNorm,
-            ...(tradeMode === 'sell' && ownedPos ? { shares: ownedPos.shares } : {}),
-            fees: { ...fees, stampDutyPercent: newStamp }
+            ...(tradeMode === 'sell' && ownedPos ? { shares: ownedPos.shares } : autoCryptoShares !== undefined ? { shares: autoCryptoShares } : {}),
+            fees: nextFees
         });
 
         setShowTradeRadar(false);
@@ -1927,7 +2079,7 @@ export function DividendCalculator() {
                     name: simName,
                     isin: simIsin,
                     valor: simulatorState.simValor,
-                    type: simulatorState.simType,
+                    type: simulatorState.simType === 'etf' ? 'etf' : 'stock',
                     currency: (simCurrency as any) || 'CHF',
                     currentPrice: price,
                     previousClose: price,
@@ -1955,11 +2107,13 @@ export function DividendCalculator() {
                 effectiveFxRate = volumeCHF / volumeNative;
             }
 
+            const trimmedBroker = (simBroker || '').trim();
             addPosition({
                 stockId: targetStockId,
                 shares: shares,
                 buyPriceAvg: effectivePrice,
-                averageEntryFxRate: effectiveFxRate
+                averageEntryFxRate: effectiveFxRate,
+                ...(trimmedBroker ? { broker: trimmedBroker } : {})
             });
         }
         else if (mode === 'sell') {
@@ -2111,7 +2265,7 @@ export function DividendCalculator() {
                 name: simName,
                 isin: simIsin,
                 valor: simulatorState.simValor,
-                type: simulatorState.simType,
+                type: simulatorState.simType === 'etf' ? 'etf' : 'stock',
                 currency: simCurrency as any || 'CHF',
                 currentPrice: price,
                 previousClose: price,
@@ -2746,29 +2900,74 @@ export function DividendCalculator() {
                                         <div className="grid grid-cols-2 gap-4">
                                             <div className="col-span-2">
                                                 <label className="text-sm font-medium mb-2 block">Typ</label>
-                                                <div className="flex gap-4">
+                                                <div className="flex gap-3">
                                                     <label className={cn(
-                                                        "flex-1 flex items-center gap-3 p-3 rounded-lg border cursor-pointer transition-colors",
+                                                        "flex-1 flex items-center gap-2.5 p-3 rounded-lg border cursor-pointer transition-colors",
                                                         simulatorState.simType === 'stock' ? "border-primary bg-primary/5 ring-1 ring-primary" : "border-border hover:bg-muted/50"
                                                     )}>
-                                                        <input type="radio" name="type" className="sr-only" checked={simulatorState.simType === 'stock'} onChange={() => updateSimulatorState({ simType: 'stock' })} />
-                                                        <BarChart3 className={cn("size-5", simulatorState.simType === 'stock' ? "text-primary" : "text-muted-foreground")} />
+                                                        <input
+                                                            type="radio"
+                                                            name="type"
+                                                            className="sr-only"
+                                                            checked={simulatorState.simType === 'stock'}
+                                                            onChange={() => updateSimulatorState({
+                                                                simType: 'stock',
+                                                                fees: getRestoredBankFees(fees)
+                                                            })}
+                                                        />
+                                                        <BarChart3 className={cn("size-5 shrink-0", simulatorState.simType === 'stock' ? "text-primary" : "text-muted-foreground")} />
                                                         <span className="font-medium">Aktie</span>
                                                     </label>
                                                     <label className={cn(
-                                                        "flex-1 flex items-center gap-3 p-3 rounded-lg border cursor-pointer transition-colors",
+                                                        "flex-1 flex items-center gap-2.5 p-3 rounded-lg border cursor-pointer transition-colors",
                                                         simulatorState.simType === 'etf' ? "border-primary bg-primary/5 ring-1 ring-primary" : "border-border hover:bg-muted/50"
                                                     )}>
-                                                        <input type="radio" name="type" className="sr-only" checked={simulatorState.simType === 'etf'} onChange={() => updateSimulatorState({ simType: 'etf' })} />
-                                                        <PieChart className={cn("size-5", simulatorState.simType === 'etf' ? "text-primary" : "text-muted-foreground")} />
+                                                        <input
+                                                            type="radio"
+                                                            name="type"
+                                                            className="sr-only"
+                                                            checked={simulatorState.simType === 'etf'}
+                                                            onChange={() => updateSimulatorState({
+                                                                simType: 'etf',
+                                                                fees: getRestoredBankFees(fees)
+                                                            })}
+                                                        />
+                                                        <PieChart className={cn("size-5 shrink-0", simulatorState.simType === 'etf' ? "text-primary" : "text-muted-foreground")} />
                                                         <span className="font-medium">ETF</span>
+                                                    </label>
+                                                    <label className={cn(
+                                                        "flex-1 flex items-center gap-2.5 p-3 rounded-lg border cursor-pointer transition-colors",
+                                                        simulatorState.simType === 'crypto' ? "border-amber-500 bg-amber-500/10 ring-1 ring-amber-500" : "border-border hover:bg-muted/50"
+                                                    )}>
+                                                        <input
+                                                            type="radio"
+                                                            name="type"
+                                                            className="sr-only"
+                                                            checked={simulatorState.simType === 'crypto'}
+                                                            onChange={() => {
+                                                                saveBankFeesIfNonCrypto(fees);
+                                                                const adjustedShares = price >= 1000 && shares >= 1
+                                                                    ? parseFloat((1000 / price).toFixed(6))
+                                                                    : shares;
+                                                                updateSimulatorState({
+                                                                    simType: 'crypto',
+                                                                    dividend: 0,
+                                                                    simFrequency: undefined,
+                                                                    simBroker: simBroker || 'Kraken',
+                                                                    shares: adjustedShares,
+                                                                    fees: { ...fees, courtagePercent: 0.25, courtageMin: 0, stampDutyPercent: 0, exchangeFee: 0, fxMarkupPercent: 0 }
+                                                                });
+                                                            }}
+                                                        />
+                                                        <Coins className={cn("size-5 shrink-0", simulatorState.simType === 'crypto' ? "text-amber-500" : "text-muted-foreground")} />
+                                                        <span className="font-medium">Krypto</span>
                                                     </label>
                                                 </div>
                                             </div>
 
                                             <div className="space-y-2">
                                                 <label className="text-sm font-medium">
-                                                    {simulatorState.simType === 'etf' ? 'ETF Name' : 'Aktien Name'}
+                                                    {simulatorState.simType === 'etf' ? 'ETF Name' : simulatorState.simType === 'crypto' ? 'Krypto Name' : 'Aktien Name'}
                                                 </label>
                                                 <input required
                                                     type="text"
@@ -3442,13 +3641,54 @@ export function DividendCalculator() {
                                 })()}
 
                                 {/* Core Inputs - Compact Grid */}
-                                <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 items-start">
+                                <div className={cn("grid gap-3 items-start", isCrypto ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-2 xl:grid-cols-4")}>
+                                    {isCrypto && (
+                                        <div className="space-y-1">
+                                            <div className="h-5 flex items-center justify-between gap-1.5">
+                                                <label className="text-xs uppercase font-medium text-amber-500 whitespace-nowrap truncate min-w-0">
+                                                    Betrag {simCurrency === 'GBp' ? 'GBP' : (simCurrency || 'CHF')}
+                                                </label>
+                                            </div>
+                                            <input
+                                                type="text"
+                                                inputMode="decimal"
+                                                value={cryptoAmountText}
+                                                onFocus={() => { isEditingCryptoAmountRef.current = true; }}
+                                                onBlur={() => {
+                                                    isEditingCryptoAmountRef.current = false;
+                                                    if (price > 0 && shares > 0) {
+                                                        setCryptoAmountText(String(parseFloat((shares * price).toFixed(2))));
+                                                    } else {
+                                                        setCryptoAmountText('');
+                                                    }
+                                                }}
+                                                onChange={(e) => {
+                                                    const raw = e.target.value;
+                                                    setCryptoAmountText(raw);
+                                                    const normalized = raw.replace(/'/g, '').replace(',', '.').trim();
+                                                    if (normalized === '') {
+                                                        updateSimulatorState({ shares: 0 });
+                                                        return;
+                                                    }
+                                                    const parsed = parseFloat(normalized);
+                                                    if (!isNaN(parsed) && parsed >= 0 && price > 0) {
+                                                        updateSimulatorState({ shares: parseFloat((parsed / price).toFixed(8)) });
+                                                    }
+                                                }}
+                                                placeholder="z.B. 1500"
+                                                className="w-full px-2 py-1.5 text-lg rounded-md border border-amber-500/40 bg-amber-500/5 text-foreground text-right font-mono tabular-nums focus:outline-none focus:ring-1 focus:ring-amber-500"
+                                            />
+                                            <div className="text-xs text-muted-foreground text-right mt-1.5 h-5 font-medium">
+                                                {simCurrency === 'GBp' ? 'GBP' : (simCurrency || 'CHF')}
+                                            </div>
+                                        </div>
+                                    )}
                                     <div className="space-y-1">
                                         <div className="h-5 flex items-center justify-between gap-1.5">
                                             <label className="text-[10px] uppercase font-medium text-muted-foreground whitespace-nowrap truncate min-w-0">
-                                                Anzahl Anteile
+                                                {isCrypto ? `Menge ${cryptoCoinLabel}` : 'Anzahl Anteile'}
                                             </label>
-                                            {mode === 'buy' && (
+                                            {mode === 'buy' && !isCrypto && (
                                                 <button
                                                     type="button"
                                                     onClick={() => {
@@ -3485,12 +3725,13 @@ export function DividendCalculator() {
                                             )}
                                         </div>
                                         <LocalNumberInput
+                                            step={isCrypto ? "0.0001" : "any"}
                                             value={shares}
                                             onChange={(val) => updateSimulatorState({ shares: val })}
-                                            className="w-full px-2 py-1.5 text-lg rounded-md border border-input bg-background/50 text-foreground text-right font-mono focus:ring-1 focus:ring-primary no-spinner"
+                                            className="w-full px-2 py-1.5 text-lg rounded-md border border-input bg-background/50 text-foreground text-right font-mono tabular-nums focus:ring-1 focus:ring-primary no-spinner"
                                         />
                                         <div className="text-xs text-muted-foreground text-right mt-1.5 h-5 font-medium">
-                                            Stück
+                                            {isCrypto ? cryptoCoinLabel : 'Stück'}
                                         </div>
                                     </div>
 
@@ -3593,6 +3834,7 @@ export function DividendCalculator() {
                                         );
                                     })()}
 
+                                    {!isCrypto && (
                                     <div className="space-y-1">
                                         <div className="h-5 flex items-center justify-between gap-1 overflow-hidden">
                                             <label className="text-[10px] uppercase font-medium text-muted-foreground whitespace-nowrap shrink-0">
@@ -3648,7 +3890,9 @@ export function DividendCalculator() {
                                             )}
                                         </div>
                                     </div>
+                                    )}
 
+                                    {!isCrypto && (
                                     <div className="space-y-1">
                                         <div className="h-5 flex items-center justify-between gap-1 overflow-hidden">
                                             <label className="text-[10px] uppercase font-medium text-muted-foreground whitespace-nowrap shrink-0">
@@ -3712,10 +3956,11 @@ export function DividendCalculator() {
                                             )}
                                         </div>
                                     </div>
+                                    )}
                                 </div>
 
                                 {/* Ausschüttungs-Frequenz & Art Selector */}
-                                {isManual && isETF ? (
+                                {isCrypto ? null : isManual && isETF ? (
                                     <div className="flex items-center justify-between gap-1.5 p-2 bg-muted/30 border border-border/50 rounded-xl whitespace-nowrap overflow-x-auto">
                                         <div className="flex items-center gap-1.5 shrink-0">
                                             <span className="text-xs font-semibold text-foreground whitespace-nowrap">Ausschüttung:</span>
@@ -3842,6 +4087,43 @@ export function DividendCalculator() {
                                         </select>
                                     </div>
                                 )}
+                                {/* Bank / Broker Auswahl (gilt für Depot-Übernahme, Simulation & Auftragsbuch) */}
+                                <div className="flex items-center justify-between gap-2 p-2 bg-muted/30 border border-border/50 rounded-xl">
+                                    <label
+                                        htmlFor="simulator-broker-input"
+                                        className="flex items-center gap-1.5 text-xs font-semibold text-foreground whitespace-nowrap shrink-0"
+                                    >
+                                        <Building2 className="size-3.5 text-amber-500 shrink-0" />
+                                        <span>Bank / Broker:</span>
+                                    </label>
+                                    <div className="relative flex-1 max-w-[260px]">
+                                        <input
+                                            id="simulator-broker-input"
+                                            type="text"
+                                            list="simulator-broker-options"
+                                            value={simBroker || ''}
+                                            onChange={(e) => updateSimulatorState({ simBroker: e.target.value })}
+                                            placeholder="z.B. Swissquote, Saxo Bank, UBS..."
+                                            className="w-full h-8 px-2.5 pr-7 text-xs bg-background border border-input rounded-lg text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                                        />
+                                        {simBroker && (
+                                            <button
+                                                type="button"
+                                                onClick={() => updateSimulatorState({ simBroker: '' })}
+                                                className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 text-muted-foreground hover:text-foreground cursor-pointer"
+                                                title="Broker leeren"
+                                            >
+                                                <X className="size-3.5" />
+                                            </button>
+                                        )}
+                                        <datalist id="simulator-broker-options">
+                                            {brokerSuggestions.map((b) => (
+                                                <option key={b} value={b} />
+                                            ))}
+                                        </datalist>
+                                    </div>
+                                </div>
+
                                 {/* Execute Action */}
                                 <div className="flex gap-3">
                                     <button
@@ -4389,6 +4671,58 @@ export function DividendCalculator() {
                                                 </div>
                                             </div>
                                         )}
+                                        {isCrypto ? (
+                                            <div className="space-y-2.5">
+                                                <div className="space-y-1">
+                                                    <label className="text-xs uppercase text-amber-500 font-semibold block">Krypto-Gebühren</label>
+                                                    <div className="flex flex-wrap gap-1.5">
+                                                        {[
+                                                            { label: 'Kraken Maker 0.25%', pct: 0.25 },
+                                                            { label: 'Kraken Taker 0.40%', pct: 0.40 },
+                                                            { label: 'Ohne Gebühr 0%', pct: 0 }
+                                                        ].map(preset => {
+                                                            const isActive = Math.abs((fees.courtagePercent || 0) - preset.pct) < 0.001 && (fees.courtageMin || 0) === 0 && (fees.stampDutyPercent || 0) === 0 && (fees.exchangeFee || 0) === 0;
+                                                            return (
+                                                                <button
+                                                                    key={preset.label}
+                                                                    type="button"
+                                                                    onClick={() => updateSimulatorState({
+                                                                        fees: {
+                                                                            ...fees,
+                                                                            courtagePercent: preset.pct,
+                                                                            courtageMin: 0,
+                                                                            stampDutyPercent: 0,
+                                                                            exchangeFee: 0,
+                                                                            fxMarkupPercent: 0
+                                                                        }
+                                                                    })}
+                                                                    className={cn(
+                                                                        "h-7 flex-1 px-2 py-0 inline-flex items-center justify-center leading-none text-xs border rounded-md transition-colors whitespace-nowrap cursor-pointer",
+                                                                        isActive
+                                                                            ? "bg-amber-600 text-white border-amber-700 font-bold shadow-sm"
+                                                                            : "bg-background hover:bg-muted text-foreground border-input"
+                                                                    )}
+                                                                >
+                                                                    {preset.label}
+                                                                </button>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                </div>
+                                                <div className="flex items-center justify-between gap-4">
+                                                    <label className="text-xs uppercase text-muted-foreground whitespace-nowrap">Trading-Gebühr %</label>
+                                                    <LocalNumberInput
+                                                        step="0.01"
+                                                        value={fees.courtagePercent}
+                                                        onChange={(val) => updateSimulatorState({
+                                                            fees: { ...fees, courtagePercent: val, courtageMin: 0, stampDutyPercent: 0, exchangeFee: 0, fxMarkupPercent: 0 }
+                                                        })}
+                                                        className="w-24 px-2 py-1 text-sm rounded border border-input bg-background text-foreground text-right font-mono tabular-nums no-spinner"
+                                                    />
+                                                </div>
+                                            </div>
+                                        ) : (
+                                            <>
                                         <div className="grid grid-cols-2 gap-3">
                                             <div className="space-y-1">
                                                 <label className="text-[10px] uppercase text-muted-foreground">Courtage %</label>
@@ -4474,6 +4808,8 @@ export function DividendCalculator() {
                                                 title="Wechselkurs-Aufschlag der Bank (typisch 1.5%)"
                                             />
                                         </div>
+                                            </>
+                                        )}
 
                                         {/* Distribution Policy Toggle (Specific for ETFs) */}
                                         {((!selectedStockId || selectedStockId === 'new') && simulatorState.simType === 'etf') && (

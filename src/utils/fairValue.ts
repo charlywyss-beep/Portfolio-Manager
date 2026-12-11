@@ -1251,3 +1251,69 @@ export function computeStockSupportZones(params: {
         )
     ];
 }
+
+// ============================================================================
+// Krypto Fair-Value Anker (200-Wochen-Linie & 200-Tage-Linie) – synchronisiert
+// Fairer Wert, StockDetail (Kursdaten & Chart) und Kauf / Verkauf auf den Rappen.
+// ============================================================================
+const CRYPTO_ANCHOR_STORAGE_KEY = 'crypto_fair_value_anchors_v1';
+
+export interface CryptoFairValueAnchor {
+    sma200W: number;
+    sma200D: number;
+    updatedAt: string;
+}
+
+export function saveCryptoFairValueAnchor(symbol: string, sma200W: number, sma200D: number): void {
+    const key = (symbol || '').trim().toUpperCase();
+    if (!key || (!(sma200W > 0) && !(sma200D > 0))) return;
+    try {
+        const raw = localStorage.getItem(CRYPTO_ANCHOR_STORAGE_KEY);
+        const map: Record<string, CryptoFairValueAnchor> = raw ? JSON.parse(raw) : {};
+        map[key] = {
+            sma200W: sma200W > 0 ? sma200W : sma200D,
+            sma200D: sma200D > 0 ? sma200D : sma200W,
+            updatedAt: new Date().toISOString()
+        };
+        localStorage.setItem(CRYPTO_ANCHOR_STORAGE_KEY, JSON.stringify(map));
+    } catch {
+        // ignore storage errors
+    }
+}
+
+export function loadCryptoFairValueAnchor(symbol: string): CryptoFairValueAnchor | null {
+    const key = (symbol || '').trim().toUpperCase();
+    if (!key) return null;
+    try {
+        const raw = localStorage.getItem(CRYPTO_ANCHOR_STORAGE_KEY);
+        if (!raw) return null;
+        const map = JSON.parse(raw);
+        const entry = map?.[key];
+        if (entry && (entry.sma200W > 0 || entry.sma200D > 0)) {
+            return entry;
+        }
+    } catch {
+        // ignore parse errors
+    }
+    return null;
+}
+
+export function computeCryptoFairValueForMode(
+    mode: 'conservative' | 'quality' | 'risk',
+    sma200W: number,
+    sma200D: number,
+    mosOverride?: number
+): { fairValue: number; buyPrice: number; mos: number } {
+    const w200 = sma200W > 0 ? sma200W : sma200D;
+    const d200 = sma200D > 0 ? sma200D : sma200W;
+    const fairValue = mode === 'quality'
+        ? (0.35 * w200 + 0.65 * d200)
+        : mode === 'risk'
+            ? w200
+            : (0.65 * w200 + 0.35 * d200);
+    const defaultMos = mode === 'quality' ? 15 : mode === 'risk' ? 30 : 20;
+    const mos = typeof mosOverride === 'number' && Number.isFinite(mosOverride) ? mosOverride : defaultMos;
+    const buyPrice = fairValue * (1 - mos / 100);
+    return { fairValue, buyPrice, mos };
+}
+

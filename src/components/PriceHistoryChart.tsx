@@ -731,7 +731,8 @@ export function PriceHistoryChart({
         return rawData.map(d => ({
             ...d,
             value: d.value * conversionRate,
-            sma200: (d.sma200 !== undefined && d.sma200 !== null) ? d.sma200 * conversionRate : d.sma200
+            sma200: (d.sma200 !== undefined && d.sma200 !== null) ? d.sma200 * conversionRate : d.sma200,
+            sma50: (d.sma50 !== undefined && d.sma50 !== null) ? d.sma50 * conversionRate : d.sma50
         }));
     }, [rawData, conversionRate]);
 
@@ -1103,11 +1104,22 @@ export function PriceHistoryChart({
     }, [data, selectedRange]);
 
     // GD 50: Durchschnitt der letzten 50 Handelstage (bei Wochenkerzen 10 Wochen).
-    // Wird tagesbasiert gerechnet (letzter Kurs pro Tag), damit mehrere Kurspunkte pro Tag (z. B. Seit Kauf) nichts verfälschen.
-    // Nur dort, wo ein volles Fenster vorliegt.
+    // Nutzt bevorzugt die vorab aus der erweiterten Historie berechneten sma50-Werte (damit GD 50 auch in 3M/6M/1J durchgängig läuft).
+    // Fallback: tagesbasierte Berechnung aus den vorhandenen Punkten (z. B. Demo-/Mock-Daten).
     const sma50Map = useMemo(() => {
         if (['1D', '1W', '1M'].includes(selectedRange)) return null;
         if (!data || data.length === 0) return null;
+
+        const hasPrecomputed = data.some(d => d.sma50 !== undefined && d.sma50 !== null);
+        if (hasPrecomputed) {
+            const map = new Map<string, number>();
+            data.forEach(d => {
+                if (typeof d.sma50 === 'number' && !isNaN(d.sma50)) {
+                    map.set(d.date, d.sma50);
+                }
+            });
+            return map;
+        }
 
         const dayKey = (iso: string) => String(iso).slice(0, 10);
         const dayLast = new Map<string, number>();
@@ -2852,6 +2864,19 @@ export function PriceHistoryChart({
                                         </span>
                                     </button>
                                 )}
+                                <a
+                                    href="https://de.tradingeconomics.com/commodities"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className={cn(
+                                        toolbarToggleClass,
+                                        "text-xs bg-amber-50 dark:bg-amber-900/15 text-amber-700 dark:text-amber-400 border-amber-300 dark:border-amber-500/40 hover:bg-amber-100 dark:hover:bg-amber-900/30"
+                                    )}
+                                    title="Rohstoffe, Krypto, Indizes & Währungen auf Trading Economics öffnen"
+                                >
+                                    <span className="text-xs font-bold leading-none">Märkte</span>
+                                    <ArrowUpRight className="size-3.5 shrink-0" />
+                                </a>
                             </div>
 
                             {/* Messfeld im Vollbild direkt rechts neben Sicherheit A (bricht bei kleinem Fenster automatisch um) */}

@@ -10,6 +10,7 @@ export interface ChartDataPoint {
     value: number;
     session?: 'pre' | 'regular' | 'post';
     sma200?: number | null;
+    sma50?: number | null;
 }
 
 export type TimeRange = '1D' | '1W' | '1M' | '3M' | '6M' | '1Y' | '3Y' | '5Y' | 'BUY';
@@ -93,7 +94,8 @@ export async function fetchStockHistory(
             data: usdHist.data.map(pt => ({
                 ...pt,
                 value: pt.value * fx,
-                sma200: pt.sma200 !== null && pt.sma200 !== undefined ? pt.sma200 * fx : pt.sma200
+                sma200: pt.sma200 !== null && pt.sma200 !== undefined ? pt.sma200 * fx : pt.sma200,
+                sma50: pt.sma50 !== null && pt.sma50 !== undefined ? pt.sma50 * fx : pt.sma50
             })),
             previousClose: usdHist.previousClose !== undefined ? usdHist.previousClose * fx : undefined,
             open: usdHist.open !== undefined ? usdHist.open * fx : undefined,
@@ -299,11 +301,13 @@ export async function fetchStockHistory(
             }
         }
 
-        // Precompute accurate 200-day moving average (SMA 200) for daily and weekly ranges
+        // Precompute accurate 200-day (SMA 200) and 50-day (GD 50) moving averages for daily and weekly ranges
         const isWeekly = interval === '1wk';
         const isDaily = interval === '1d';
         if (isDaily || isWeekly) {
             const smaWindow = isWeekly ? 40 : 200; // 40 weeks = 200 trading days
+            const sma50Window = isWeekly ? 10 : 50; // 10 weeks = 50 trading days
+            let sum50 = 0;
             for (let i = 0; i < points.length; i++) {
                 if (i >= smaWindow - 1) {
                     let sum = 0;
@@ -313,6 +317,16 @@ export async function fetchStockHistory(
                     points[i].sma200 = sum / smaWindow;
                 } else {
                     points[i].sma200 = null;
+                }
+
+                sum50 += points[i].value;
+                if (i >= sma50Window) {
+                    sum50 -= points[i - sma50Window].value;
+                }
+                if (i >= sma50Window - 1) {
+                    points[i].sma50 = sum50 / sma50Window;
+                } else {
+                    points[i].sma50 = null;
                 }
             }
             // Backfill any initial points (i < smaWindow - 1) with the first valid calculated SMA

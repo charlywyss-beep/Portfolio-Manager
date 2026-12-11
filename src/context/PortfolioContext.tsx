@@ -67,9 +67,10 @@ interface PortfolioContextType {
         simSymbol: string;
         simIsin: string;
         simCurrency: string;
-        simType: 'stock' | 'etf';
+        simType: 'stock' | 'etf' | 'crypto';
         simSector: string;
         simValor: string;
+        simBroker?: string;
         simFrequency?: 'annually' | 'semi-annually' | 'quarterly' | 'monthly';
         simDistributionPolicy?: 'distributing' | 'accumulating';
         mode: 'buy' | 'sell';
@@ -111,6 +112,7 @@ const defaultSimulatorState: PortfolioContextType['simulatorState'] = {
     simType: 'stock',
     simSector: '',
     simValor: '',
+    simBroker: '',
     simFrequency: 'annually' as const,
     simDistributionPolicy: 'distributing' as 'distributing' | 'accumulating' | undefined,
     mode: 'buy',
@@ -406,7 +408,8 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
                         shares: totalShares,
                         buyPriceAvg: newAvgPrice,
                         averageEntryFxRate: newAvgFx,
-                        purchases: mergedPurchases
+                        purchases: mergedPurchases,
+                        ...(position.broker ? { broker: position.broker } : {})
                     }
                     : p
                 );
@@ -1358,7 +1361,7 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
         const actualPrice = params?.executedPrice ?? entry.limitPrice;
         const actualShares = params?.shares ?? entry.shares;
         const actualDate = params?.executedDate || new Date().toISOString().split('T')[0];
-        const actualBroker = params?.broker !== undefined ? params.broker : (entry.executedBroker || '');
+        const actualBroker = params?.broker !== undefined ? params.broker : (entry.executedBroker || entry.broker || '');
         const isAlreadyExecuted = entry.status === 'executed';
 
         if (entry.mode === 'buy') {

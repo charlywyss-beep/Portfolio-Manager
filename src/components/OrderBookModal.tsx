@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import { X, Search, Trash2, ClipboardList, CheckCircle2, Clock, AlertCircle, Calendar, ArrowDownToLine, Rocket, Check, RotateCcw } from 'lucide-react';
+import { X, Search, Trash2, ClipboardList, CheckCircle2, Clock, AlertCircle, Calendar, ArrowDownToLine, Rocket, Check, RotateCcw, Building2 } from 'lucide-react';
 import { usePortfolio } from '../context/PortfolioContext';
 import { useExchangeRates } from '../context/ExchangeRateContext';
 import { convertToCHF } from '../utils/currency';
@@ -334,7 +334,7 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
                 </div>
 
                 {/* Orders List */}
-                <div className="overflow-y-auto divide-y divide-border/60 flex-1 min-h-0 flex flex-col">
+                <div className="overflow-y-auto p-3.5 sm:p-5 space-y-3.5 flex-1 min-h-0 flex flex-col bg-slate-100/70 dark:bg-slate-950/60">
                     {filteredOrders.length === 0 ? (
                         <div className="flex-1 flex flex-col items-center justify-center text-center p-8 text-muted-foreground space-y-3">
                             <ClipboardList className="size-12 mx-auto stroke-1 opacity-40 text-blue-400" />
@@ -357,11 +357,13 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
                             return (
                                 <div
                                     key={order.id}
-                                    className={`px-5 py-4 transition-all space-y-3 ${isExecuted
-                                        ? 'bg-emerald-950/10'
+                                    className={`rounded-xl border border-l-4 px-4 sm:px-5 py-4 shadow-sm transition-all space-y-3 ${isExecuted
+                                        ? 'bg-emerald-50/40 dark:bg-slate-900/90 border-emerald-500/40 border-l-emerald-500'
                                         : isExpired
-                                            ? 'bg-rose-950/10 opacity-80'
-                                            : 'bg-card hover:bg-muted/15'
+                                            ? 'bg-rose-50/30 dark:bg-slate-900/80 border-rose-500/35 border-l-rose-500 opacity-85'
+                                            : isBuy
+                                                ? 'bg-card dark:bg-slate-900/90 border-slate-300/90 dark:border-slate-700/80 border-l-emerald-500/80 hover:border-slate-400 dark:hover:border-slate-600'
+                                                : 'bg-card dark:bg-slate-900/90 border-slate-300/90 dark:border-slate-700/80 border-l-rose-500/80 hover:border-slate-400 dark:hover:border-slate-600'
                                         }`}
                                 >
                                     {/* Top Status Header */}
@@ -406,6 +408,12 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
                                             {order.stockIsin && (
                                                 <span className="text-[11px] text-muted-foreground hidden lg:inline shrink-0">
                                                     ISIN: {order.stockIsin}
+                                                </span>
+                                            )}
+                                            {(order.executedBroker || order.broker) && (
+                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-semibold rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 shrink-0">
+                                                    <Building2 className="size-3 shrink-0" />
+                                                    {order.executedBroker || order.broker}
                                                 </span>
                                             )}
                                         </div>
@@ -716,7 +724,6 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
                                             {order.status === 'executed' && order.executedAt && (
                                                 <span className="text-emerald-400 font-semibold">
                                                     • Ausgeführt am: {formatDate(order.executedAt)}
-                                                    {order.executedBroker && ` • Broker: ${order.executedBroker}`}
                                                 </span>
                                             )}
                                         </div>

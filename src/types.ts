@@ -347,6 +347,7 @@ export interface SavedSimulation {
     annualDividendCHF?: number;
     annualDividendNative?: number;
     feesConfig?: any;
+    broker?: string;
 }
 
 export interface OrderBookEntry {
@@ -372,6 +373,7 @@ export interface OrderBookEntry {
     executedTotalCHF?: number;
     executedFxRate?: number;
     executedBroker?: string;
+    broker?: string;
     dividendPerShare?: number;
     dividendFrequency?: 'annually' | 'semi-annually' | 'quarterly' | 'monthly';
     distributionPolicy?: 'distributing' | 'accumulating';

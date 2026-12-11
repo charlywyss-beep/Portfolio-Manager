@@ -11,10 +11,12 @@ import { InfoHelp } from '../components/InfoHelp';
 import { DelayedDataBadge } from '../components/DelayedDataBadge';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import { FALLBACK_ALLOCATIONS } from '../data/fallbackAllocations';
-import { estimateMarketState } from '../utils/market';
+import { estimateMarketState, isSpotCryptoSymbol } from '../utils/market';
 import { PriceHistoryChart } from '../components/PriceHistoryChart';
+import { BottomingPhaseCard } from '../components/BottomingPhaseCard';
+import { analyzeBottomingPhase, getDailyHistoryForBottoming } from '../utils/bottomingAnalysis';
 import { cn } from '../utils';
-import { computeSmartAutoParams, applyRiskModeParams, calculateDcfFairValue, computeStockSupportZones, isActiveParamsFreshForSymbol } from '../utils/fairValue';
+import { computeSmartAutoParams, applyRiskModeParams, calculateDcfFairValue, computeStockSupportZones, isActiveParamsFreshForSymbol, loadCryptoFairValueAnchor, saveCryptoFairValueAnchor, computeCryptoFairValueForMode } from '../utils/fairValue';
 import { translateSector } from '../utils/sectorTranslation';
 import { useExchangeRates } from '../context/ExchangeRateContext';
 import { getEuropeanTicker, EUROPEAN_MARKET_INFO_ITEMS, type EuropeanIndicationQuote } from '../utils/europeanMarket';
@@ -287,6 +289,66 @@ export function StockDetail() {
     }, [notes, isNotesCollapsed, id]);
     const [timeRange, setTimeRange] = useState<TimeRange>('1D');
     const [chartData, setChartData] = useState<ChartDataPoint[] | null>(null);
+    const [bottomingDailyData, setBottomingDailyData] = useState<ChartDataPoint[] | null>(null);
+    const [bottomingLoading, setBottomingLoading] = useState(false);
+
+    // Immer konsistente 1J-Tageshistorie für Bodenbildung & Trendwende (unabhängig vom gewählten Chart-Zeitfenster)
+    useEffect(() => {
+        const sym = stock?.symbol;
+        if (!sym) {
+            setBottomingDailyData(null);
+            return;
+        }
+        let cancelled = false;
+        const existingDaily = (timeRange === '1Y' || timeRange === '3Y') ? chartData : null;
+        if (existingDaily && existingDaily.length >= 180) {
+            setBottomingDailyData(existingDaily);
+            setBottomingLoading(false);
+            // Cache aktualisieren
+            getDailyHistoryForBottoming(sym, existingDaily);
+            return;
+        }
+        setBottomingLoading(true);
+        getDailyHistoryForBottoming(sym, existingDaily).then(pts => {
+            if (!cancelled) {
+                setBottomingDailyData(pts);
+                setBottomingLoading(false);
+            }
+        });
+        return () => { cancelled = true; };
+    }, [stock?.symbol, timeRange, chartData]);
+
+    const bottomingAnalysis = useMemo(() => {
+        if (!stock || !bottomingDailyData || bottomingDailyData.length < 30) return null;
+        const liveVal = stock.currency === 'GBp' && stock.currentPrice > 25 ? stock.currentPrice / 100 : stock.currentPrice;
+        return analyzeBottomingPhase(bottomingDailyData, stock.symbol, stock.currency, liveVal);
+    }, [stock?.symbol, stock?.currency, stock?.currentPrice, bottomingDailyData]);
+
+    // Krypto-Fairer-Wert-Anker (200W-SMA + SMA 200) automatisch nachladen, falls noch nicht in localStorage vorhanden
+    useEffect(() => {
+        const sym = stock?.symbol;
+        if (!sym || !isSpotCryptoSymbol(sym)) return;
+        const existing = loadCryptoFairValueAnchor(sym);
+        const isFresh = existing && (Date.now() - new Date(existing.updatedAt).getTime()) < 6 * 60 * 60 * 1000;
+        if (isFresh) return;
+        let cancelled = false;
+        fetchStockHistory(sym, '5Y').then(res => {
+            if (cancelled) return;
+            const pts = (res?.data || []).filter(p => typeof p.value === 'number' && Number.isFinite(p.value) && p.value > 0);
+            if (pts.length === 0) return;
+            const tail200 = pts.slice(-200);
+            const sma200W = tail200.reduce((acc, p) => acc + p.value, 0) / tail200.length;
+            const sma200D = bottomingAnalysis?.sma200 || (stock?.twoHundredDayAverage && stock.twoHundredDayAverage > 0 ? stock.twoHundredDayAverage : (() => {
+                const tail29 = pts.slice(-29);
+                return tail29.reduce((acc, p) => acc + p.value, 0) / tail29.length;
+            })());
+            if (sma200W > 0 || sma200D > 0) {
+                saveCryptoFairValueAnchor(sym, sma200W, sma200D);
+                setFvModeTick(t => t + 1);
+            }
+        }).catch(() => {});
+        return () => { cancelled = true; };
+    }, [stock?.symbol, stock?.twoHundredDayAverage, bottomingAnalysis?.sma200]);
     const [isRefreshing, setIsRefreshing] = useState(false);
     const [isChartFullscreen, setIsChartFullscreen] = useState(false);
     const [lastUpdate, setLastUpdate] = useState<Date | null>(null);
@@ -646,7 +708,15 @@ export function StockDetail() {
         let futurePrice: number | null = null;
         let mos = 20;
 
-        if (currentMode === 'manual') {
+        const cryptoAnchor = isSpotCryptoSymbol(symKey) ? loadCryptoFairValueAnchor(symKey) : null;
+
+        if (cryptoAnchor && currentMode !== 'manual') {
+            const cryptoRes = computeCryptoFairValueForMode(currentMode, cryptoAnchor.sma200W, cryptoAnchor.sma200D);
+            fairValue = cryptoRes.fairValue;
+            buyPrice = cryptoRes.buyPrice;
+            mos = cryptoRes.mos;
+            futurePrice = fairValue * (currentMode === 'quality' ? 1.30 : 1.25);
+        } else if (currentMode === 'manual') {
             mos = activeParams?.mos ?? smartAutoConservative.mos ?? 20;
             const manualDcf = (activeParams && Number(activeParams.eps) > 0)
                 ? calculateDcfFairValue(activeParams, effectivePrice)
@@ -1715,6 +1785,17 @@ export function StockDetail() {
                     />
                 </div>
             </div>
+
+            {/* Bodenbildung & Trendwende (5-Phasen-Analyse aus 1J-Tagesdaten) */}
+            {(bottomingAnalysis || bottomingLoading) && (
+                <BottomingPhaseCard
+                    analysis={bottomingAnalysis}
+                    currency={stock.currency}
+                    loading={bottomingLoading}
+                    variant="full"
+                    className="iphone-landscape-section"
+                />
+            )}
 
             {/* Kursdaten, Stammdaten, Quick Links & Notizen - Symmetrisches 2x2-Kreuz-Raster */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6 items-stretch iphone-landscape-section">

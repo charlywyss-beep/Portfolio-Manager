@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Routes, Route, useLocation, useNavigate, NavLink, Link } from 'react-router-dom';
 import { FairValueCalculator } from './pages/FairValueCalculator';
-import { Moon, Sun, LayoutDashboard, Wallet, Calculator, TrendingUp, Settings as SettingsIcon, Eye, ArrowLeftRight, Landmark, Telescope, Menu, X, BarChart2, Cloud, Globe } from 'lucide-react';
+import { Moon, Sun, LayoutDashboard, Wallet, Calculator, TrendingUp, Settings as SettingsIcon, Eye, ArrowLeftRight, Landmark, Telescope, Menu, X, BarChart2, Cloud, Globe, Layers, ArrowUpRight } from 'lucide-react';
 import { CloudSyncModal } from './components/CloudSyncModal';
 import { EventAlertWidget } from './components/EventAlertWidget';
 import { OrderBookSidebarWidget } from './components/OrderBookSidebarWidget';
@@ -295,6 +295,18 @@ function App() {
                 <NavItem to="/mortgage" icon={Landmark} label="Budget" onClick={closeSidebarOnMobile} />
                 <NavItem to="/seasonality" icon={BarChart2} label="Saisonalität" onClick={closeSidebarOnMobile} />
                 <NavItem to="/market-overview" icon={Globe} label="Marktübersicht" onClick={closeSidebarOnMobile} />
+                <a
+                  href="https://de.tradingeconomics.com/commodities"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={closeSidebarOnMobile}
+                  title="Rohstoffe, Krypto, Indizes & Währungen auf Trading Economics öffnen"
+                  className="flex items-center gap-2.5 md:gap-3 xl:gap-4 px-2.5 md:px-3 xl:px-4 py-1.5 landscape:py-1 md:py-1.5 xl:py-3 rounded-lg transition-colors whitespace-nowrap text-sm xl:text-[18px] font-medium xl:font-semibold text-foreground hover:bg-accent dark:text-white dark:hover:text-white dark:hover:bg-white/10"
+                >
+                  <Layers className="size-4 xl:size-[22px] shrink-0 text-amber-500 dark:text-amber-400" />
+                  <span className="leading-normal flex-1">Märkte Heatmap</span>
+                  <ArrowUpRight className="size-4 shrink-0 opacity-60" />
+                </a>
                 <NavItem to="/exchange-rates" icon={ArrowLeftRight} label="Finanz Rechner" onClick={closeSidebarOnMobile} />
               </nav>
 

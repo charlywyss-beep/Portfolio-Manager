@@ -1,7 +1,11 @@
 import { StockName } from '../components/StockName';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { Link, useSearchParams, useNavigate } from 'react-router-dom';
-import { Search, TriangleAlert, Telescope, X, BookOpen, ExternalLink, Calculator, Check, ChevronDown, ChevronUp, ShieldCheck, Sparkles, Plus, Target, Lock, Radar } from 'lucide-react';
+import { Search, TriangleAlert, Telescope, X, BookOpen, ExternalLink, Calculator, Check, ChevronDown, ChevronUp, ShieldCheck, Sparkles, Plus, Target, Lock, Radar, Coins, HelpCircle } from 'lucide-react';
+import { InfoHelp } from '../components/InfoHelp';
+import { BottomingPhaseCard } from '../components/BottomingPhaseCard';
+import { analyzeBottomingPhase, getDailyHistoryForBottoming } from '../utils/bottomingAnalysis';
+import type { ChartDataPoint } from '../services/yahoo-finance';
 import { LandscapeBackButton } from '../components/LandscapeBackButton';
 import { StockTypeFilter, matchesStockType, sortStocksByTypeThenName, type StockTypeFilterValue } from '../components/StockTypeFilter';
 import { TradeRadarModal } from '../components/TradeRadarModal';
@@ -10,8 +14,9 @@ import { useCurrencyFormatter, convertToCHF } from '../utils/currency';
 import { cn } from '../utils';
 import { usePortfolio } from '../context/PortfolioContext';
 
-import { fetchStockQuote, fetchStockAnalysis, searchStocks } from '../services/yahoo-finance';
-import { computeSmartAutoParams, applyRiskModeParams, adjustForReportingCurrency, WIDE_MOAT_QUALITY, FUNDAMENTAL_FALLBACKS, ETF_PRESETS, resolveEtfPresetEps, getEtfDistributionType, isEtfAsset, isOilEnergyStock, calculateDcfFairValue, computeStockSupportZones } from '../utils/fairValue';
+import { fetchStockQuote, fetchStockAnalysis, searchStocks, fetchStockHistory } from '../services/yahoo-finance';
+import { isSpotCryptoSymbol } from '../utils/market';
+import { computeSmartAutoParams, applyRiskModeParams, adjustForReportingCurrency, WIDE_MOAT_QUALITY, FUNDAMENTAL_FALLBACKS, ETF_PRESETS, resolveEtfPresetEps, getEtfDistributionType, isEtfAsset, isOilEnergyStock, calculateDcfFairValue, computeStockSupportZones, saveCryptoFairValueAnchor, computeCryptoFairValueForMode } from '../utils/fairValue';
 import { useExchangeRates } from '../context/ExchangeRateContext';
 import { translateSector } from '../utils/sectorTranslation';
 
@@ -233,6 +238,137 @@ export function FairValueCalculator() {
         }
         return stocks.find(s => s.symbol.trim().toLowerCase() === symLower) || null;
     }, [stocks, selectedSymbol, preferredStockId]);
+
+    // Krypto-Bewertungsmodus (echte 200-Wochen-Linie, SMA 200, Zyklus-Drawdown & ETH/BTC-Ratio statt EPS/KGV)
+    const isCryptoAsset = isSpotCryptoSymbol(selectedSymbol || '');
+    const cryptoCoinBase = useMemo(() => {
+        const clean = (selectedSymbol || '').trim().toUpperCase();
+        const m = /^([A-Z0-9]+)-(CHF|USD|EUR|GBP)$/.exec(clean);
+        return m ? m[1] : clean;
+    }, [selectedSymbol]);
+
+    const [cryptoHistoryMetrics, setCryptoHistoryMetrics] = useState<{
+        sma200W: number;
+        sma200D: number;
+        sma50D: number;
+        cycleHigh: number;
+        cycleLow: number;
+        weeksCount: number;
+        ethBtcRatio: number | null;
+        loading: boolean;
+    } | null>(null);
+
+    // 1J-Tageshistorie für Bodenbildung & Trendwende (nutzt gemeinsamen 15-Min-Cache mit StockDetail)
+    const [bottomingDailyData, setBottomingDailyData] = useState<ChartDataPoint[] | null>(null);
+    const [bottomingLoading, setBottomingLoading] = useState(false);
+
+    useEffect(() => {
+        if (!selectedSymbol) {
+            setBottomingDailyData(null);
+            return;
+        }
+        let cancelled = false;
+        setBottomingLoading(true);
+        getDailyHistoryForBottoming(selectedSymbol).then(pts => {
+            if (!cancelled) {
+                setBottomingDailyData(pts);
+                setBottomingLoading(false);
+            }
+        });
+        return () => { cancelled = true; };
+    }, [selectedSymbol]);
+
+    const bottomingAnalysis = useMemo(() => {
+        if (!selectedSymbol || !bottomingDailyData || bottomingDailyData.length < 30) return null;
+        const curr = quote?.currency || currentStock?.currency || 'CHF';
+        return analyzeBottomingPhase(bottomingDailyData, selectedSymbol, curr, quote?.price);
+    }, [selectedSymbol, bottomingDailyData, quote?.currency, quote?.price, currentStock?.currency]);
+
+    useEffect(() => {
+        if (!isCryptoAsset || !selectedSymbol) {
+            setCryptoHistoryMetrics(null);
+            return;
+        }
+        let cancelled = false;
+        setCryptoHistoryMetrics(prev => prev ? { ...prev, loading: true } : {
+            sma200W: 0,
+            sma200D: 0,
+            sma50D: 0,
+            cycleHigh: 0,
+            cycleLow: 0,
+            weeksCount: 0,
+            ethBtcRatio: null,
+            loading: true
+        });
+
+        const loadCryptoHistory = async () => {
+            try {
+                const histRes = await fetchStockHistory(selectedSymbol, '5Y');
+                const pts = (histRes?.data || []).filter(p => typeof p.value === 'number' && Number.isFinite(p.value) && p.value > 0);
+                const curP = quote?.price || currentStock?.currentPrice || (pts.length > 0 ? pts[pts.length - 1].value : 0);
+
+                let sma200W = 0;
+                let sma200D = (quote as any)?.twoHundredDayAverage ?? currentStock?.twoHundredDayAverage ?? 0;
+                let sma50D = (quote as any)?.fiftyDayAverage ?? currentStock?.fiftyDayAverage ?? 0;
+                let cycleHigh = Math.max(curP, (quote as any)?.fiftyTwoWeekHigh ?? currentStock?.fiftyTwoWeekHigh ?? 0);
+                let cycleLow = curP > 0 ? curP : 0;
+
+                if (pts.length > 0) {
+                    const tail200 = pts.slice(-200);
+                    sma200W = tail200.reduce((acc, p) => acc + p.value, 0) / tail200.length;
+
+                    if (!(sma200D > 0)) {
+                        const tail29 = pts.slice(-29); // ~200 Kalendertage/Handelstage in Wochen
+                        sma200D = tail29.reduce((acc, p) => acc + p.value, 0) / tail29.length;
+                    }
+                    if (!(sma50D > 0)) {
+                        const tail7 = pts.slice(-7); // ~50 Tage in Wochen
+                        sma50D = tail7.reduce((acc, p) => acc + p.value, 0) / tail7.length;
+                    }
+                    const histMax = Math.max(...pts.map(p => p.value));
+                    const histMin = Math.min(...pts.map(p => p.value));
+                    cycleHigh = Math.max(cycleHigh, histMax);
+                    cycleLow = cycleLow > 0 ? Math.min(cycleLow, histMin) : histMin;
+                }
+
+                let ethBtcRatio: number | null = null;
+                if (cryptoCoinBase === 'ETH' && curP > 0) {
+                    try {
+                        const btcPair = selectedSymbol.toUpperCase().endsWith('-CHF') ? 'BTC-CHF' : 'BTC-USD';
+                        const btcQ = await fetchStockQuote(btcPair);
+                        if (btcQ && typeof btcQ.price === 'number' && btcQ.price > 0) {
+                            ethBtcRatio = curP / btcQ.price;
+                        }
+                    } catch {
+                        // optional
+                    }
+                }
+
+                if (!cancelled) {
+                    if (sma200W > 0 || sma200D > 0) {
+                        saveCryptoFairValueAnchor(selectedSymbol, sma200W, sma200D);
+                    }
+                    setCryptoHistoryMetrics({
+                        sma200W,
+                        sma200D,
+                        sma50D,
+                        cycleHigh,
+                        cycleLow,
+                        weeksCount: Math.min(200, pts.length),
+                        ethBtcRatio,
+                        loading: false
+                    });
+                }
+            } catch {
+                if (!cancelled) {
+                    setCryptoHistoryMetrics(prev => prev ? { ...prev, loading: false } : null);
+                }
+            }
+        };
+
+        loadCryptoHistory();
+        return () => { cancelled = true; };
+    }, [isCryptoAsset, selectedSymbol, cryptoCoinBase, quote?.price, (quote as any)?.twoHundredDayAverage, (quote as any)?.fiftyDayAverage]);
 
     // Kauflimit & Verkaufslimit state for direct transfer to Kursdaten, Watchlist & Radar
     const [buyLimitInput, setBuyLimitInput] = useState('');
@@ -1215,12 +1351,33 @@ export function FairValueCalculator() {
 
     // Calculation Logic
     const calculation = useMemo(() => {
+        const valMos = typeof mos === 'string' ? parseFloat(mos) || 0 : mos;
+
+        // Krypto-Bewertungsmodell (200-Wochen-SMA + 200-Tage-SMA statt Aktien-EPS/KGV)
+        if (isCryptoAsset && cryptoHistoryMetrics && (cryptoHistoryMetrics.sma200W > 0 || cryptoHistoryMetrics.sma200D > 0)) {
+            const cryptoCalc = computeCryptoFairValueForMode(valuationProfile, cryptoHistoryMetrics.sma200W, cryptoHistoryMetrics.sma200D, valMos);
+            const fairValue = cryptoCalc.fairValue;
+            const buyPrice = cryptoCalc.buyPrice;
+            const sellPrice = fairValue > 0 ? fairValue * (1 + sellPremiumPct / 100) : 0;
+            return {
+                futureEps: 0,
+                ruleOneLimit: 0,
+                exitPe: 0,
+                futurePrice: sellPrice,
+                fairValue,
+                buyPrice,
+                sellPrice,
+                totalDiscountedDividends: 0,
+                isCorrectionNeeded: false,
+                equivalentTerminalGrowth: null
+            };
+        }
+
         const valEps = typeof eps === 'string' ? parseFloat(eps) || 0 : eps;
         const valGrowth = typeof growthRate === 'string' ? parseFloat(growthRate) || 0 : growthRate;
         const valPe = typeof pe === 'string' ? parseFloat(pe) || 0 : pe;
         const valDiv = typeof dividendYield === 'string' ? parseFloat(dividendYield) || 0 : dividendYield;
         const valDisc = typeof discountRate === 'string' ? parseFloat(discountRate) || 0 : discountRate;
-        const valMos = typeof mos === 'string' ? parseFloat(mos) || 0 : mos;
 
         const futureEps = valEps * Math.pow(1 + valGrowth / 100, 5);
         const symUpperCalc = (selectedSymbol || '').toUpperCase();
@@ -1291,7 +1448,7 @@ export function FairValueCalculator() {
             isCorrectionNeeded: valPe > ruleOneLimit,
             equivalentTerminalGrowth
         };
-    }, [eps, growthRate, pe, discountRate, mos, dividendYield, quote?.price, valuationProfile, selectedSymbol, sellPremiumPct]);
+    }, [eps, growthRate, pe, discountRate, mos, dividendYield, quote?.price, valuationProfile, selectedSymbol, sellPremiumPct, isCryptoAsset, cryptoHistoryMetrics]);
 
     // 🎯 Unterstützungs- & Kaufzonen (Berechnet für jede Aktie & ETF: Zone 1, Zone 2, Zone 3)
     const supportZones = useMemo(() => {
@@ -1394,6 +1551,31 @@ export function FairValueCalculator() {
 
     // Fundamentale Risikoprofil- / Abwärtsabsicherungs-Einschätzung (Downside Protection)
     const downsideProtection = useMemo(() => {
+        if (isCryptoAsset) {
+            if (cryptoCoinBase === 'BTC') {
+                return {
+                    level: 'balanced' as const,
+                    icon: '₿',
+                    title: 'Bitcoin-Profil · Digitales Gold & Zyklus-Asset',
+                    text: 'Kein laufender Cashflow, aber festes Angebot von maximal 21 Mio. BTC. Historisch bildet der 200-Wochen-Durchschnitt den wichtigsten langfristigen Boden – hohe Volatilität in Tranchen nutzen.'
+                };
+            }
+            if (cryptoCoinBase === 'ETH') {
+                return {
+                    level: 'low' as const,
+                    icon: '◆',
+                    title: 'Ethereum-Profil · Smart-Contract-Netzwerk',
+                    text: 'Wächst über Netzwerk-Gebühren, DeFi/TVL und Staking-Erträge (~2.5–3.5 % p.a.), schwankt aber stärker als Bitcoin. Einstiege am besten gestaffelt unter SMA 200 und im Abgleich mit dem ETH/BTC-Verhältnis.'
+                };
+            }
+            return {
+                level: 'low' as const,
+                icon: '⚠️',
+                title: 'Krypto-Risikoprofil · Hohe Zyklus-Volatilität',
+                text: 'Kein Unternehmensgewinn und kein Dividendenpuffer. Starke Korrekturen von −50 % bis −75 % im Zyklus sind typisch – Positionsgrösse begrenzen und in Tranchen vorgehen.'
+            };
+        }
+
         const numDiv = typeof dividendYield === 'string' ? parseFloat(dividendYield) || 0 : Number(dividendYield) || 0;
         const numEps = typeof eps === 'string' ? parseFloat(eps) || 0 : Number(eps) || 0;
         const curP = quote?.price || 0;
@@ -1439,10 +1621,61 @@ export function FairValueCalculator() {
             title: 'Ausgewogenes Risikoprofil',
             text: `Gesunder Mix aus laufendem Ertrag (${numDiv > 0 ? `${numDiv.toFixed(1)} % Dividende` : 'Reinvestition'}) und moderatem KGV von ${exitPe.toFixed(1)}. Typisches Marktrisiko.`
         };
-    }, [dividendYield, eps, quote?.price, quote?.trailingPE, pe, discountRate, growthRate]);
+    }, [dividendYield, eps, quote?.price, quote?.trailingPE, pe, discountRate, growthRate, isCryptoAsset, cryptoCoinBase]);
 
     // Wachstums-Check & Plausibilitäts-Fazit (PEG / PEGY / Substanz-Check)
     const growthCheck = useMemo(() => {
+        if (isCryptoAsset) {
+            const curP = quote?.price || 0;
+            const w200 = cryptoHistoryMetrics?.sma200W || 0;
+            const d200 = cryptoHistoryMetrics?.sma200D || 0;
+            const high5y = cryptoHistoryMetrics?.cycleHigh || 0;
+            const distW = w200 > 0 && curP > 0 ? ((curP - w200) / w200) * 100 : null;
+            const distD = d200 > 0 && curP > 0 ? ((curP - d200) / d200) * 100 : null;
+            const dd = high5y > 0 && curP > 0 ? ((curP - high5y) / high5y) * 100 : null;
+
+            const parts: string[] = [];
+            if (distD !== null) parts.push(`${distD >= 0 ? '+' : ''}${distD.toFixed(1)} % zum SMA 200`);
+            if (distW !== null) parts.push(`${distW >= 0 ? '+' : ''}${distW.toFixed(1)} % zum 200W-SMA`);
+            if (dd !== null) parts.push(`${dd.toFixed(1)} % vom 5J-Hoch`);
+            const summary = parts.length > 0 ? parts.join(' · ') : 'Lade Krypto-Historie…';
+
+            if (distW !== null && distW <= 25 && (distD === null || distD <= 0)) {
+                return {
+                    peg: '-',
+                    icon: '🟢',
+                    title: 'Krypto-Zyklus-Check · Akkumulationszone',
+                    badgeColor: 'text-emerald-400',
+                    text: `${summary}. Kurs nahe am langfristigen 200-Wochen-Boden und unter dem 200-Tage-Trend – historisch attraktive gestaffelte Einstiegszone.`
+                };
+            }
+            if (distD !== null && distD >= 35) {
+                return {
+                    peg: '-',
+                    icon: '🔥',
+                    title: 'Krypto-Zyklus-Check · Überhitzt',
+                    badgeColor: 'text-rose-400',
+                    text: `${summary}. Stark über dem 200-Tage-Durchschnitt – erhöhtes Rücksetzer-Risiko, eher Teilgewinnmitnahmen prüfen als nachkaufen.`
+                };
+            }
+            if (distD !== null && distD < 0) {
+                return {
+                    peg: '-',
+                    icon: '🟡',
+                    title: 'Krypto-Zyklus-Check · Korrektur unter SMA 200',
+                    badgeColor: 'text-amber-400',
+                    text: `${summary}. Im laufenden Rücksetzer unter der 200-Tage-Linie – ideal für geduldige Limit-Tranchen statt Market-Kauf.`
+                };
+            }
+            return {
+                peg: '-',
+                icon: '📈',
+                title: 'Krypto-Zyklus-Check · Intakter Trend',
+                badgeColor: 'text-blue-400',
+                text: `${summary}. Über dem 200-Tage-Trend ohne extreme Überhitzung – Bestände halten oder auf Rücksetzer Richtung SMA 200 warten.`
+            };
+        }
+
         const numGrowth = typeof growthRate === 'string' ? parseFloat(growthRate) || 0 : Number(growthRate) || 0;
         const numDiv = typeof dividendYield === 'string' ? parseFloat(dividendYield) || 0 : Number(dividendYield) || 0;
         const numEps = typeof eps === 'string' ? parseFloat(eps) || 0 : Number(eps) || 0;
@@ -1561,7 +1794,7 @@ export function FairValueCalculator() {
             badgeColor: 'text-rose-400',
             text: `Erhöhtes Bewertungsrisiko: Das KGV von ${refPe.toFixed(1)} ist gegenüber ${driverDesc} überdehnt (höheres Rückschlagpotenzial bei Dellen).`
         };
-    }, [selectedSymbol, stocks, quote, growthRate, dividendYield, eps, analysis?.forwardPE, analysis?.pegRatio, pe]);
+    }, [selectedSymbol, stocks, quote, growthRate, dividendYield, eps, analysis?.forwardPE, analysis?.pegRatio, pe, isCryptoAsset, cryptoHistoryMetrics]);
 
     // 4. AUTO-SYNC: Save Fair Value AND Fair Value Parameters to Stock
     useEffect(() => {
@@ -2460,6 +2693,242 @@ export function FairValueCalculator() {
                                     </div>
                                 </div>
 
+                                {/* Krypto-Bewertungsmodell (ersetzt Aktien-EPS/KGV bei Spot-Kryptos) */}
+                                {isCryptoAsset ? (
+                                    (() => {
+                                        const curP = quote?.price || 0;
+                                        const curr = quote?.currency || 'CHF';
+                                        const m = cryptoHistoryMetrics;
+                                        const distW200 = m && m.sma200W > 0 && curP > 0 ? ((curP - m.sma200W) / m.sma200W) * 100 : null;
+                                        const distD200 = m && m.sma200D > 0 && curP > 0 ? ((curP - m.sma200D) / m.sma200D) * 100 : null;
+                                        const distD50 = m && m.sma50D > 0 && curP > 0 ? ((curP - m.sma50D) / m.sma50D) * 100 : null;
+                                        const ddHigh = m && m.cycleHigh > 0 && curP > 0 ? ((curP - m.cycleHigh) / m.cycleHigh) * 100 : null;
+
+                                        const modelTitle = cryptoCoinBase === 'BTC'
+                                            ? 'Bitcoin · Wertspeicher- & Zyklus-Modell'
+                                            : cryptoCoinBase === 'ETH'
+                                                ? 'Ethereum · Netzwerk- & Zyklus-Modell'
+                                                : `${cryptoCoinBase || 'Krypto'} · Zyklus- & Trend-Modell`;
+
+                                        const formulaLabel = valuationProfile === 'quality'
+                                            ? 'Qualität B · 35 % 200W-SMA + 65 % SMA 200 (Trend-Mittel)'
+                                            : valuationProfile === 'risk'
+                                                ? 'Risiko-Abschlag C · 100 % 200W-SMA (Langfrist-Boden)'
+                                                : 'Sicherheit A · 65 % 200W-SMA + 35 % SMA 200 (Langfrist-Anker)';
+
+                                        return (
+                                            <div className="space-y-3 pt-1">
+                                                {/* Modell-Info Banner */}
+                                                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-1">
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <span className="text-xs font-bold text-amber-500 dark:text-amber-400 flex items-center gap-1.5">
+                                                            <Coins className="size-4 shrink-0" />
+                                                            <span>{modelTitle}</span>
+                                                        </span>
+                                                        <div className="flex items-center gap-2">
+                                                            {m?.loading && (
+                                                                <span className="text-xs text-muted-foreground">Lädt Historie…</span>
+                                                            )}
+                                                            <InfoHelp
+                                                                title="Krypto-Bewertung – So liest du die Kennzahlen richtig"
+                                                                buttonClassName="h-7 px-2 py-0 inline-flex items-center justify-center gap-1 leading-none rounded-lg border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 text-amber-500 dark:text-amber-400 text-xs font-semibold transition-colors cursor-pointer shrink-0"
+                                                                trigger={
+                                                                    <>
+                                                                        <HelpCircle className="size-3.5 shrink-0" />
+                                                                        <span>Info</span>
+                                                                    </>
+                                                                }
+                                                                items={[
+                                                                    {
+                                                                        term: '1. Warum kein EPS / KGV?',
+                                                                        text: 'Kryptowährungen sind keine Unternehmen und erwirtschaften keinen klassischen Gewinn pro Aktie. Darum nutzt das Krypto-Modell stattdessen historische Zyklus- und Trend-Anker aus der 5-Jahres-Kurshistorie.'
+                                                                    },
+                                                                    {
+                                                                        term: '2. 200-Wochen-Linie (200W-SMA) – Langfrist-Boden',
+                                                                        text: 'Der Durchschnitt der letzten 200 Wochen (ca. 4 Jahre). Bei Bitcoin markierte diese Linie historisch die wichtigsten langfristigen Boden- und Akkumulationszonen. Ein Kurs nahe an oder unter der 200W-Linie signalisiert einen starken Zyklus-Rabatt.'
+                                                                    },
+                                                                    {
+                                                                        term: '3. 200-Tage-Linie (SMA 200) & GD 50 – Trend & Timing',
+                                                                        text: 'Zeigt die mittelfristige Richtung. Wichtig: Auch wenn der Kurs langfristig günstig ist, bedeutet ein fallender SMA 200 mit GD 50 darunter einen laufenden Abwärtstrend. Deshalb nie alles auf einmal kaufen, sondern gestaffelt in Tranchen.'
+                                                                    },
+                                                                    {
+                                                                        term: '4. 5J-Zyklus-Hoch (Drawdown)',
+                                                                        text: 'Krypto-Bärenmärkte korrigieren typischerweise −50 % bis −75 % vom Mehrjahres-Hoch. Ein starker Drawdown zeigt, wie viel Hype bereits abgebaut wurde – garantiert aber allein noch keinen sofortigen Boden.'
+                                                                    },
+                                                                    {
+                                                                        term: '5. Unterschied Bitcoin vs. Ethereum',
+                                                                        text: 'Bitcoin (BTC) gilt als digitales Gold (festes 21-Mio.-Limit, geringere Schwankung im Krypto-Bereich). Ethereum (ETH) ist ein Smart-Contract-Netzwerk mit Staking-Ertrag (~2.5–3.5 % p.a.), schwankt aber stärker – hier zusätzlich auf das ETH/BTC-Verhältnis achten.'
+                                                                    },
+                                                                    {
+                                                                        term: '6. Modi A / B / C im Krypto-Modell',
+                                                                        text: 'Qualität B (35 % 200W + 65 % SMA 200) bildet den Trend-Mittelwert ab. Sicherheit A (65 % 200W + 35 % SMA 200) ist deutlich konservativer. Risiko-Abschlag C (100 % 200W-SMA) orientiert sich strikt am langfristigen Zyklus-Boden.'
+                                                                    }
+                                                                ]}
+                                                                footer={
+                                                                    <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/25 text-xs space-y-1">
+                                                                        <p className="font-bold text-amber-600 dark:text-amber-400">
+                                                                            Worauf du im Speziellen achten solltest:
+                                                                        </p>
+                                                                        <p className="text-muted-foreground leading-relaxed">
+                                                                            1. <strong>Immer in Tranchen kaufen</strong> (z. B. über deine Kaufzonen 1 / 2 / 3), nie All-in bei fallendem GD 50.<br />
+                                                                            2. <strong>Bodenbildung abwarten</strong> für grössere Nachkäufe – idealerweise erst, wenn der Kurs den GD 50 zurückerobert oder sich stabilisiert.<br />
+                                                                            3. <strong>Positionsgrösse begrenzen:</strong> Krypto als gezielte Beimischung im Gesamtdepot halten.
+                                                                        </p>
+                                                                    </div>
+                                                                }
+                                                            />
+                                                        </div>
+                                                    </div>
+                                                    <p className="text-xs text-muted-foreground leading-snug">
+                                                        Kryptos haben keinen Unternehmensgewinn (EPS / KGV). Der Faire Wert wird aus der <strong>200-Wochen-Linie</strong> und der <strong>200-Tage-Linie</strong> berechnet.
+                                                    </p>
+                                                </div>
+
+                                                {/* 4 Krypto-Anker Kacheln */}
+                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                                    <div className="p-2.5 rounded-xl bg-muted/35 border border-border/70 space-y-1">
+                                                        <div className="flex items-center justify-between gap-1 text-xs text-muted-foreground">
+                                                            <span className="font-semibold">200-Wochen-Linie</span>
+                                                            {m && m.weeksCount > 0 && (
+                                                                <span className="text-xs opacity-75">{m.weeksCount} W</span>
+                                                            )}
+                                                        </div>
+                                                        <div className="flex items-baseline justify-between gap-2">
+                                                            <span className="font-mono font-bold text-sm text-foreground tabular-nums">
+                                                                {m && m.sma200W > 0 ? formatCurrency(m.sma200W, curr, false) : '–'}
+                                                            </span>
+                                                            {distW200 !== null && (
+                                                                <span className={cn("text-xs font-mono font-bold tabular-nums", distW200 <= 15 ? "text-emerald-400" : distW200 >= 80 ? "text-rose-400" : "text-amber-400")}>
+                                                                    {distW200 >= 0 ? '+' : ''}{distW200.toFixed(1)} %
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                        <div className="text-xs text-muted-foreground">Langfristiger Zyklus-Boden</div>
+                                                    </div>
+
+                                                    <div className="p-2.5 rounded-xl bg-muted/35 border border-border/70 space-y-1">
+                                                        <div className="flex items-center justify-between gap-1 text-xs text-muted-foreground">
+                                                            <span className="font-semibold">200-Tage-Linie</span>
+                                                            <span className="text-xs opacity-75">SMA 200</span>
+                                                        </div>
+                                                        <div className="flex items-baseline justify-between gap-2">
+                                                            <span className="font-mono font-bold text-sm text-foreground tabular-nums">
+                                                                {m && m.sma200D > 0 ? formatCurrency(m.sma200D, curr, false) : '–'}
+                                                            </span>
+                                                            {distD200 !== null && (
+                                                                <span className={cn("text-xs font-mono font-bold tabular-nums", distD200 < 0 ? "text-emerald-400" : distD200 >= 30 ? "text-rose-400" : "text-blue-400")}>
+                                                                    {distD200 >= 0 ? '+' : ''}{distD200.toFixed(1)} %
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                        <div className="text-xs text-muted-foreground">Mittelfristiger Trend-Anker</div>
+                                                    </div>
+
+                                                    <div className="p-2.5 rounded-xl bg-muted/35 border border-border/70 space-y-1">
+                                                        <div className="flex items-center justify-between gap-1 text-xs text-muted-foreground">
+                                                            <span className="font-semibold">5J-Zyklus-Hoch</span>
+                                                            <span className="text-xs opacity-75">Drawdown</span>
+                                                        </div>
+                                                        <div className="flex items-baseline justify-between gap-2">
+                                                            <span className="font-mono font-bold text-sm text-foreground tabular-nums">
+                                                                {m && m.cycleHigh > 0 ? formatCurrency(m.cycleHigh, curr, false) : '–'}
+                                                            </span>
+                                                            {ddHigh !== null && (
+                                                                <span className={cn("text-xs font-mono font-bold tabular-nums", ddHigh <= -40 ? "text-emerald-400" : ddHigh <= -15 ? "text-amber-400" : "text-rose-400")}>
+                                                                    {ddHigh.toFixed(1)} %
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                        <div className="text-xs text-muted-foreground">Abstand vom Mehrjahres-Hoch</div>
+                                                    </div>
+
+                                                    <div className="p-2.5 rounded-xl bg-muted/35 border border-border/70 space-y-1">
+                                                        <div className="flex items-center justify-between gap-1 text-xs text-muted-foreground">
+                                                            <span className="font-semibold">
+                                                                {cryptoCoinBase === 'ETH' && m?.ethBtcRatio ? 'ETH / BTC Verhältnis' : '50-Tage-Linie'}
+                                                            </span>
+                                                            <span className="text-xs opacity-75">
+                                                                {cryptoCoinBase === 'ETH' && m?.ethBtcRatio ? 'Relativkraft' : 'GD 50'}
+                                                            </span>
+                                                        </div>
+                                                        <div className="flex items-baseline justify-between gap-2">
+                                                            {cryptoCoinBase === 'ETH' && m?.ethBtcRatio ? (
+                                                                <>
+                                                                    <span className="font-mono font-bold text-sm text-foreground tabular-nums">
+                                                                        {m.ethBtcRatio.toFixed(4)} BTC
+                                                                    </span>
+                                                                    <span className="text-xs font-medium text-muted-foreground">
+                                                                        {m.ethBtcRatio < 0.04 ? 'Günstig vs. BTC' : m.ethBtcRatio > 0.07 ? 'Stark vs. BTC' : 'Neutral'}
+                                                                    </span>
+                                                                </>
+                                                            ) : (
+                                                                <>
+                                                                    <span className="font-mono font-bold text-sm text-foreground tabular-nums">
+                                                                        {m && m.sma50D > 0 ? formatCurrency(m.sma50D, curr, false) : '–'}
+                                                                    </span>
+                                                                    {distD50 !== null && (
+                                                                        <span className={cn("text-xs font-mono font-bold tabular-nums", distD50 < 0 ? "text-emerald-400" : "text-blue-400")}>
+                                                                            {distD50 >= 0 ? '+' : ''}{distD50.toFixed(1)} %
+                                                                        </span>
+                                                                    )}
+                                                                </>
+                                                            )}
+                                                        </div>
+                                                        <div className="text-xs text-muted-foreground">
+                                                            {cryptoCoinBase === 'ETH' && m?.ethBtcRatio ? 'Staking-Ertrag ~2.5–3.5 % p.a.' : 'Kurzfristiges Momentum'}
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                {/* Aktive Formel-Erklärung */}
+                                                <div className="p-2.5 rounded-lg bg-background/60 border border-border/60 text-xs text-muted-foreground flex items-center justify-between gap-2">
+                                                    <span><strong className="text-foreground">Aktive Berechnung:</strong> {formulaLabel}</span>
+                                                </div>
+
+                                                {/* Krypto-Recherche Links */}
+                                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs pt-0.5">
+                                                    <a
+                                                        href="https://de.tradingeconomics.com/crypto"
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        className="text-blue-500 hover:underline inline-flex items-center gap-1"
+                                                    >
+                                                        <ExternalLink className="size-3 shrink-0" />
+                                                        <span>Trading Economics</span>
+                                                    </a>
+                                                    <a
+                                                        href={cryptoCoinBase === 'ETH' ? 'https://defillama.com/chain/Ethereum' : 'https://www.bitcoinmagazinepro.com/charts/'}
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        className="text-blue-500 hover:underline inline-flex items-center gap-1"
+                                                    >
+                                                        <ExternalLink className="size-3 shrink-0" />
+                                                        <span>{cryptoCoinBase === 'ETH' ? 'DefiLlama TVL' : 'On-Chain Charts'}</span>
+                                                    </a>
+                                                    <a
+                                                        href="https://www.coinglass.com/"
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        className="text-blue-500 hover:underline inline-flex items-center gap-1"
+                                                    >
+                                                        <ExternalLink className="size-3 shrink-0" />
+                                                        <span>CoinGlass</span>
+                                                    </a>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setShowAddLinkModal(true)}
+                                                        className="text-muted-foreground hover:text-primary font-medium hover:underline inline-flex items-center gap-1 cursor-pointer transition-colors"
+                                                        title="Eigenen Recherche-Link hinzufügen"
+                                                    >
+                                                        <Plus className="size-3" />
+                                                        <span>Link hinzufügen</span>
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        );
+                                    })()
+                                ) : (
+                                <>
                                 {/* EPS */}
                                 {(() => {
                                     const symUpper = (selectedSymbol || '').toUpperCase();
@@ -3062,6 +3531,8 @@ export function FairValueCalculator() {
                                         </button>
                                     </div>
                                 </div>
+                                </>
+                                )}
                                 </div>
 
                                 {/* MARGIN OF SAFETY (Anchored to bottom so left card ends exactly aligned with right card) */}
@@ -3070,6 +3541,9 @@ export function FairValueCalculator() {
                                         <span>Sicherheitsmarge</span>
                                         <span className="text-[12px] text-muted-foreground font-medium">
                                             {(() => {
+                                                if (isCryptoAsset) {
+                                                    return Number(mos) <= 15 ? 'Krypto Standard-Puffer' : Number(mos) <= 25 ? 'Krypto Zyklus-Puffer' : 'Krypto Crash-Puffer';
+                                                }
                                                 const isCurrentEtf = isEtfAsset(currentStock, quote, selectedSymbol);
                                                 if (isCurrentEtf) {
                                                     return Number(mos) <= 10 ? 'ETF Qualität / Markt (10%)' : Number(mos) <= 15 ? 'ETF Sicherheit (15%)' : 'ETF Strenger Crash-Puffer';
@@ -3401,11 +3875,13 @@ export function FairValueCalculator() {
                                                         )}
                                                     </div>
                                                 </div>
-                                                <p className={cn("text-[11px]", profileSubtextColor)}>
-                                                    Innerer Wert heute ({discountRate}% Zielrendite + Dividenden)
+                                                <p className={cn("text-xs", profileSubtextColor)}>
+                                                    {isCryptoAsset
+                                                        ? 'Krypto-Zykluswert aus 200-Wochen-Linie & 200-Tage-Linie'
+                                                        : `Innerer Wert heute (${discountRate}% Zielrendite + Dividenden)`}
                                                 </p>
-                                                {isYieldGap && (
-                                                    <p className="text-[11px] text-amber-400/90 mt-1.5 leading-snug italic font-medium">
+                                                {!isCryptoAsset && isYieldGap && (
+                                                    <p className="text-xs text-amber-400/90 mt-1.5 leading-snug italic font-medium">
                                                         Hinweis: Renditeerwartung ({discountRate}%) liegt über Ertrag ({growthRate}% + {dividendYield}%) bei steigendem KGV.
                                                     </p>
                                                 )}
@@ -3989,6 +4465,17 @@ export function FairValueCalculator() {
                                             </div>
                                         );
                                     })()}
+
+                                {/* Bodenbildung & Trendwende (Kompakt-Anzeige direkt über den Kaufzonen) */}
+                                {(bottomingAnalysis || bottomingLoading) && (
+                                    <BottomingPhaseCard
+                                        analysis={bottomingAnalysis}
+                                        currency={quote?.currency || currentStock?.currency || 'CHF'}
+                                        loading={bottomingLoading}
+                                        variant="compact"
+                                        className="my-2 shrink-0"
+                                    />
+                                )}
 
                                 {/* 🎯 Unterstützungs- & Kaufzonen (Für alle Aktien & ETFs) */}
                                 {supportZones && supportZones.length > 0 && (
