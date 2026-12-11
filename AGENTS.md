@@ -21,4 +21,19 @@
 - **Währungscode immer hinter dem Betrag:** Beträge immer als `825.99 CHF` / `1'122.07 USD` formatieren (nicht `CHF 825.99` oder `$ 1'122.07`), mit `tabular-nums`, damit alle Beträge in Spalten und Kacheln sauber rechtsbündig untereinander stehen.
 - **Hauptwerte gleich gross am rechten Rand:** Zugehörige Ergebniswerte (z. B. `Brutto` und `Netto` in derselben Kachel) stehen in gleicher Schriftgrösse bündig ganz rechts; Zusatzinfos (z. B. `206.50 CHF / Quartal`) stehen links oder davor, niemals hinter dem Hauptbetrag.
 
+## 6. Stabile Toolbars, Platzhalter & einheitlicher Rahmen-Stil
+- **Bedingte Buttons immer ans Ende:** Buttons, die nur in bestimmten Modi erscheinen (z. B. `Vor- / Nachbörse` nur bei `1D`), gehören immer **ans Ende** der Toolbar (nie vor feste Buttons), damit sich beim Umschalten nichts horizontal verschiebt.
+- **Fester Platzhalter statt Ausblenden:** Buttons, die bei einzelnen Titeln nicht gelten (z. B. `Seit Kauf` bei Nicht-Bestands-Aktien), bleiben als gedimmter, nicht anklickbarer Platzhalter (`disabled`) an derselben Stelle stehen, damit alle nachfolgenden Buttons stabil bleiben.
+- **Einheitlicher Rahmen-Stil:** Alle Buttons einer Toolbar nutzen denselben dezenten Rahmen-Stil mit leichter Hintergrundtönung — keinen einzelnen vollflächig ausgefüllten Button zwischen Rahmen-Buttons. Bei Schrägstrichen immer saubere Leerzeichen setzen (`Kauf / Verkauf`, `Vor- / Nachbörse`).
+
+## 7. Exakte Ausrichtung, Fluchtlinien & 100 %-Zoom-Viewport
+- **Gemeinsame Mittelachse & Grundlinie:** Übereinanderliegende zentrierte Zeilen (z. B. Kurs + Datum über Performance) immer gemeinsam im normalen Fluss zentrieren (`inline-flex items-baseline justify-center`), niemals Begleitdaten per `absolute` aus der Zentrierung hängen. Dreispaltige Header per `grid-cols-[1fr_auto_1fr]` bauen, damit die Mitte exakt zentriert bleibt.
+- **Zugehöriges auf derselben Zeile & rechte Fluchtlinie:** Zusammengehörige Kacheln/Buttons auf derselben Höhe und Zeile ausrichten (z. B. `US Nachbörse`-Kachel rechtsbündig auf Höhe des `Vor- / Nachbörse`-Buttons; `Performance Details` & `Position` oben rechts auf Höhe `Vollbild`) und rechte Ränder über alle Zeilen exakt bündig abschliessen.
+- **Keine Dopplungen & volle Sichtbarkeit bei 100 % Zoom:** Keine Werte doppelt im Header und direkt darunter wiederholen. Alles über Haupt-Charts vertikal und seitlich so straffen, dass der komplette Chart inkl. X-Achse und unterem Kartenrand bei **100 % Desktop-Zoom** vollständig sichtbar ist.
+
+## 8. Nur echte Kennzahlen & kompakte Zeitstempel
+- **Kein theoretischer Zeitraum-Gewinn auf Bestand:** Bei Bestands-Badges ausschliesslich reale Zahlen anzeigen (Stückzahl, aktueller Wert und echter Gewinn/Verlust **`Seit Kauf`**) — niemals einen `1J`- oder `3J`-Kursverlauf theoretisch mit dem heutigen Bestand multiplizieren.
+- **Kompakte Zeitstempel:** Kein redundantes `Heute` vor Datum + Uhrzeit (`11.12. 22:08` statt `Heute 11.12. 22:08`).
+
+
 

@@ -321,6 +321,7 @@ interface PriceHistoryChartProps {
     isFullscreen?: boolean;
     onToggleFullscreen?: (fullscreen: boolean) => void;
     headerActions?: React.ReactNode;
+    rightMetaSlot?: React.ReactNode;
     extendedHours?: {
         isPre: boolean;
         label: string;
@@ -377,6 +378,7 @@ export function PriceHistoryChart({
     isFullscreen: controlledFullscreen,
     onToggleFullscreen,
     headerActions,
+    rightMetaSlot,
     extendedHours,
     initialCompareTarget,
     onOpenCompareSymbol,
@@ -893,7 +895,7 @@ export function PriceHistoryChart({
     // Format native difference
     const diffNativeFormatted = (diffNative > 0 ? '+' : '') + formatCurrency(diffNative, displayCurrency, false);
 
-    // Position / Bestand metrics for owned stocks & ETFs (reacts to selectedRange and CHF toggle)
+    // Position / Bestand metrics for owned stocks & ETFs (nur echte Zahlen: Bestand & Gewinn/Verlust seit Kauf, reagiert auf CHF-Umschalter)
     const positionMetrics = useMemo(() => {
         if (!positionShares || positionShares <= 0) return null;
         const unitPrice = effectiveCurrentPrice > 0 ? effectiveCurrentPrice : endPrice;
@@ -912,14 +914,6 @@ export function PriceHistoryChart({
             ? (totalGain / purchaseCostDisplay) * 100
             : null;
 
-        const isBuyRange = selectedRange === 'BUY';
-        const periodGain = isBuyRange && totalGain !== null
-            ? totalGain
-            : diffNative * positionShares;
-        const periodGainPct = isBuyRange && totalGainPct !== null
-            ? totalGainPct
-            : performance;
-
         const formattedShares = Number.isInteger(positionShares)
             ? positionShares.toLocaleString('de-CH')
             : positionShares.toLocaleString('de-CH', { maximumFractionDigits: 4 });
@@ -927,13 +921,10 @@ export function PriceHistoryChart({
         return {
             formattedShares,
             positionValue,
-            periodGain,
-            periodGainPct,
             totalGain,
-            totalGainPct,
-            isBuyRange
+            totalGainPct
         };
-    }, [positionShares, effectiveCurrentPrice, endPrice, purchasePrice, showInCHF, currency, averageEntryFxRate, conversionRate, selectedRange, diffNative, performance]);
+    }, [positionShares, effectiveCurrentPrice, endPrice, purchasePrice, showInCHF, currency, averageEntryFxRate, conversionRate]);
 
     const effectiveDateStr = useMemo(() => {
         if (stockDate) return stockDate;
@@ -2302,27 +2293,122 @@ export function PriceHistoryChart({
         </div>
     ) : null;
 
+    const extendedHoursBadgeElement = (effectiveExtendedHours && effectiveExtendedHours.price && effectiveExtendedHours.price > 0) ? (
+        <div
+            className={cn(
+                "h-7 inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-0 rounded-lg border text-xs font-bold tabular-nums shrink-0 transition-all select-none shadow-2xs leading-none whitespace-nowrap",
+                effectiveExtendedHours.isPre
+                    ? "bg-amber-500/15 border-amber-500/40 text-amber-500 dark:text-amber-300"
+                    : "bg-indigo-500/15 border-indigo-500/40 text-indigo-400 dark:text-indigo-300"
+            )}
+            title={`${effectiveExtendedHours.label} ${effectiveExtendedHours.timeText ? `· ${effectiveExtendedHours.timeText}` : ''}`}
+        >
+            <span className="uppercase tracking-wider text-xs font-black opacity-90">
+                <span className="hidden sm:inline">US </span>{effectiveExtendedHours.isPre ? 'Vorbörse' : 'Nachbörse'}
+            </span>
+            <span className="font-extrabold text-foreground">
+                {formatCurrency(effectiveExtendedHours.price, displayCurrency, false)}
+            </span>
+            {effectiveExtendedHours.pct !== undefined && effectiveExtendedHours.pct !== null && (
+                <span className={cn(
+                    "font-bold text-xs",
+                    effectiveExtendedHours.pct >= 0 ? "text-emerald-500 dark:text-emerald-400" : "text-rose-500"
+                )}>
+                    {effectiveExtendedHours.pct >= 0 ? '+' : ''}{effectiveExtendedHours.pct.toFixed(2)}%
+                </span>
+            )}
+            {effectiveExtendedHours.diff !== undefined && effectiveExtendedHours.diff !== null && (
+                <span className={cn(
+                    "font-medium text-xs opacity-80 hidden sm:inline",
+                    effectiveExtendedHours.diff >= 0 ? "text-emerald-500 dark:text-emerald-400" : "text-rose-500"
+                )}>
+                    {effectiveExtendedHours.diff >= 0 ? '+' : ''}{formatCurrency(effectiveExtendedHours.diff, displayCurrency, false)}
+                </span>
+            )}
+            {effectiveExtendedHours.timeText && (
+                <span className="text-xs text-muted-foreground opacity-75 hidden md:inline ml-0.5 font-normal">
+                    · {effectiveExtendedHours.timeText}
+                </span>
+            )}
+        </div>
+    ) : null;
+
+    const positionMetricsElement = positionMetrics ? (
+        <div
+            className={cn(
+                "h-7 inline-flex items-center leading-none py-0 px-2.5 sm:px-3 rounded-lg border border-border/80 bg-muted/40 text-xs font-mono tabular-nums shrink-0 whitespace-nowrap gap-2 sm:gap-2.5 shadow-2xs",
+                isFullscreen ? "sm:ml-auto" : "lg:ml-auto"
+            )}
+            title={(() => {
+                const parts = [
+                    `Bestand: ${positionMetrics.formattedShares} Stk. · ${formatCurrency(positionMetrics.positionValue, displayCurrency, false)}`
+                ];
+                if (positionMetrics.totalGain !== null && positionMetrics.totalGainPct !== null) {
+                    const totalLabel = positionMetrics.totalGain >= 0 ? 'Gewinn' : 'Verlust';
+                    parts.push(`${totalLabel} Seit Kauf: ${positionMetrics.totalGainPct >= 0 ? '+' : ''}${positionMetrics.totalGainPct.toFixed(2)}% · ${positionMetrics.totalGain >= 0 ? '+' : ''}${formatCurrency(positionMetrics.totalGain, displayCurrency, false)}`);
+                }
+                return parts.join(' | ');
+            })()}
+        >
+            <div className="inline-flex items-center gap-1.5 leading-none">
+                <span className="font-sans font-semibold text-muted-foreground hidden md:inline">Bestand</span>
+                <span className="font-bold text-foreground">{positionMetrics.formattedShares} Stk.</span>
+                <span className="text-muted-foreground/60">·</span>
+                <span className="font-bold text-foreground">
+                    {formatCurrency(positionMetrics.positionValue, displayCurrency, false)}
+                </span>
+            </div>
+            {positionMetrics.totalGain !== null && positionMetrics.totalGainPct !== null && (
+                <>
+                    <span className="h-3.5 w-px bg-border/80 shrink-0" />
+                    <div className="inline-flex items-center gap-1.5 leading-none">
+                        <span className={cn(
+                            "font-sans font-bold",
+                            positionMetrics.totalGain >= 0 ? "text-green-600 dark:text-green-400" : "text-red-500"
+                        )}>
+                            {positionMetrics.totalGain >= 0 ? 'Gewinn' : 'Verlust'}
+                        </span>
+                        <span className="font-sans font-semibold text-muted-foreground">Seit Kauf</span>
+                        <span className={cn(
+                            "font-bold",
+                            positionMetrics.totalGain >= 0 ? "text-green-600 dark:text-green-400" : "text-red-500"
+                        )}>
+                            {positionMetrics.totalGainPct >= 0 ? '+' : ''}{positionMetrics.totalGainPct.toFixed(2)}%
+                        </span>
+                        <span className={cn(
+                            "font-bold",
+                            positionMetrics.totalGain >= 0 ? "text-green-600 dark:text-green-400" : "text-red-500"
+                        )}>
+                            {positionMetrics.totalGain >= 0 ? '+' : ''}{formatCurrency(positionMetrics.totalGain, displayCurrency, false)}
+                        </span>
+                    </div>
+                </>
+            )}
+        </div>
+    ) : null;
+
     const chartContent = (
         <div className={cn(
             "w-full flex flex-col relative transition-all duration-300 select-none",
             isFullscreen
                 ? "fixed inset-0 z-[9999] bg-background dark:bg-[#080d1a] pt-[max(env(safe-area-inset-top,0px),0.75rem)] pb-[max(env(safe-area-inset-bottom,0px),0.75rem)] pl-[max(env(safe-area-inset-left,0px),0.75rem)] pr-[max(env(safe-area-inset-right,0px),0.75rem)] landscape:pt-[max(env(safe-area-inset-top,0px),0.35rem)] landscape:pb-[max(env(safe-area-inset-bottom,0px),0.35rem)] landscape:pl-[max(env(safe-area-inset-left,0px),0.5rem)] landscape:pr-[max(env(safe-area-inset-right,0px),0.5rem)] sm:portrait:p-6 lg:portrait:p-8 flex flex-col w-screen h-screen overflow-hidden chart-fullscreen-container"
-                : "min-h-[340px] landscape:min-h-0 h-auto flex-1 pb-0 landscape:pb-0"
+                : "min-h-[320px] landscape:min-h-0 h-auto flex-1 pb-0 landscape:pb-0"
         )}>
             <div className={cn(
                 "flex justify-between gap-2 relative w-full",
                 isFullscreen
                     ? "flex-wrap items-start gap-y-1.5 mb-1.5"
-                    : "flex-wrap items-start mb-2 md:mb-3 landscape:mb-1.5"
+                    : "flex-wrap items-center mb-1.5"
             )}>
                 <div className={cn(
-                    "flex flex-1 min-w-0 pr-1 sm:pr-2",
+                    "flex flex-1 min-w-0",
                     isFullscreen
-                        ? "flex-wrap items-center gap-x-2.5 gap-y-1"
+                        ? "flex-wrap items-center gap-x-2.5 gap-y-1 pr-1 sm:pr-2"
                         : "flex-col gap-0.5"
                 )}>
+                    {isFullscreen && (
                     <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-                        {isFullscreen && onReturnToCompare && (
+                        {onReturnToCompare && (
                             <button
                                 type="button"
                                 onClick={onReturnToCompare}
@@ -2339,7 +2425,7 @@ export function PriceHistoryChart({
                                 {returnToCompareLabel && <span>Zurück zum Vergleich</span>}
                             </button>
                         )}
-                        {stockLogoUrl && isFullscreen && (
+                        {stockLogoUrl && (
                             <button
                                 type="button"
                                 onClick={handleToggleFullscreen}
@@ -2362,12 +2448,7 @@ export function PriceHistoryChart({
                         <div className="flex flex-col gap-0.5 min-w-0">
                             {stockName && (
                                 <div className="flex items-center gap-1.5 sm:gap-2 mb-0.5 landscape:mb-0">
-                                    <h4 className={cn(
-                                        "font-black tracking-tighter text-foreground drop-shadow-sm whitespace-nowrap",
-                                        isFullscreen
-                                            ? "text-base sm:text-2xl landscape:text-sm md:landscape:text-lg"
-                                            : "text-base sm:text-2xl landscape:text-lg"
-                                    )}>
+                                    <h4 className="font-black tracking-tighter text-foreground drop-shadow-sm whitespace-nowrap text-base sm:text-2xl landscape:text-sm md:landscape:text-lg">
                                         <StockName name={stockName} />
                                     </h4>
                                     {isMarketOpen ? (
@@ -2390,37 +2471,37 @@ export function PriceHistoryChart({
                             )}
                         </div>
                     </div>
+                    )}
 
-                    {/* Performance, Kurs, Extended Hours & Hoch/Tief mit exakter Linksbündigkeit bei H: */}
+                    {/* Performance, Kurs, Extended Hours, Hoch/Tief & Bestand (Normalansicht rechts in dieser Zeile) */}
                     <div className={cn(
-                        "relative flex flex-wrap gap-x-3 sm:gap-x-4 gap-y-1 mt-0.5 min-h-[32px] sm:min-h-0",
+                        "relative flex flex-wrap gap-y-1 min-h-[28px] sm:min-h-0",
                         isFullscreen
-                            ? "items-center landscape:mt-0"
-                            : "items-end"
+                            ? "items-center gap-x-3 sm:gap-x-4 mt-0.5 landscape:mt-0"
+                            : "items-center gap-x-2.5 sm:gap-x-3 w-full"
                     )}>
-                        {/* Spalte 1 (Links): Performance-Untertitel & Kurs-Zeile */}
+                        {/* Spalte 1 (Links): Kurs-Zeile (+ Performance-Untertitel nur im Vollbild-Hochformat) */}
                         <div className={cn(
                             "flex min-w-0",
                             isFullscreen
                                 ? "flex-col landscape:flex-row landscape:items-center gap-0.5 sm:gap-1 landscape:gap-2"
-                                : "flex-col gap-0.5 sm:gap-1"
+                                : "flex-row items-center gap-2"
                         )}>
-                            <div className={cn(
-                                "flex items-center gap-1.5 sm:gap-2 flex-wrap",
-                                isFullscreen && "landscape:hidden"
-                            )}>
-                                <p className="text-xs sm:text-sm text-muted-foreground">Performance · {formatRangeLabel(selectedRange)}</p>
-                                <span className="text-[11px] sm:text-xs text-muted-foreground italic select-none hidden sm:inline">
-                                    · {historyData && historyData.length > 0 ? 'Marktdaten Yahoo Finance' : 'Demo-Modus'}
-                                </span>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-x-2 sm:gap-x-3 gap-y-1">
+                            {isFullscreen && (
+                                <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap landscape:hidden">
+                                    <p className="text-xs sm:text-sm text-muted-foreground">Performance · {formatRangeLabel(selectedRange)}</p>
+                                    <span className="text-xs text-muted-foreground italic select-none hidden sm:inline">
+                                        · {historyData && historyData.length > 0 ? 'Marktdaten Yahoo Finance' : 'Demo-Modus'}
+                                    </span>
+                                </div>
+                            )}
+                            <div className="flex flex-wrap items-center gap-x-2 sm:gap-x-2.5 gap-y-1">
                                 {/* Current Price, Date & Performance Diff */}
-                        <div className="flex items-baseline gap-1.5 sm:gap-2.5 shrink-0">
+                        <div className="flex items-baseline gap-1.5 sm:gap-2 shrink-0">
                             {(effectiveCurrentPrice > 0 || endPrice > 0) && (
                                 <span className={cn(
-                                    "font-black tabular-nums text-foreground tracking-tight",
-                                    isFullscreen ? "text-xl sm:text-2xl landscape:text-sm md:landscape:text-lg" : "text-xl sm:text-2xl landscape:text-xl"
+                                    "font-black tabular-nums text-foreground tracking-tight leading-none",
+                                    isFullscreen ? "text-xl sm:text-2xl landscape:text-sm md:landscape:text-lg" : "text-lg sm:text-xl"
                                 )}>
                                     {formatCurrency(effectiveCurrentPrice > 0 ? effectiveCurrentPrice : endPrice, displayCurrency, false)}
                                 </span>
@@ -2428,22 +2509,22 @@ export function PriceHistoryChart({
                             {effectiveDateStr && (
                                 <span className={cn(
                                     "text-xs sm:text-sm font-semibold text-muted-foreground tabular-nums whitespace-nowrap",
-                                    isFullscreen ? "landscape:hidden xl:landscape:inline text-xs" : "landscape:text-xs"
+                                    isFullscreen ? "landscape:hidden xl:landscape:inline text-xs" : "text-xs sm:text-sm"
                                 )}>
                                     {effectiveDateStr}
                                 </span>
                             )}
                             <div className={cn(
-                                "font-bold flex items-baseline gap-1 tabular-nums",
-                                isFullscreen ? "text-base sm:text-xl landscape:text-sm md:landscape:text-lg" : "text-base sm:text-xl",
+                                "font-bold flex items-baseline gap-1 tabular-nums leading-none",
+                                isFullscreen ? "text-base sm:text-xl landscape:text-sm md:landscape:text-lg" : "text-sm sm:text-base",
                                 isPositive ? "text-green-600 dark:text-green-400" : "text-red-500"
                             )}>
                                 <span>{performance > 0 ? '+' : ''}{performance.toFixed(2)}%</span>
                                 <span className={cn(
-                                    "ml-1 opacity-90",
-                                    isFullscreen ? "text-sm sm:text-lg landscape:hidden xl:landscape:inline" : "text-sm sm:text-lg"
+                                    "ml-0.5 opacity-90",
+                                    isFullscreen ? "text-sm sm:text-lg landscape:hidden xl:landscape:inline" : "text-sm sm:text-base"
                                 )}>{diffNativeFormatted}</span>
-                                {(selectedRange === '1D' || selectedRange === 'BUY') && (
+                                {(selectedRange === '1D' || (selectedRange === 'BUY' && Boolean(positionShares && positionShares > 0))) && (
                                     <span
                                         className="ml-1 text-xs font-semibold text-muted-foreground whitespace-nowrap"
                                         title={selectedRange === '1D' ? 'Veränderung gegenüber dem Schlusskurs des Vortags' : 'Veränderung seit deinem Kaufkurs'}
@@ -2454,57 +2535,19 @@ export function PriceHistoryChart({
                             </div>
                         </div>
 
-                        {/* Extended Hours Badge (US Vorbörse / US Nachbörse) */}
-                        {effectiveExtendedHours && effectiveExtendedHours.price && effectiveExtendedHours.price > 0 && (
-                            <div
-                                className={cn(
-                                    "h-7 inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-0 rounded-lg border text-xs sm:text-sm font-bold tabular-nums shrink-0 transition-all select-none shadow-sm leading-none",
-                                    effectiveExtendedHours.isPre
-                                        ? "bg-amber-500/15 border-amber-500/40 text-amber-500 dark:text-amber-300"
-                                        : "bg-indigo-500/15 border-indigo-500/40 text-indigo-400 dark:text-indigo-300"
-                                )}
-                                title={`${effectiveExtendedHours.label} ${effectiveExtendedHours.timeText ? `· ${effectiveExtendedHours.timeText}` : ''}`}
-                            >
-                                <span className="uppercase tracking-wider text-[10px] sm:text-xs font-black opacity-90">
-                                    <span className="hidden sm:inline">US </span>{effectiveExtendedHours.isPre ? 'Vorbörse' : 'Nachbörse'}
-                                </span>
-                                <span className="font-extrabold text-foreground">
-                                    {formatCurrency(effectiveExtendedHours.price, displayCurrency, false)}
-                                </span>
-                                {effectiveExtendedHours.pct !== undefined && effectiveExtendedHours.pct !== null && (
-                                    <span className={cn(
-                                        "font-bold text-[11px] sm:text-xs",
-                                        effectiveExtendedHours.pct >= 0 ? "text-emerald-500 dark:text-emerald-400" : "text-rose-500"
-                                    )}>
-                                        {effectiveExtendedHours.pct >= 0 ? '+' : ''}{effectiveExtendedHours.pct.toFixed(2)}%
-                                    </span>
-                                )}
-                                {effectiveExtendedHours.diff !== undefined && effectiveExtendedHours.diff !== null && (
-                                    <span className={cn(
-                                        "font-medium text-[10px] sm:text-xs opacity-80 hidden sm:inline",
-                                        effectiveExtendedHours.diff >= 0 ? "text-emerald-500 dark:text-emerald-400" : "text-rose-500"
-                                    )}>
-                                        {effectiveExtendedHours.diff >= 0 ? '+' : ''}{formatCurrency(effectiveExtendedHours.diff, displayCurrency, false)}
-                                    </span>
-                                )}
-                                {effectiveExtendedHours.timeText && (
-                                    <span className="text-[10px] text-muted-foreground opacity-75 hidden md:inline ml-0.5 font-normal">
-                                        · {effectiveExtendedHours.timeText}
-                                    </span>
-                                )}
-                            </div>
-                        )}
+                        {/* Extended Hours Badge im Vollbild direkt neben Kurs */}
+                        {isFullscreen && extendedHoursBadgeElement}
                             </div>
                         </div>
 
-                        {/* Spalte 2 (Rechts): Beginn des Feldes startet exakt bei H: */}
+                        {/* Spalte 2 (Mitte): Hoch / Tief (H: und T:) & CHF-Umschalter */}
                         <div className={cn(
-                            "flex items-start sm:border-l sm:border-border/60 sm:pl-3.5",
+                            "flex items-center sm:border-l sm:border-border/60 sm:pl-3",
                             isFullscreen
-                                ? "flex-col landscape:flex-row landscape:items-center gap-1 landscape:gap-2 landscape:border-l landscape:border-border/60 landscape:pl-2.5"
-                                : "flex-col gap-1.5"
+                                ? "flex-col items-start landscape:flex-row landscape:items-center gap-1 landscape:gap-2 landscape:border-l landscape:border-border/60 landscape:pl-2.5"
+                                : "flex-wrap gap-1.5"
                         )}>
-                            {/* Obere Zeile: Live-Kurs / Schlusskurs (Vollbild) ODER Performance Details & Position (Normalansicht) */}
+                            {/* Obere Zeile: Live-Kurs / Schlusskurs (Vollbild) ODER optionale headerActions */}
                             {((isFullscreen && !isMeasureMode) || (!isFullscreen && headerActions)) && (
                                 <div className="h-7 inline-flex items-center gap-2">
                                     {isFullscreen && !isMeasureMode && (
@@ -2526,8 +2569,8 @@ export function PriceHistoryChart({
 
                             {/* Untere Zeile: Hoch / Tief Indikatoren (H: und T:) & CHF-Umschalter in Zeile USD */}
                             <div className={cn(
-                                "flex flex-nowrap items-center gap-1.5 sm:gap-3 text-sm sm:text-lg font-bold text-foreground transition-opacity duration-150 select-none whitespace-nowrap",
-                                isFullscreen ? "landscape:text-sm md:landscape:text-lg" : "landscape:text-sm md:landscape:text-base",
+                                "flex flex-nowrap items-center gap-1.5 sm:gap-2.5 font-bold text-foreground transition-opacity duration-150 select-none whitespace-nowrap",
+                                isFullscreen ? "text-sm sm:text-lg landscape:text-sm md:landscape:text-lg" : "text-sm sm:text-base",
                                 hoveredData && "opacity-0 sm:opacity-100"
                             )}>
                             <div className="flex items-center gap-1">
@@ -2542,7 +2585,8 @@ export function PriceHistoryChart({
                                         }
                                     }}
                                     className={cn(
-                                        "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg transition-all cursor-pointer active:scale-95 border text-sm sm:text-lg landscape:text-sm md:landscape:text-lg font-bold whitespace-nowrap shrink-0",
+                                        "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg transition-all cursor-pointer active:scale-95 border font-bold whitespace-nowrap shrink-0",
+                                        isFullscreen ? "text-sm sm:text-lg landscape:text-sm md:landscape:text-lg" : "text-sm sm:text-base",
                                         isMeasureMode
                                             ? highMeasureIdx >= 0
                                                 ? "bg-emerald-600 text-white border-emerald-500 shadow-md ring-2 ring-emerald-400/50"
@@ -2599,7 +2643,8 @@ export function PriceHistoryChart({
                                         }
                                     }}
                                     className={cn(
-                                        "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg transition-all cursor-pointer active:scale-95 border text-sm sm:text-lg landscape:text-sm md:landscape:text-lg font-bold whitespace-nowrap shrink-0",
+                                        "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg transition-all cursor-pointer active:scale-95 border font-bold whitespace-nowrap shrink-0",
+                                        isFullscreen ? "text-sm sm:text-lg landscape:text-sm md:landscape:text-lg" : "text-sm sm:text-base",
                                         isMeasureMode
                                             ? lowMeasureIdx >= 0
                                                 ? "bg-rose-600 text-white border-rose-500 shadow-md ring-2 ring-rose-400/50"
@@ -2680,7 +2725,7 @@ export function PriceHistoryChart({
                                     title="Währung in CHF umschalten"
                                 >
                                     <span className={cn(
-                                        "text-[10px] sm:text-xs font-black leading-none",
+                                        "text-xs font-black leading-none",
                                         showInCHF ? "text-white" : "text-emerald-600 dark:text-emerald-400"
                                     )}>
                                         CHF
@@ -2689,6 +2734,18 @@ export function PriceHistoryChart({
                             )}
                             </div>
                         </div>
+
+                        {/* Spalte 3 (Rechts in Normalansicht): Tradegate (und Bestand nur auf kleineren Screens < xl, da auf Desktop rechts im Sticky-Header) */}
+                        {!isFullscreen && (rightMetaSlot || positionMetricsElement) && (
+                            <div className="flex flex-wrap items-center justify-end gap-1.5 lg:ml-auto">
+                                {rightMetaSlot}
+                                {positionMetricsElement && (
+                                    <div className="xl:hidden">
+                                        {positionMetricsElement}
+                                    </div>
+                                )}
+                            </div>
+                        )}
 
                         {/* Mobile-Only Hover Info (Directly over H/T & Price on touch) */}
                         {hoveredData && (
@@ -2841,52 +2898,40 @@ export function PriceHistoryChart({
                 )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 mb-2 md:mb-4 landscape:mb-1 min-h-[38px] landscape:min-h-0">
+            <div className="flex flex-wrap items-center gap-2 mb-1.5 min-h-[32px]">
                 {(() => {
-                    const toolbarToggleClass = "h-7 inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-0 rounded-lg border text-[11px] sm:text-xs font-bold leading-none transition-all shadow-sm whitespace-nowrap cursor-pointer";
+                    const toolbarToggleClass = "h-7 inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-0 rounded-lg border text-xs font-bold leading-none transition-all shadow-sm whitespace-nowrap cursor-pointer";
                     return (
                         <div className="flex flex-wrap items-center gap-2 gap-y-1.5 w-full">
-                            {/* Group 1: Time range segmented bar */}
+                            {/* Group 1: Time range segmented bar ('Seit Kauf' als Platzhalter sichtbar, aber nur bei Bestands-Titeln anklickbar) */}
                             <div className="flex w-full sm:w-auto bg-muted/50 p-0.5 rounded-lg items-center gap-0.5 overflow-x-auto scroller-none shrink-0">
-                                {(['1D', '1W', '1M', '3M', '6M', '1Y', '3Y', '5Y', 'BUY'] as TimeRange[]).map((range) => (
-                                    <button
-                                        key={range}
-                                        onClick={() => handleRangeChange(range)}
-                                        className={cn(
-                                            "h-7 flex-1 sm:flex-initial inline-flex items-center justify-center px-1 sm:px-3 py-0 text-xs font-medium leading-none rounded-md border transition-all whitespace-nowrap",
-                                            selectedRange === range
-                                                ? "bg-background border-slate-300/80 dark:border-slate-500/50 shadow-sm text-foreground"
-                                                : "border-transparent text-muted-foreground hover:text-foreground hover:bg-background/70"
-                                        )}
-                                    >
-                                        {range === 'BUY' ? <><span className="lg:hidden">SK</span><span className="hidden lg:inline">Seit Kauf</span></> : formatRangeLabel(range)}
-                                    </button>
-                                ))}
+                                {(['1D', '1W', '1M', '3M', '6M', '1Y', '3Y', '5Y', 'BUY'] as TimeRange[]).map((range) => {
+                                    const isBuyDisabled = range === 'BUY' && !(positionShares && positionShares > 0);
+                                    return (
+                                        <button
+                                            key={range}
+                                            type="button"
+                                            disabled={isBuyDisabled}
+                                            onClick={() => {
+                                                if (!isBuyDisabled) handleRangeChange(range);
+                                            }}
+                                            title={isBuyDisabled ? 'Nur für Titel im eigenen Bestand verfügbar' : undefined}
+                                            className={cn(
+                                                "h-7 flex-1 sm:flex-initial inline-flex items-center justify-center px-1 sm:px-3 py-0 text-xs font-medium leading-none rounded-md border transition-all whitespace-nowrap",
+                                                isBuyDisabled
+                                                    ? "border-transparent text-muted-foreground/35 opacity-45 cursor-not-allowed select-none"
+                                                    : selectedRange === range
+                                                        ? "bg-background border-slate-300/80 dark:border-slate-500/50 shadow-sm text-foreground cursor-pointer"
+                                                        : "border-transparent text-muted-foreground hover:text-foreground hover:bg-background/70 cursor-pointer"
+                                            )}
+                                        >
+                                            {range === 'BUY' ? <><span className="lg:hidden">SK</span><span className="hidden lg:inline">Seit Kauf</span></> : formatRangeLabel(range)}
+                                        </button>
+                                    );
+                                })}
                             </div>
 
-                            {/* Group 2: Pre/Post Market */}
-                            {selectedRange === '1D' && onTogglePrePost && (
-                                <div className="flex items-center gap-1.5 shrink-0">
-                                    <button
-                                        type="button"
-                                        onClick={onTogglePrePost}
-                                        className={cn(
-                                            toolbarToggleClass,
-                                            showPrePost
-                                                ? "bg-indigo-600 hover:bg-indigo-500 text-white border-indigo-700"
-                                                : "bg-background text-muted-foreground border-slate-300/80 dark:border-slate-500/50 hover:bg-indigo-500/15 hover:text-indigo-600 dark:hover:text-indigo-400 hover:border-indigo-500/50"
-                                        )}
-                                        title="Vor- und nachbörsliche Kurse (Pre-Market / After-Hours) im 1D-Chart ein-/ausblenden"
-                                    >
-                                        <span className={cn("text-[10px] sm:text-xs font-bold leading-none", showPrePost ? "text-white" : "")}>
-                                            <span className="hidden sm:inline">Vor-/Nachbörse</span>
-                                            <span className="sm:hidden">Vor/Nach</span>
-                                        </span>
-                                    </button>
-                                </div>
-                            )}
-
-                            {/* Group 3: Analysis Tools, Valuation Mode & Fullscreen */}
+                            {/* Group 2: Analysis Tools, Valuation Mode, Märkte & Vor-/Nachbörse */}
                             <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                                 <div className="inline-flex items-center gap-1 shrink-0">
                                     <button
@@ -3050,6 +3095,24 @@ export function PriceHistoryChart({
                                     <span className="text-xs font-bold leading-none">Märkte</span>
                                     <ArrowUpRight className="size-3.5 shrink-0" />
                                 </a>
+                                {selectedRange === '1D' && onTogglePrePost && (
+                                    <button
+                                        type="button"
+                                        onClick={onTogglePrePost}
+                                        className={cn(
+                                            toolbarToggleClass,
+                                            showPrePost
+                                                ? "bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border-indigo-400 dark:border-indigo-400/60 hover:bg-indigo-100 dark:hover:bg-indigo-500/25"
+                                                : "bg-transparent text-muted-foreground border-slate-300/80 dark:border-slate-600/60 hover:bg-indigo-500/10 hover:text-indigo-600 dark:hover:text-indigo-300 hover:border-indigo-500/40"
+                                        )}
+                                        title="Vor- und nachbörsliche Kurse (Pre-Market / After-Hours) im 1D-Chart ein-/ausblenden"
+                                    >
+                                        <span className="text-xs font-bold leading-none">
+                                            <span className="hidden sm:inline">Vor- / Nachbörse</span>
+                                            <span className="sm:hidden">Vor / Nach</span>
+                                        </span>
+                                    </button>
+                                )}
                                 {isFullscreen && onOpenPriceAlerts && (() => {
                                     const triggeredAlert = effectivePriceAlerts.find(a => a.triggered);
                                     const alertCount = effectivePriceAlerts.length;
@@ -3088,85 +3151,15 @@ export function PriceHistoryChart({
                             {/* Messfeld im Vollbild direkt rechts neben Sicherheit A (bricht bei kleinem Fenster automatisch um) */}
                             {isFullscreen && measureBannerElement}
 
-                            {/* Group 4: Bestand & Gewinn/Verlust auf Bestand (nur für Bestandes-Aktien / ETFs, im Vollbild-Messmodus ausgeblendet damit Platz für das Messfeld bleibt) */}
-                            {positionMetrics && !(isFullscreen && isMeasureMode) && (
-                                <div
-                                    className="h-7 inline-flex items-center leading-none py-0 px-2.5 sm:px-3 rounded-lg border border-border/80 bg-muted/40 text-[11px] sm:text-xs font-mono tabular-nums shrink-0 whitespace-nowrap gap-2 sm:gap-2.5 sm:ml-auto shadow-2xs"
-                                    title={(() => {
-                                        const periodLabel = positionMetrics.periodGain >= 0 ? 'Gewinn' : 'Verlust';
-                                        const parts = [
-                                            `Bestand: ${positionMetrics.formattedShares} Stk. · ${formatCurrency(positionMetrics.positionValue, displayCurrency, false)}`,
-                                            `${periodLabel} ${formatRangeLabel(selectedRange)}: ${positionMetrics.periodGain >= 0 ? '+' : ''}${formatCurrency(positionMetrics.periodGain, displayCurrency, false)}`
-                                        ];
-                                        if (!positionMetrics.isBuyRange && positionMetrics.totalGain !== null && positionMetrics.totalGainPct !== null) {
-                                            const totalLabel = positionMetrics.totalGain >= 0 ? 'Gewinn' : 'Verlust';
-                                            parts.push(`${totalLabel} Gesamt: ${positionMetrics.totalGainPct >= 0 ? '+' : ''}${positionMetrics.totalGainPct.toFixed(1)}% · ${positionMetrics.totalGain >= 0 ? '+' : ''}${formatCurrency(positionMetrics.totalGain, displayCurrency, false)}`);
-                                        }
-                                        return parts.join(' | ');
-                                    })()}
-                                >
-                                    <div className="inline-flex items-center gap-1.5 leading-none">
-                                        <span className="font-sans font-semibold text-muted-foreground hidden md:inline">Bestand</span>
-                                        <span className="font-bold text-foreground">{positionMetrics.formattedShares} Stk.</span>
-                                        <span className="text-muted-foreground/60">·</span>
-                                        <span className="font-bold text-foreground">
-                                            {formatCurrency(positionMetrics.positionValue, displayCurrency, false)}
-                                        </span>
-                                    </div>
-                                    <span className="h-3.5 w-px bg-border/80 shrink-0" />
-                                    <div className="inline-flex items-center gap-1.5 leading-none">
-                                        <span className={cn(
-                                            "font-sans font-bold",
-                                            positionMetrics.periodGain >= 0 ? "text-green-600 dark:text-green-400" : "text-red-500"
-                                        )}>
-                                            {positionMetrics.periodGain >= 0 ? 'Gewinn' : 'Verlust'}
-                                        </span>
-                                        <span className="font-sans font-semibold text-muted-foreground">
-                                            {formatRangeLabel(selectedRange)}
-                                        </span>
-                                        {positionMetrics.isBuyRange && positionMetrics.periodGainPct !== null && (
-                                            <span className={cn(
-                                                "font-bold",
-                                                positionMetrics.periodGain >= 0 ? "text-green-600 dark:text-green-400" : "text-red-500"
-                                            )}>
-                                                {positionMetrics.periodGainPct >= 0 ? '+' : ''}{positionMetrics.periodGainPct.toFixed(1)}%
-                                            </span>
-                                        )}
-                                        <span className={cn(
-                                            "font-bold",
-                                            positionMetrics.periodGain >= 0 ? "text-green-600 dark:text-green-400" : "text-red-500"
-                                        )}>
-                                            {positionMetrics.periodGain >= 0 ? '+' : ''}{formatCurrency(positionMetrics.periodGain, displayCurrency, false)}
-                                        </span>
-                                    </div>
-                                    {!positionMetrics.isBuyRange && positionMetrics.totalGain !== null && positionMetrics.totalGainPct !== null && (
-                                        <>
-                                            <span className="hidden xl:inline-block h-3.5 w-px bg-border/80 shrink-0" />
-                                            <div className="hidden xl:inline-flex items-center gap-1.5 leading-none">
-                                                <span className={cn(
-                                                    "font-sans font-bold",
-                                                    positionMetrics.totalGain >= 0 ? "text-green-600 dark:text-green-400" : "text-red-500"
-                                                )}>
-                                                    {positionMetrics.totalGain >= 0 ? 'Gewinn' : 'Verlust'}
-                                                </span>
-                                                <span className="font-sans font-semibold text-muted-foreground">Gesamt</span>
-                                                <span className={cn(
-                                                    "font-bold",
-                                                    positionMetrics.totalGain >= 0 ? "text-green-600 dark:text-green-400" : "text-red-500"
-                                                )}>
-                                                    {positionMetrics.totalGainPct >= 0 ? '+' : ''}{positionMetrics.totalGainPct.toFixed(1)}%
-                                                </span>
-                                                <span className={cn(
-                                                    "font-bold",
-                                                    positionMetrics.totalGain >= 0 ? "text-green-600 dark:text-green-400" : "text-red-500"
-                                                )}>
-                                                    {positionMetrics.totalGain >= 0 ? '+' : ''}{formatCurrency(positionMetrics.totalGain, displayCurrency, false)}
-                                                </span>
-                                            </div>
-                                        </>
-                                    )}
+                            {/* US Vor-/Nachbörse Kachel in Normalansicht rechtsbündig auf derselben Zeile & Höhe (h-7) wie der Vor-/Nachbörse-Button */}
+                            {!isFullscreen && extendedHoursBadgeElement && (
+                                <div className="inline-flex items-center lg:ml-auto shrink-0">
+                                    {extendedHoursBadgeElement}
                                 </div>
                             )}
+
+                            {/* Group 4: Bestand & Gewinn/Verlust im Vollbild (in Normalansicht rechts im Sticky-Header) */}
+                            {isFullscreen && !isMeasureMode && positionMetricsElement}
                         </div>
                     );
                 })()}
@@ -3357,7 +3350,7 @@ export function PriceHistoryChart({
                     "relative w-full min-w-0",
                     isFullscreen
                         ? "flex-1 w-full min-h-0 min-w-0"
-                        : "h-[320px] sm:h-[380px] md:h-[440px] lg:h-[clamp(440px,calc(100dvh_-_345px),700px)] xl:h-[clamp(480px,calc(100dvh_-_345px),780px)] [@media(max-height:520px)]:h-[190px] min-h-[180px]"
+                        : "h-[320px] sm:h-[380px] md:h-[440px] lg:h-[clamp(340px,calc(100dvh_-_305px),740px)] xl:h-[clamp(360px,calc(100dvh_-_255px),880px)] [@media(max-height:520px)]:h-[190px] min-h-[180px]"
                 )}
             >
                 {/* Desktop Dynamic Hover Overlay (Fixed position inside chart - zero layout shift / zero flicker) */}
@@ -3603,9 +3596,9 @@ export function PriceHistoryChart({
                             <CartesianGrid strokeDasharray="3 3" vertical={true} opacity={0.1} />
                             <XAxis
                                 dataKey="date"
-                                height={20}
+                                height={22}
                                 hide={false}
-                                tick={{ fontSize: 10, fill: '#e2e8f0' }}
+                                tick={{ fontSize: 12, fill: '#e2e8f0' }}
                                 tickLine={{ stroke: '#475569', strokeWidth: 1 }}
                                 axisLine={{ stroke: '#475569', strokeWidth: 1 }}
                                 padding={{ left: 16, right: 8 }}
