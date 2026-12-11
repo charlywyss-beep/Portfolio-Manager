@@ -99,7 +99,7 @@ export default defineConfig({
               // Always fetch quoteSummary on the actual symbol `sym` so EPS/PE/Dividend match local share currency & ratio!
               const [result, quoteBasic, quoteFundamental] = await Promise.all([
                  yahooFinance.quoteSummary(sym, {
-                    modules: ['price', 'summaryDetail', 'defaultKeyStatistics', 'summaryProfile', 'financialData', 'earningsTrend', 'calendarEvents']
+                    modules: ['price', 'summaryDetail', 'defaultKeyStatistics', 'summaryProfile', 'topHoldings', 'financialData', 'earningsTrend', 'calendarEvents']
                  }).catch(() => null),
                  yahooFinance.quote(sym).catch(() => null),
                  (fundamentalSymbol !== sym) ? yahooFinance.quote(fundamentalSymbol).catch(() => null) : null
@@ -221,7 +221,8 @@ export default defineConfig({
                            regularMarketPreviousClose: prevCloseSafe,
                            country: null,
                            sectorWeights: null,
-                           countryWeights: null
+                           countryWeights: null,
+                           topHoldings: null
                        };
                    } catch (e) {
                        return { symbol: sym, error: 'Completely blocked' };
@@ -374,8 +375,54 @@ export default defineConfig({
                 country: summaryProfile.country || null,
                 sector: summaryProfile.sector || null,
                 industry: summaryProfile.industry || null,
-                sectorWeights: null,
-                countryWeights: null
+                sectorWeights: (() => {
+                  const sw: any = (result as any)?.topHoldings?.sectorWeightings || (result as any)?.topHoldings?.equityHoldings?.sectorWeightings;
+                  if (!sw) return null;
+                  const acc: Record<string, number> = {};
+                  if (Array.isArray(sw)) {
+                    sw.forEach((item: any) => {
+                      const keys = Object.keys(item || {});
+                      if (keys.length > 0 && typeof item[keys[0]] === 'number') acc[keys[0]] = item[keys[0]] * 100;
+                    });
+                  } else if (typeof sw === 'object') {
+                    Object.entries(sw).forEach(([k, v]) => {
+                      if (typeof v === 'number') acc[k] = v * 100;
+                    });
+                  }
+                  return Object.keys(acc).length > 0 ? acc : null;
+                })(),
+                countryWeights: (() => {
+                  const re: any = (result as any)?.topHoldings?.regionalExposure || (result as any)?.topHoldings?.equityHoldings?.regionalExposure;
+                  if (!re) return null;
+                  const acc: Record<string, number> = {};
+                  if (Array.isArray(re)) {
+                    re.forEach((item: any) => {
+                      const keys = Object.keys(item || {});
+                      if (keys.length > 0 && typeof item[keys[0]] === 'number') acc[keys[0]] = item[keys[0]] * 100;
+                    });
+                  } else if (typeof re === 'object') {
+                    Object.entries(re).forEach(([k, v]) => {
+                      if (typeof v === 'number') acc[k] = v * 100;
+                    });
+                  }
+                  return Object.keys(acc).length > 0 ? acc : null;
+                })(),
+                topHoldings: (() => {
+                  const raw = (result as any)?.topHoldings?.holdings;
+                  if (!Array.isArray(raw) || raw.length === 0) return null;
+                  const parsed = raw
+                    .map((h: any) => {
+                      const pct = getRawVal(h?.holdingPercent);
+                      const weight = typeof pct === 'number' && Number.isFinite(pct) ? parseFloat((pct * 100).toFixed(2)) : 0;
+                      const name = String(h?.holdingName || h?.symbol || '').trim();
+                      const hSym = String(h?.symbol || '').trim();
+                      if (!name || weight <= 0) return null;
+                      return { symbol: hSym, name, weight };
+                    })
+                    .filter(Boolean)
+                    .slice(0, 10);
+                  return parsed.length > 0 ? parsed : null;
+                })()
               };
 
             } catch (e: any) {

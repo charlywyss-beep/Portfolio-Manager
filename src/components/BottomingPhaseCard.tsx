@@ -211,8 +211,11 @@ export function BottomingPhaseCard({
                     >
                         {analysis.phaseShortLabel}
                     </span>
+                    <span className="h-7 px-2.5 py-0 inline-flex items-center leading-none rounded-lg bg-muted/40 border border-border/60 text-xs text-muted-foreground whitespace-nowrap">
+                        Basis: 1J-Tageskurse
+                    </span>
                     {!isCompact && (
-                        <span className="hidden lg:inline-flex h-7 px-2.5 py-0 items-center leading-none rounded-lg bg-muted/40 border border-border/60 text-xs text-muted-foreground whitespace-nowrap">
+                        <span className="hidden xl:inline-flex h-7 px-2.5 py-0 items-center leading-none rounded-lg bg-muted/40 border border-border/60 text-xs text-muted-foreground whitespace-nowrap">
                             {analysis.typicalDurationLabel}
                         </span>
                     )}
@@ -262,10 +265,37 @@ export function BottomingPhaseCard({
                 })}
             </div>
 
-            {/* Live Key Metrics Row */}
+            {/* Live Key Metrics Row (Kurzfristig 1W / 1M + Tief + GD 50 + SMA 200) */}
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
+                {(analysis.change1WPct !== null || analysis.change1MPct !== null) && (
+                    <div className="inline-flex items-center gap-2 whitespace-nowrap">
+                        {analysis.change1WPct !== null && (
+                            <span className="inline-flex items-center gap-1">
+                                <span className="text-muted-foreground">1W:</span>
+                                <span className={cn(
+                                    "font-mono font-bold tabular-nums",
+                                    analysis.change1WPct >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"
+                                )}>
+                                    {analysis.change1WPct >= 0 ? '+' : ''}{analysis.change1WPct.toFixed(1)} %
+                                </span>
+                            </span>
+                        )}
+                        {analysis.change1MPct !== null && (
+                            <span className="inline-flex items-center gap-1">
+                                <span className="text-muted-foreground">1M:</span>
+                                <span className={cn(
+                                    "font-mono font-bold tabular-nums",
+                                    analysis.change1MPct >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"
+                                )}>
+                                    {analysis.change1MPct >= 0 ? '+' : ''}{analysis.change1MPct.toFixed(1)} %
+                                </span>
+                            </span>
+                        )}
+                    </div>
+                )}
+
                 <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                    <span className="text-muted-foreground">Tief:</span>
+                    <span className="text-muted-foreground">Korrektur-Tief:</span>
                     <span className="font-mono font-bold text-foreground tabular-nums">
                         {formatCurrency(analysis.lowPrice, displayCurrency, false)}
                     </span>

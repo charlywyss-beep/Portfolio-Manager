@@ -1,9 +1,32 @@
+export interface EtfHolding {
+    symbol: string;
+    name: string;
+    weight: number; // percentage, e.g. 4.2
+}
+
 export interface AllocationData {
     sectorWeights: Record<string, number>;
     countryWeights: Record<string, number>;
+    usIndexTwin?: string; // US ETF tracking the same index for live Yahoo topHoldings lookup
+    totalHoldingsApprox?: number;
+    topHoldings?: EtfHolding[];
 }
 
 const FTSE_ALL_WORLD: AllocationData = {
+    usIndexTwin: 'VT',
+    totalHoldingsApprox: 3600,
+    topHoldings: [
+        { symbol: 'NVDA', name: 'NVIDIA', weight: 4.3 },
+        { symbol: 'AAPL', name: 'Apple', weight: 4.1 },
+        { symbol: 'MSFT', name: 'Microsoft', weight: 3.8 },
+        { symbol: 'AMZN', name: 'Amazon', weight: 2.3 },
+        { symbol: 'META', name: 'Meta Platforms', weight: 1.7 },
+        { symbol: 'AVGO', name: 'Broadcom', weight: 1.4 },
+        { symbol: 'GOOGL', name: 'Alphabet A', weight: 1.3 },
+        { symbol: 'TSLA', name: 'Tesla', weight: 1.2 },
+        { symbol: 'GOOG', name: 'Alphabet C', weight: 1.1 },
+        { symbol: 'TSM', name: 'Taiwan Semiconductor', weight: 1.0 }
+    ],
     sectorWeights: {
         technology: 31.6,
         financial_services: 15.5,
@@ -39,36 +62,61 @@ const FTSE_ALL_WORLD: AllocationData = {
 };
 
 const FTSE_HIGH_DIVIDEND: AllocationData = {
+    totalHoldingsApprox: 2432,
+    topHoldings: [
+        { symbol: 'JPM', name: 'JPMorgan Chase & Co.', weight: 2.04 },
+        { symbol: '005930.KS', name: 'Samsung Electronics', weight: 1.76 },
+        { symbol: 'XOM', name: 'ExxonMobil', weight: 1.75 },
+        { symbol: 'JNJ', name: 'Johnson & Johnson', weight: 1.49 },
+        { symbol: 'ABBV', name: 'AbbVie', weight: 1.18 },
+        { symbol: 'CVX', name: 'Chevron', weight: 0.99 },
+        { symbol: 'CSCO', name: 'Cisco Systems', weight: 0.93 },
+        { symbol: 'PG', name: 'Procter & Gamble', weight: 0.85 },
+        { symbol: 'MRK', name: 'Merck & Co.', weight: 0.84 },
+        { symbol: 'UNH', name: 'UnitedHealth Group', weight: 0.83 }
+    ],
     sectorWeights: {
-        financial_services: 26.2,
+        financial_services: 28.5,
+        healthcare: 12.2,
         industrials: 11.4,
-        consumer_defensive: 10.3,
-        healthcare: 9.8,
-        technology: 9.1,
-        energy: 8.7,
-        utilities: 6.2,
-        basic_materials: 5.8,
-        consumer_cyclical: 5.6,
-        communication_services: 4.8,
-        realestate: 2.1
+        energy: 9.7,
+        technology: 9.6,
+        consumer_defensive: 8.6,
+        consumer_cyclical: 5.8,
+        utilities: 5.4,
+        basic_materials: 4.9,
+        communication_services: 3.9
     },
     countryWeights: {
-        us: 42.5,
-        japan: 7.8,
-        uk: 7.4,
-        switzerland: 6.5,
-        australia: 4.2,
-        germany: 4.1,
-        france: 3.8,
-        canada: 3.4,
-        taiwan: 2.8,
-        china: 2.5,
-        netherlands: 1.8,
-        other: 13.2
+        us: 40.5,
+        japan: 9.0,
+        uk: 6.9,
+        canada: 4.6,
+        switzerland: 4.0,
+        france: 3.9,
+        australia: 3.3,
+        taiwan: 3.2,
+        china: 3.1,
+        germany: 2.9,
+        korea: 2.9,
+        other: 15.7
     }
 };
 
 const EURO_DIVIDEND_ARISTOCRATS: AllocationData = {
+    totalHoldingsApprox: 40,
+    topHoldings: [
+        { symbol: 'ALV.DE', name: 'Allianz', weight: 4.1 },
+        { symbol: 'MUV2.DE', name: 'Münchener Rück', weight: 3.9 },
+        { symbol: 'TTE.PA', name: 'TotalEnergies', weight: 3.8 },
+        { symbol: 'SAN.PA', name: 'Sanofi', weight: 3.6 },
+        { symbol: 'IBE.MC', name: 'Iberdrola', weight: 3.5 },
+        { symbol: 'ENEL.MI', name: 'Enel', weight: 3.4 },
+        { symbol: 'AI.PA', name: 'Air Liquide', weight: 3.3 },
+        { symbol: 'DTE.DE', name: 'Deutsche Telekom', weight: 3.2 },
+        { symbol: 'BAS.DE', name: 'BASF', weight: 3.1 },
+        { symbol: 'ENGI.PA', name: 'Engie', weight: 3.0 }
+    ],
     sectorWeights: {
         utilities: 20.5,
         financial_services: 18.2,
@@ -94,6 +142,20 @@ const EURO_DIVIDEND_ARISTOCRATS: AllocationData = {
 };
 
 const MSCI_WORLD: AllocationData = {
+    usIndexTwin: 'URTH',
+    totalHoldingsApprox: 1400,
+    topHoldings: [
+        { symbol: 'NVDA', name: 'NVIDIA', weight: 4.9 },
+        { symbol: 'AAPL', name: 'Apple', weight: 4.7 },
+        { symbol: 'MSFT', name: 'Microsoft', weight: 4.3 },
+        { symbol: 'AMZN', name: 'Amazon', weight: 2.7 },
+        { symbol: 'META', name: 'Meta Platforms', weight: 1.9 },
+        { symbol: 'AVGO', name: 'Broadcom', weight: 1.6 },
+        { symbol: 'GOOGL', name: 'Alphabet A', weight: 1.5 },
+        { symbol: 'TSLA', name: 'Tesla', weight: 1.4 },
+        { symbol: 'GOOG', name: 'Alphabet C', weight: 1.3 },
+        { symbol: 'JPM', name: 'JPMorgan Chase', weight: 1.0 }
+    ],
     sectorWeights: {
         technology: 26.5,
         financial_services: 16.0,
@@ -122,6 +184,20 @@ const MSCI_WORLD: AllocationData = {
 };
 
 const SP500: AllocationData = {
+    usIndexTwin: 'VOO',
+    totalHoldingsApprox: 500,
+    topHoldings: [
+        { symbol: 'NVDA', name: 'NVIDIA', weight: 6.7 },
+        { symbol: 'AAPL', name: 'Apple', weight: 6.5 },
+        { symbol: 'MSFT', name: 'Microsoft', weight: 6.0 },
+        { symbol: 'AMZN', name: 'Amazon', weight: 3.8 },
+        { symbol: 'META', name: 'Meta Platforms', weight: 2.7 },
+        { symbol: 'AVGO', name: 'Broadcom', weight: 2.2 },
+        { symbol: 'GOOGL', name: 'Alphabet A', weight: 2.0 },
+        { symbol: 'TSLA', name: 'Tesla', weight: 1.9 },
+        { symbol: 'BRK-B', name: 'Berkshire Hathaway', weight: 1.7 },
+        { symbol: 'GOOG', name: 'Alphabet C', weight: 1.7 }
+    ],
     sectorWeights: {
         technology: 32.5,
         financial_services: 13.8,
@@ -140,6 +216,20 @@ const SP500: AllocationData = {
 };
 
 const NASDAQ_100: AllocationData = {
+    usIndexTwin: 'QQQ',
+    totalHoldingsApprox: 100,
+    topHoldings: [
+        { symbol: 'AAPL', name: 'Apple', weight: 8.8 },
+        { symbol: 'NVDA', name: 'NVIDIA', weight: 8.4 },
+        { symbol: 'MSFT', name: 'Microsoft', weight: 8.0 },
+        { symbol: 'AMZN', name: 'Amazon', weight: 5.5 },
+        { symbol: 'AVGO', name: 'Broadcom', weight: 4.6 },
+        { symbol: 'META', name: 'Meta Platforms', weight: 4.5 },
+        { symbol: 'TSLA', name: 'Tesla', weight: 3.5 },
+        { symbol: 'COST', name: 'Costco Wholesale', weight: 2.8 },
+        { symbol: 'GOOGL', name: 'Alphabet A', weight: 2.6 },
+        { symbol: 'NFLX', name: 'Netflix', weight: 2.5 }
+    ],
     sectorWeights: {
         technology: 51.5,
         communication_services: 16.2,
@@ -157,6 +247,19 @@ const NASDAQ_100: AllocationData = {
 };
 
 const GLOBAL_DIVIDEND_LEADERS: AllocationData = {
+    totalHoldingsApprox: 100,
+    topHoldings: [
+        { symbol: 'HSBA.L', name: 'HSBC Holdings', weight: 4.8 },
+        { symbol: 'TTE.PA', name: 'TotalEnergies', weight: 4.5 },
+        { symbol: 'ROG.SW', name: 'Roche Holding', weight: 4.3 },
+        { symbol: 'NOVN.SW', name: 'Novartis', weight: 4.2 },
+        { symbol: 'ALV.DE', name: 'Allianz', weight: 4.0 },
+        { symbol: 'VZ', name: 'Verizon', weight: 3.6 },
+        { symbol: 'CVX', name: 'Chevron', weight: 3.5 },
+        { symbol: 'SAN.PA', name: 'Sanofi', weight: 3.4 },
+        { symbol: 'ZURN.SW', name: 'Zurich Insurance', weight: 3.2 },
+        { symbol: 'PFE', name: 'Pfizer', weight: 3.0 }
+    ],
     sectorWeights: {
         financial_services: 34.0,
         healthcare: 14.5,
@@ -240,13 +343,57 @@ export const FALLBACK_ALLOCATIONS: Record<string, AllocationData> = {
 
     // S&P 500 & US Dividend / Tech ETFs
     'VOO': SP500,
+    'SPY': SP500,
     'CSPX.L': SP500,
+    'CSSPX.SW': SP500,
     'VUAA.L': SP500,
     'VUSA.SW': SP500,
+    'VUSA.L': SP500,
     'QQQ': NASDAQ_100,
     'EQQQ.DE': NASDAQ_100,
+    'EQQQ.SW': NASDAQ_100,
+    'EQQQ.L': NASDAQ_100,
+    'EQQQ': NASDAQ_100,
     'CSNDX.SW': NASDAQ_100,
+    'CHDVD.SW': {
+        totalHoldingsApprox: 20,
+        topHoldings: [
+            { symbol: 'NOVN.SW', name: 'Novartis', weight: 14.8 },
+            { symbol: 'NESN.SW', name: 'Nestlé', weight: 14.6 },
+            { symbol: 'ROG.SW', name: 'Roche Holding', weight: 14.4 },
+            { symbol: 'ZURN.SW', name: 'Zurich Insurance', weight: 13.5 },
+            { symbol: 'ABBN.SW', name: 'ABB', weight: 9.8 },
+            { symbol: 'UBSG.SW', name: 'UBS Group', weight: 8.6 },
+            { symbol: 'SREN.SW', name: 'Swiss Re', weight: 6.2 },
+            { symbol: 'HOLN.SW', name: 'Holcim', weight: 5.5 },
+            { symbol: 'SCMN.SW', name: 'Swisscom', weight: 4.1 },
+            { symbol: 'SLHN.SW', name: 'Swiss Life', weight: 3.6 }
+        ],
+        sectorWeights: {
+            healthcare: 30.0,
+            financial_services: 32.0,
+            consumer_defensive: 15.0,
+            industrials: 15.5,
+            communication_services: 4.5,
+            basic_materials: 3.0
+        },
+        countryWeights: { switzerland: 100.0 }
+    },
     'SCHD': {
+        usIndexTwin: 'SCHD',
+        totalHoldingsApprox: 100,
+        topHoldings: [
+            { symbol: 'ABBV', name: 'AbbVie', weight: 4.5 },
+            { symbol: 'HD', name: 'Home Depot', weight: 4.3 },
+            { symbol: 'CSCO', name: 'Cisco Systems', weight: 4.2 },
+            { symbol: 'KO', name: 'Coca-Cola', weight: 4.1 },
+            { symbol: 'PEP', name: 'PepsiCo', weight: 4.0 },
+            { symbol: 'BMY', name: 'Bristol-Myers Squibb', weight: 4.0 },
+            { symbol: 'CVX', name: 'Chevron', weight: 3.9 },
+            { symbol: 'TXN', name: 'Texas Instruments', weight: 3.9 },
+            { symbol: 'AMGN', name: 'Amgen', weight: 3.8 },
+            { symbol: 'LMT', name: 'Lockheed Martin', weight: 3.7 }
+        ],
         sectorWeights: {
             financial_services: 18.5,
             healthcare: 16.0,
@@ -261,6 +408,20 @@ export const FALLBACK_ALLOCATIONS: Record<string, AllocationData> = {
         countryWeights: { us: 100.0 }
     },
     'IUES.SW': {
+        usIndexTwin: 'XLE',
+        totalHoldingsApprox: 23,
+        topHoldings: [
+            { symbol: 'XOM', name: 'Exxon Mobil', weight: 22.8 },
+            { symbol: 'CVX', name: 'Chevron', weight: 16.5 },
+            { symbol: 'COP', name: 'ConocoPhillips', weight: 7.4 },
+            { symbol: 'EOG', name: 'EOG Resources', weight: 4.8 },
+            { symbol: 'WMB', name: 'Williams Companies', weight: 4.6 },
+            { symbol: 'SLB', name: 'SLB (Schlumberger)', weight: 4.5 },
+            { symbol: 'OKE', name: 'ONEOK', weight: 4.2 },
+            { symbol: 'PSX', name: 'Phillips 66', weight: 4.1 },
+            { symbol: 'MPC', name: 'Marathon Petroleum', weight: 4.0 },
+            { symbol: 'KMI', name: 'Kinder Morgan', weight: 3.9 }
+        ],
         sectorWeights: { energy: 100.0 },
         countryWeights: { us: 100.0 }
     },

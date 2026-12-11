@@ -42,6 +42,10 @@ export interface BottomingAnalysisResult {
     structure: StructureType;
     secondLowPrice: number | null;
     secondLowDate: string | null;
+    // Short-term momentum (1W = 5 trading days, 1M = 21 trading days)
+    change1WPct: number | null;
+    change1MPct: number | null;
+    shortTermTrend: SlopeDirection;
     // Moving averages
     sma50: number | null;
     sma200: number | null;
@@ -220,10 +224,32 @@ export function analyzeBottomingPhase(
     const minPullbackForStructure = isCrypto ? 0.04 : 0.02;
     const minRecoveryAfterRetest = isCrypto ? 0.03 : 0.015;
 
-    // 1. Find primary correction low within the last ~180 trading days (~8–9 months)
-    const lowWindowStart = Math.max(0, n - 180);
-    let lowIdx = lowWindowStart;
-    for (let i = lowWindowStart + 1; i < n; i++) {
+    // 1. Find 1Y peak first, then locate the relevant correction low!
+    // If the asset is currently pulling back from a recent peak (e.g. VWRA rallying to 190 and dropping to 175),
+    // the active correction low MUST be measured AFTER that peak — not an old low from 8 months ago before the rally!
+    const windowStart = Math.max(0, n - 180);
+    let peakIdx = windowStart;
+    for (let i = windowStart + 1; i < n; i++) {
+        if (daily[i].value > daily[peakIdx].value) {
+            peakIdx = i;
+        }
+    }
+    let peakPrice1Y = daily[0].value;
+    for (let i = 1; i < n; i++) {
+        if (daily[i].value > peakPrice1Y) peakPrice1Y = daily[i].value;
+    }
+
+    const peakPriceRecent = daily[peakIdx].value;
+    const drawdownFromRecentPeakPct = peakPriceRecent > 0 ? ((currentPrice - peakPriceRecent) / peakPriceRecent) * 100 : 0;
+    const drawdownFromPeakPct = peakPrice1Y > 0 ? ((currentPrice - peakPrice1Y) / peakPrice1Y) * 100 : 0;
+
+    // Use post-peak low whenever we are in an active drawdown from the recent peak (at least -4% stocks / -8% crypto)
+    const activeDrawdownThreshold = isCrypto ? -8 : -4;
+    const usePostPeakLow = peakIdx < n - 1 && drawdownFromRecentPeakPct <= activeDrawdownThreshold;
+    const lowSearchStart = usePostPeakLow ? peakIdx : windowStart;
+
+    let lowIdx = lowSearchStart;
+    for (let i = lowSearchStart + 1; i < n; i++) {
         if (daily[i].value < daily[lowIdx].value) {
             lowIdx = i;
         }
@@ -239,17 +265,31 @@ export function analyzeBottomingPhase(
     const tradingDaysSinceLow = Math.max(0, n - 1 - lowIdx);
     const reboundFromLowPct = lowPrice > 0 ? ((currentPrice - lowPrice) / lowPrice) * 100 : 0;
 
-    // Peak before low & 1Y peak
+    // Peak before low (for correction depth)
     let peakBeforeLow = daily[0].value;
     for (let i = 1; i <= lowIdx; i++) {
         if (daily[i].value > peakBeforeLow) peakBeforeLow = daily[i].value;
     }
-    let peakPrice1Y = daily[0].value;
-    for (let i = 1; i < n; i++) {
-        if (daily[i].value > peakPrice1Y) peakPrice1Y = daily[i].value;
-    }
     const correctionDepthPct = peakBeforeLow > 0 ? ((lowPrice - peakBeforeLow) / peakBeforeLow) * 100 : 0;
-    const drawdownFromPeakPct = peakPrice1Y > 0 ? ((currentPrice - peakPrice1Y) / peakPrice1Y) * 100 : 0;
+
+    // Short-term 1W (~5 trading days) and 1M (~21 trading days) performance so user sees short-term vs long-term trend at a glance
+    const idx1W = Math.max(0, n - 1 - (isCrypto ? 7 : 5));
+    const idx1M = Math.max(0, n - 1 - (isCrypto ? 30 : 21));
+    const change1WPct = daily[idx1W].value > 0 ? ((currentPrice - daily[idx1W].value) / daily[idx1W].value) * 100 : null;
+    const change1MPct = daily[idx1M].value > 0 ? ((currentPrice - daily[idx1M].value) / daily[idx1M].value) * 100 : null;
+    const shortTermThreshold = isCrypto ? 3.5 : 1.5;
+    const shortTermTrend: SlopeDirection =
+        change1WPct !== null && change1MPct !== null
+            ? (change1WPct < -shortTermThreshold && change1MPct < -shortTermThreshold
+                ? 'falling'
+                : change1WPct > shortTermThreshold && change1MPct > shortTermThreshold
+                    ? 'rising'
+                    : change1MPct < -shortTermThreshold * 2
+                        ? 'falling'
+                        : change1MPct > shortTermThreshold * 2
+                            ? 'rising'
+                            : 'flat')
+            : 'flat';
 
     // 2. Detect Higher Low / Double Bottom structure after the low (works even after breakout above first bounce peak!)
     let structure: StructureType = 'none';
@@ -443,13 +483,14 @@ export function analyzeBottomingPhase(
     const passedCount = checks.filter(c => c.status === 'pass').length;
 
     // 5. Determine overall regime & phase (1..5) cleanly including Uptrend / Pullback edge cases
+    // IMPORTANT: A breakdown clearly below SMA 200 (< -1.5%) is NEVER a harmless uptrend pullback!
     const hadDeepCorrection = correctionDepthPct <= meaningfulCorrectionPct;
     const isPullbackInUptrend =
         isGoldenCross &&
         sma200Slope === 'rising' &&
         !aboveSma50 &&
-        drawdownFromPeakPct > (isCrypto ? -28 : -18) &&
-        (distSma200Pct === null || distSma200Pct >= (isCrypto ? -10 : -6));
+        (aboveSma200 || (distSma200Pct !== null && distSma200Pct >= -1.5)) &&
+        drawdownFromPeakPct > (isCrypto ? -20 : -12);
 
     let phase: 1 | 2 | 3 | 4 | 5 = 1;
     let regime: BottomingRegime = 'downtrend';
@@ -537,10 +578,10 @@ export function analyzeBottomingPhase(
         phaseTitle = 'Abwärtstrend · Ausverkauf';
         phaseShortLabel = 'Phase 1 · Abwärtstrend';
         headline = daysSinceLow === 0
-            ? `Noch kein Boden erkennbar: Neues Tief heute bei ${formatPriceShort(lowPrice, displayCurr)}, GD 50 und SMA 200 fallen.`
+            ? `Noch kein Boden erkennbar: Neues Korrektur-Tief heute bei ${formatPriceShort(lowPrice, displayCurr)} – kurzfristig im Abwärtstrend.`
             : daysSinceLow <= 5
-                ? `Noch kein Boden erkennbar: Tief erst vor ${formatDaysGerman(daysSinceLow)} bei ${formatPriceShort(lowPrice, displayCurr)} erreicht, GD 50 und SMA 200 fallen.`
-                : `Laufender Abwärtstrend unter fallendem GD 50 und SMA 200 – Tief von ${formatPriceShort(lowPrice, displayCurr)} noch ohne tragfähige Gegenbewegung.`;
+                ? `Noch kein Boden erkennbar: Tief erst vor ${formatDaysGerman(daysSinceLow)} bei ${formatPriceShort(lowPrice, displayCurr)} erreicht – kurzfristiger Abwärtstrend läuft.`
+                : `Laufende Schwächephase unter GD 50 und SMA 200 – Tief von ${formatPriceShort(lowPrice, displayCurr)} noch ohne tragfähige Gegenbewegung.`;
         nextTrigger = sma50 !== null
             ? `Nächster Schritt: Mind. ${minStableDays} Tage ohne neues Tief, +${minReboundPct} % Erholung und Annäherung an GD 50 (${formatPriceShort(sma50, displayCurr)}).`
             : `Nächster Schritt: Mind. ${minStableDays} Tage ohne tieferes Tief abwarten.`;
@@ -548,6 +589,8 @@ export function analyzeBottomingPhase(
             warning = `Kurzer Rückprall (+${reboundFromLowPct.toFixed(1)} % in nur ${formatDaysGerman(daysSinceLow)}) ist noch keine Bodenbildung – erst Zeitdauer und ein höheres Tief schaffen Sicherheit.`;
         } else if (deathCrossDaysAgo !== null && deathCrossDaysAgo <= 35) {
             warning = `Kürzliches Todeskreuz vor ${formatDaysGerman(deathCrossDaysAgo)} – Käufe besser geduldig in kleinen Limit-Tranchen aufteilen.`;
+        } else if (isGoldenCross && !aboveSma200 && shortTermTrend === 'falling') {
+            warning = `Achtung Trendbruch nach unten: Langfristig war der SMA 200 noch steigend, aber kurzfristig (1W / 1M) herrscht Abwärtstrend und der Kurs ist unter die 200-Tage-Linie gerutscht.`;
         }
     }
 
@@ -569,6 +612,9 @@ export function analyzeBottomingPhase(
         structure,
         secondLowPrice,
         secondLowDate,
+        change1WPct,
+        change1MPct,
+        shortTermTrend,
         sma50,
         sma200,
         distSma50Pct,

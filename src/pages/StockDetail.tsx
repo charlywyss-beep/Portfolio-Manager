@@ -10,7 +10,7 @@ import { createPortal } from 'react-dom';
 import { InfoHelp } from '../components/InfoHelp';
 import { DelayedDataBadge } from '../components/DelayedDataBadge';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
-import { FALLBACK_ALLOCATIONS } from '../data/fallbackAllocations';
+import { FALLBACK_ALLOCATIONS, getFallbackAllocation } from '../data/fallbackAllocations';
 import { estimateMarketState, isSpotCryptoSymbol } from '../utils/market';
 import { PriceHistoryChart } from '../components/PriceHistoryChart';
 import { BottomingPhaseCard } from '../components/BottomingPhaseCard';
@@ -27,7 +27,7 @@ import { TradeRadarModal } from '../components/TradeRadarModal';
 import { EVENT_TITLE_PRESETS, formatEventCountdown, formatEventDateCH, getDaysUntilEvent } from '../components/EventAlertWidget';
 import { buildRadarReturnUrl, buildTradeRadar, parseRadarReturnParams, type RadarCategory, type RadarViewSnapshot } from '../utils/tradeRadar';
 
-import { fetchStockHistory, fetchStockQuote, type TimeRange, type ChartDataPoint } from '../services/yahoo-finance';
+import { fetchStockHistory, fetchStockQuote, fetchEtfTopHoldings, type EtfTopHoldingsResult, type TimeRange, type ChartDataPoint } from '../services/yahoo-finance';
 
 function parseBuyDate(dateStr?: string | null): Date | null {
     if (!dateStr) return null;
@@ -291,6 +291,26 @@ export function StockDetail() {
     const [chartData, setChartData] = useState<ChartDataPoint[] | null>(null);
     const [bottomingDailyData, setBottomingDailyData] = useState<ChartDataPoint[] | null>(null);
     const [bottomingLoading, setBottomingLoading] = useState(false);
+    const [etfHoldingsResult, setEtfHoldingsResult] = useState<EtfTopHoldingsResult | null>(null);
+    const [etfHoldingsLoading, setEtfHoldingsLoading] = useState(false);
+
+    // Top-10-Positionen für ETFs laden (Live Yahoo -> US Index-Pendant -> Factsheet)
+    useEffect(() => {
+        if (!stock || stock.type !== 'etf' || !stock.symbol) {
+            setEtfHoldingsResult(null);
+            setEtfHoldingsLoading(false);
+            return;
+        }
+        let cancelled = false;
+        setEtfHoldingsLoading(true);
+        fetchEtfTopHoldings({ symbol: stock.symbol, isin: stock.isin, name: stock.name }).then(res => {
+            if (!cancelled) {
+                setEtfHoldingsResult(res);
+                setEtfHoldingsLoading(false);
+            }
+        });
+        return () => { cancelled = true; };
+    }, [stock?.symbol, stock?.type, stock?.isin, stock?.name]);
 
     // Immer konsistente 1J-Tageshistorie für Bodenbildung & Trendwende (unabhängig vom gewählten Chart-Zeitfenster)
     useEffect(() => {
@@ -3111,12 +3131,20 @@ export function StockDetail() {
             </div>
     </div>
 
-            {/* NEW: ETF Allocation Breakdown */}
+            {/* NEW: ETF Allocation & Top-10 Holdings Breakdown */}
             {stock.type === 'etf' && (() => {
                 // FALLBACK LOGIC (View-Time)
-                const fallback = FALLBACK_ALLOCATIONS[stock.symbol];
+                const fallback = getFallbackAllocation(stock) || FALLBACK_ALLOCATIONS[stock.symbol];
                 const effectiveSectorWeights = stock.sectorWeights || fallback?.sectorWeights;
                 const effectiveCountryWeights = stock.countryWeights || fallback?.countryWeights;
+                const effectiveTopHoldings = etfHoldingsResult?.holdings || fallback?.topHoldings || null;
+                const top10Sum = effectiveTopHoldings
+                    ? effectiveTopHoldings.reduce((acc, h) => acc + (h.weight || 0), 0)
+                    : 0;
+                const maxHoldingWeight = effectiveTopHoldings && effectiveTopHoldings.length > 0
+                    ? Math.max(...effectiveTopHoldings.map(h => h.weight || 0), 1)
+                    : 1;
+                const totalHoldingsApprox = etfHoldingsResult?.totalHoldingsApprox || fallback?.totalHoldingsApprox;
 
                 // Normalize Helper
                 const normalizeCountry = (country: string) => {
@@ -3132,10 +3160,116 @@ export function StockDetail() {
 
                 return (
                     <div className="space-y-6">
-                        {(!effectiveSectorWeights && !effectiveCountryWeights) && (
+                        {/* Top-10-Positionen im ETF */}
+                        {(etfHoldingsLoading && !effectiveTopHoldings) && (
+                            <div className="bg-card border border-border rounded-xl p-4 text-xs text-muted-foreground flex items-center gap-2">
+                                <Layers className="size-4 text-emerald-500 animate-pulse shrink-0" />
+                                <span>Lade Top-10-Positionen im ETF…</span>
+                            </div>
+                        )}
+
+                        {effectiveTopHoldings && effectiveTopHoldings.length > 0 && (
+                            <div className="bg-card border border-border rounded-xl p-4 md:p-6 shadow-sm space-y-4 iphone-landscape-section">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <h3 className="font-bold text-base md:text-lg flex items-center gap-2">
+                                            <Layers className="size-4 md:size-5 text-emerald-500 shrink-0" />
+                                            <span>Top-10-Positionen im ETF</span>
+                                        </h3>
+                                        <span className={cn(
+                                            "h-7 px-2.5 py-0 inline-flex items-center leading-none rounded-lg border text-xs font-semibold whitespace-nowrap",
+                                            etfHoldingsResult?.source === 'yahoo_live'
+                                                ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/35"
+                                                : etfHoldingsResult?.source === 'yahoo_twin'
+                                                    ? "bg-blue-500/15 text-blue-600 dark:text-blue-400 border-blue-500/35"
+                                                    : "bg-muted/50 text-muted-foreground border-border"
+                                        )}>
+                                            {etfHoldingsResult?.source === 'yahoo_live'
+                                                ? 'Live Yahoo'
+                                                : etfHoldingsResult?.source === 'yahoo_twin'
+                                                    ? `Live Index · ${etfHoldingsResult.sourceSymbol}`
+                                                    : 'Factsheet Richtwerte'}
+                                        </span>
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        {totalHoldingsApprox && (
+                                            <span className="h-7 px-2.5 py-0 inline-flex items-center leading-none rounded-lg bg-muted/40 border border-border/70 text-xs text-muted-foreground font-mono tabular-nums whitespace-nowrap">
+                                                ca. {new Intl.NumberFormat('de-CH').format(totalHoldingsApprox)} Titel
+                                            </span>
+                                        )}
+                                        <span className="h-7 px-2.5 py-0 inline-flex items-center leading-none rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400 tabular-nums whitespace-nowrap">
+                                            Top {effectiveTopHoldings.length}: {top10Sum.toFixed(1)} %
+                                        </span>
+                                        {stock.isin && (
+                                            <a
+                                                href={`https://www.justetf.com/ch/etf-profile.html?isin=${encodeURIComponent(stock.isin)}`}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="h-7 px-2.5 py-0 inline-flex items-center justify-center gap-1 leading-none rounded-lg border border-border bg-muted/40 hover:bg-muted text-foreground text-xs font-semibold transition-colors whitespace-nowrap"
+                                                title="Aktuelle Tages-Holdings & offizielles Factsheet auf justETF prüfen"
+                                            >
+                                                <span>justETF</span>
+                                                <ArrowRight className="size-3 -rotate-45 shrink-0" />
+                                            </a>
+                                        )}
+                                    </div>
+                                </div>
+
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-1.5">
+                                    {effectiveTopHoldings.map((holding, idx) => {
+                                        const barWidthPct = Math.max(8, Math.min(100, (holding.weight / maxHoldingWeight) * 100));
+                                        const canNavigate = Boolean(holding.symbol && holding.symbol.length >= 1 && holding.symbol !== 'N/A');
+                                        return (
+                                            <div
+                                                key={`${holding.symbol || holding.name}-${idx}`}
+                                                className="flex items-center justify-between gap-3 py-1.5 border-b border-border/40 text-xs sm:text-sm"
+                                            >
+                                                <div className="flex items-center gap-2 min-w-0 flex-1">
+                                                    <span className="font-mono text-xs text-muted-foreground w-5 shrink-0 tabular-nums">
+                                                        {idx + 1}.
+                                                    </span>
+                                                    {canNavigate ? (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => navigate(`/stock/${encodeURIComponent(holding.symbol)}?name=${encodeURIComponent(holding.name)}`)}
+                                                            className="flex items-center gap-2 min-w-0 text-left group cursor-pointer"
+                                                            title={`${holding.name} (${holding.symbol}) – Aktie & Chart öffnen`}
+                                                        >
+                                                            <span className="font-medium text-foreground group-hover:text-blue-500 group-hover:underline truncate">
+                                                                {holding.name}
+                                                            </span>
+                                                            <span className="font-mono text-xs px-1.5 py-0.5 rounded bg-muted/70 text-muted-foreground group-hover:text-blue-400 shrink-0">
+                                                                {holding.symbol}
+                                                            </span>
+                                                        </button>
+                                                    ) : (
+                                                        <span className="font-medium text-foreground truncate">
+                                                            {holding.name}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <div className="flex items-center gap-2.5 shrink-0">
+                                                    <div className="w-16 sm:w-20 h-1.5 bg-muted rounded-full overflow-hidden">
+                                                        <div
+                                                            className="h-full bg-emerald-500 rounded-full"
+                                                            style={{ width: `${barWidthPct}%` }}
+                                                        />
+                                                    </div>
+                                                    <span className="font-mono font-semibold text-foreground tabular-nums w-12 text-right">
+                                                        {holding.weight.toFixed(1)} %
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        )}
+
+                        {(!effectiveSectorWeights && !effectiveCountryWeights && !effectiveTopHoldings) && (
                             <div className="bg-muted/40 border border-border/60 rounded-xl p-4 text-xs text-muted-foreground flex items-center gap-2.5">
                                 <span className="text-amber-500 text-sm font-bold">ℹ</span>
-                                <span>Für diesen ETF stellt Yahoo Finance keine automatischen Allokationsdaten (Branchen- / Länderaufteilung) bereit.</span>
+                                <span>Für diesen ETF stellt Yahoo Finance keine automatischen Allokationsdaten (Top-Positionen, Branchen- / Länderaufteilung) bereit.</span>
                             </div>
                         )}
 
@@ -3204,6 +3338,8 @@ export function StockDetail() {
                                                         'united_kingdom': 'Grossbritannien',
                                                         'japan': 'Japan',
                                                         'china': 'China',
+                                                        'taiwan': 'Taiwan',
+                                                        'korea': 'Südkorea',
                                                         'canada': 'Kanada',
                                                         'france': 'Frankreich',
                                                         'germany': 'Deutschland',

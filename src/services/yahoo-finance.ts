@@ -1,5 +1,5 @@
 
-import { FALLBACK_ALLOCATIONS } from '../data/fallbackAllocations';
+import { FALLBACK_ALLOCATIONS, getFallbackAllocation, type EtfHolding } from '../data/fallbackAllocations';
 import { resolveStockCountry, resolveStockSector } from '../utils/stockMetadata';
 import { translateSector } from '../utils/sectorTranslation';
 import { fetchDivvyDiaryDividends, getDivvyDiaryApiKey } from './divvydiary';
@@ -624,7 +624,10 @@ export async function fetchStockQuotes(symbols: string[]): Promise<Record<string
     twoHundredDayAverage?: number | null,
     fiftyTwoWeekHigh?: number | null,
     fiftyTwoWeekLow?: number | null,
-    sector?: string | null
+    sector?: string | null,
+    sectorWeights?: Record<string, number> | null,
+    countryWeights?: Record<string, number> | null,
+    topHoldings?: EtfHolding[] | null
 }>> {
     if (symbols.length === 0) return {};
 
@@ -691,7 +694,10 @@ export async function fetchStockQuotes(symbols: string[]): Promise<Record<string
             twoHundredDayAverage?: number | null,
             fiftyTwoWeekHigh?: number | null,
             fiftyTwoWeekLow?: number | null,
-            sector?: string | null
+            sector?: string | null,
+            sectorWeights?: Record<string, number> | null,
+            countryWeights?: Record<string, number> | null,
+            topHoldings?: EtfHolding[] | null
         }> = {};
 
         results.forEach((res: any) => {
@@ -800,7 +806,10 @@ export async function fetchStockQuotes(symbols: string[]): Promise<Record<string
                     twoHundredDayAverage: res.twoHundredDayAverage ? normalizeYahooPrice(extractValue(res.twoHundredDayAverage), res.currency, res.symbol) : null,
                     fiftyTwoWeekHigh: res.fiftyTwoWeekHigh ? normalizeYahooPrice(extractValue(res.fiftyTwoWeekHigh), res.currency, res.symbol) : null,
                     fiftyTwoWeekLow: res.fiftyTwoWeekLow ? normalizeYahooPrice(extractValue(res.fiftyTwoWeekLow), res.currency, res.symbol) : null,
-                    sector: translateSector(res.sector, res.industry) || null
+                    sector: translateSector(res.sector, res.industry) || null,
+                    sectorWeights: res.sectorWeights || null,
+                    countryWeights: res.countryWeights || null,
+                    topHoldings: Array.isArray(res.topHoldings) && res.topHoldings.length > 0 ? res.topHoldings : null
                 };
             }
         });
@@ -838,6 +847,7 @@ export async function fetchStockQuote(symbol: string, initialName?: string): Pro
     previousClose?: number | null,
     sectorWeights?: { [key: string]: number } | null,
     countryWeights?: { [key: string]: number } | null,
+    topHoldings?: { symbol: string; name: string; weight: number }[] | null,
     sector?: string | null,
     name?: string | null,
     isin?: string | null,
@@ -886,11 +896,14 @@ export async function fetchStockQuote(symbol: string, initialName?: string): Pro
                 name: (batchResult.longName || batchResult.shortName) || undefined
             }) || null;
 
-            // Try to reuse allocation fallback logic
-            let sectorWeights = null;
-            let countryWeights = null;
-            if (FALLBACK_ALLOCATIONS[symbol]) {
+            // Prefer live Yahoo allocation data, fallback to curated ETF allocations
+            let sectorWeights = (batchResult as any).sectorWeights || null;
+            let countryWeights = (batchResult as any).countryWeights || null;
+            const liveTopHoldings = (batchResult as any).topHoldings || null;
+            if (!sectorWeights && FALLBACK_ALLOCATIONS[symbol]) {
                 sectorWeights = FALLBACK_ALLOCATIONS[symbol].sectorWeights;
+            }
+            if (!countryWeights && FALLBACK_ALLOCATIONS[symbol]) {
                 countryWeights = FALLBACK_ALLOCATIONS[symbol].countryWeights;
             }
 
@@ -918,6 +931,7 @@ export async function fetchStockQuote(symbol: string, initialName?: string): Pro
                 previousClose: batchResult.previousClose || null,
                 sectorWeights: sectorWeights,
                 countryWeights: countryWeights,
+                topHoldings: liveTopHoldings,
                 sector: (batchResult as any).sector || resolveStockSector({
                     symbol,
                     name: (batchResult.longName || batchResult.shortName) || undefined
@@ -2385,3 +2399,90 @@ export async function fetchEarningsDates(symbols: string[]): Promise<Record<stri
 
     return earnings;
 }
+
+export interface EtfTopHoldingsResult {
+    holdings: EtfHolding[];
+    source: 'yahoo_live' | 'yahoo_twin' | 'factsheet';
+    sourceSymbol?: string;
+    totalHoldingsApprox?: number;
+}
+
+const ETF_HOLDINGS_CACHE = new Map<string, { fetchedAt: number; result: EtfTopHoldingsResult | null }>();
+const ETF_HOLDINGS_TTL_MS = 30 * 60 * 1000;
+
+export async function fetchEtfTopHoldings(stock: {
+    symbol?: string;
+    isin?: string;
+    name?: string;
+}): Promise<EtfTopHoldingsResult | null> {
+    const sym = (stock.symbol || '').trim();
+    if (!sym) return null;
+    const cacheKey = sym.toUpperCase();
+    const cached = ETF_HOLDINGS_CACHE.get(cacheKey);
+    if (cached && Date.now() - cached.fetchedAt < ETF_HOLDINGS_TTL_MS) {
+        return cached.result;
+    }
+
+    const fallback = getFallbackAllocation(stock);
+
+    const tryLiveYahoo = async (targetSym: string): Promise<EtfHolding[] | null> => {
+        try {
+            const resp = await fetch(`/api/yahoo-quote?symbol=${encodeURIComponent(targetSym)}&_=${Date.now()}`);
+            if (!resp.ok) return null;
+            const json = await resp.json();
+            const q = json?.quoteResponse?.result?.[0];
+            if (Array.isArray(q?.topHoldings) && q.topHoldings.length > 0) {
+                return q.topHoldings
+                    .filter((h: any) => h && h.name && typeof h.weight === 'number' && h.weight > 0)
+                    .slice(0, 10);
+            }
+        } catch {
+            // fallback below
+        }
+        return null;
+    };
+
+    // 1. Live Yahoo for the exact ETF symbol
+    const liveOwn = await tryLiveYahoo(sym);
+    if (liveOwn && liveOwn.length > 0) {
+        const res: EtfTopHoldingsResult = {
+            holdings: liveOwn,
+            source: 'yahoo_live',
+            sourceSymbol: sym,
+            totalHoldingsApprox: fallback?.totalHoldingsApprox
+        };
+        ETF_HOLDINGS_CACHE.set(cacheKey, { fetchedAt: Date.now(), result: res });
+        return res;
+    }
+
+    // 2. Live Yahoo via US Index-Twin (e.g. VWRA.L -> VT, EQQQ.SW -> QQQ, VUSA.SW -> VOO)
+    const twinSym = fallback?.usIndexTwin;
+    if (twinSym && twinSym.toUpperCase() !== cacheKey) {
+        const liveTwin = await tryLiveYahoo(twinSym);
+        if (liveTwin && liveTwin.length > 0) {
+            const res: EtfTopHoldingsResult = {
+                holdings: liveTwin,
+                source: 'yahoo_twin',
+                sourceSymbol: twinSym,
+                totalHoldingsApprox: fallback?.totalHoldingsApprox
+            };
+            ETF_HOLDINGS_CACHE.set(cacheKey, { fetchedAt: Date.now(), result: res });
+            return res;
+        }
+    }
+
+    // 3. Curated Factsheet Top-10 fallback
+    if (fallback?.topHoldings && fallback.topHoldings.length > 0) {
+        const res: EtfTopHoldingsResult = {
+            holdings: fallback.topHoldings,
+            source: 'factsheet',
+            totalHoldingsApprox: fallback.totalHoldingsApprox
+        };
+        ETF_HOLDINGS_CACHE.set(cacheKey, { fetchedAt: Date.now(), result: res });
+        return res;
+    }
+
+    ETF_HOLDINGS_CACHE.set(cacheKey, { fetchedAt: Date.now(), result: null });
+    return null;
+}
+

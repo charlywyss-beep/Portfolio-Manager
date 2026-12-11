@@ -370,6 +370,22 @@ export default async function handler(req, res) {
                     });
                 }
                 return Object.keys(acc).length > 0 ? acc : null;
+            })(),
+            topHoldings: (() => {
+                const raw = quoteSummary?.topHoldings?.holdings;
+                if (!Array.isArray(raw) || raw.length === 0) return null;
+                const parsed = raw
+                    .map(h => {
+                        const pct = getRawVal(h?.holdingPercent);
+                        const weight = typeof pct === 'number' && Number.isFinite(pct) ? parseFloat((pct * 100).toFixed(2)) : 0;
+                        const name = String(h?.holdingName || h?.symbol || '').trim();
+                        const hSym = String(h?.symbol || '').trim();
+                        if (!name || weight <= 0) return null;
+                        return { symbol: hSym, name, weight };
+                    })
+                    .filter(Boolean)
+                    .slice(0, 10);
+                return parsed.length > 0 ? parsed : null;
             })()
         };
 
