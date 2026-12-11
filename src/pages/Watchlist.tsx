@@ -997,8 +997,11 @@ function WatchlistTable({
     emptyMessage,
     orderBook
 }: WatchlistTableProps) {
-    // 0: [Div. Rendite, Aktueller Kurs], 1: [Kauflimit, Verkaufslimit], 2: [EX-Tag, Zahl-Tag], 3: [Aktionen]
-    const [mobilePage, setMobilePage] = useState(0);
+    // Mobile (< md, iPhone): 1 Spalte pro Ansicht (0..6):
+    // 0: Aktueller Kurs, 1: Kauflimit, 2: Verkaufslimit, 3: Div. Rendite, 4: EX-Tag, 5: Zahl-Tag, 6: Aktionen
+    // iPad (md..xl): 2 Spalten pro Seite (ipadPage = Math.floor(mobileCol / 2))
+    const [mobileCol, setMobileCol] = useState(0);
+    const ipadPage = Math.floor(mobileCol / 2);
     const touchStartRef = useRef<{ x: number; y: number; time: number; isStockCol: boolean } | null>(null);
 
     const handleSort = (key: string) => {
@@ -1124,30 +1127,193 @@ function WatchlistTable({
 
         // Horizontal swipe: only when touch started to the right of the "Aktie" column (> 140px)
         if (touchStartRef.current.x > 140 && Math.abs(dx) > 35 && Math.abs(dx) > Math.abs(dy) * 1.2 && dt < 700) {
+            const isIpad = typeof window !== 'undefined' && window.innerWidth >= 768 && window.innerWidth < 1280;
+            const step = isIpad ? 2 : 1;
             if (dx < 0) {
-                // Swiped left -> next page
-                setMobilePage((p) => Math.min(3, p + 1));
+                setMobileCol((c) => Math.min(6, isIpad ? Math.floor(c / 2) * 2 + step : c + step));
             } else {
-                // Swiped right -> prev page
-                setMobilePage((p) => Math.max(0, p - 1));
+                setMobileCol((c) => Math.max(0, isIpad ? Math.floor(c / 2) * 2 - step : c - step));
             }
         }
         touchStartRef.current = null;
+    };
+
+    const colVisibilityClass = (colIdx: number) => {
+        const pairPage = Math.floor(colIdx / 2);
+        const showOnPhone = mobileCol === colIdx;
+        const showOnIpad = ipadPage === pairPage;
+        return cn(
+            showOnPhone ? "table-cell" : "hidden",
+            showOnIpad ? "md:table-cell" : "md:hidden",
+            "xl:table-cell"
+        );
+    };
+
+    const renderWatchlistColHeader = (opts: {
+        colIdx: number;
+        label: string;
+        shortLabel?: string;
+        sortKey?: string;
+        ascArrowDown?: boolean;
+        desktopWidth: string;
+        isActions?: boolean;
+    }) => {
+        const pairPage = Math.floor(opts.colIdx / 2);
+        const isPairLeft = opts.colIdx % 2 === 0;
+        const isPairAlone = opts.colIdx === 6;
+        const isSorted = opts.sortKey ? sortConfig.key === opts.sortKey : false;
+        const sortArrow = opts.ascArrowDown
+            ? (sortConfig.direction === 'asc' ? '↓' : '↑')
+            : (sortConfig.direction === 'desc' ? '↓' : '↑');
+
+        return (
+            <th
+                className={cn(
+                    "px-1 xl:px-4 py-0 xl:py-2 h-12 xl:h-auto font-semibold text-foreground xl:text-muted-foreground text-xs uppercase tracking-wider text-center xl:text-right sticky top-0 z-30 bg-card align-middle overflow-hidden",
+                    opts.isActions && "xl:pl-12 xl:text-center xl:sticky xl:-right-px xl:z-40 xl:shadow-[-5px_0_5px_-5px_rgba(0,0,0,0.1)]",
+                    isPairAlone ? "w-[44%] md:w-[60%]" : "w-[44%] md:w-[30%]",
+                    opts.desktopWidth,
+                    colVisibilityClass(opts.colIdx)
+                )}
+            >
+                {/* iPhone (< md): Immer exakt 1 rechte Spalte mit < Titel > */}
+                <div className="flex md:hidden items-center justify-between w-full h-12 px-0.5 gap-0.5">
+                    <button
+                        type="button"
+                        onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setMobileCol((c) => Math.max(0, c - 1));
+                        }}
+                        disabled={opts.colIdx === 0}
+                        className="size-7 flex items-center justify-center rounded-md bg-muted/40 hover:bg-muted active:bg-muted/70 text-muted-foreground hover:text-foreground disabled:opacity-20 transition-colors shrink-0 cursor-pointer"
+                        title="Vorherige Spalte"
+                        aria-label="Vorherige Spalte"
+                    >
+                        <ChevronLeft className="size-4 pointer-events-none" />
+                    </button>
+                    {opts.sortKey ? (
+                        <button
+                            type="button"
+                            onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                handleSort(opts.sortKey!);
+                            }}
+                            className="flex-1 min-w-0 flex items-center justify-center gap-1 px-1 py-1 rounded-md text-foreground hover:bg-muted active:bg-muted/70 transition-colors cursor-pointer select-none font-semibold text-xs normal-case tracking-normal truncate"
+                        >
+                            <span className="truncate">{opts.shortLabel || opts.label}</span>
+                            {isSorted && (
+                                <span className="font-bold text-xs text-primary shrink-0">{sortArrow}</span>
+                            )}
+                        </button>
+                    ) : (
+                        <span className="flex-1 min-w-0 text-center text-xs font-semibold text-foreground normal-case tracking-normal truncate select-none">
+                            {opts.label}
+                        </span>
+                    )}
+                    <button
+                        type="button"
+                        onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setMobileCol((c) => Math.min(6, c + 1));
+                        }}
+                        disabled={opts.colIdx === 6}
+                        className="size-7 flex items-center justify-center rounded-md bg-muted/40 hover:bg-muted active:bg-muted/70 text-muted-foreground hover:text-foreground disabled:opacity-20 transition-colors shrink-0 cursor-pointer"
+                        title="Nächste Spalte"
+                        aria-label="Nächste Spalte"
+                    >
+                        <ChevronRight className="size-4 pointer-events-none" />
+                    </button>
+                </div>
+
+                {/* iPad (md..xl): 2 Spalten pro Seite */}
+                <div className="hidden md:flex xl:hidden items-center justify-center w-full h-12 px-1 relative">
+                    {(isPairLeft || isPairAlone) && (
+                        <button
+                            type="button"
+                            onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                setMobileCol(Math.max(0, (pairPage - 1) * 2));
+                            }}
+                            disabled={pairPage === 0}
+                            className="absolute left-1 size-8 flex items-center justify-center rounded-lg bg-muted/40 hover:bg-muted active:bg-muted/70 text-muted-foreground hover:text-foreground disabled:opacity-20 transition-colors shrink-0 cursor-pointer"
+                            title="Vorherige Spalten"
+                            aria-label="Vorherige Spalten"
+                        >
+                            <ChevronLeft className="size-4 pointer-events-none" />
+                        </button>
+                    )}
+                    {opts.sortKey ? (
+                        <button
+                            type="button"
+                            onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                handleSort(opts.sortKey!);
+                            }}
+                            className="flex items-center justify-center gap-1 px-1.5 py-1 rounded-md text-foreground hover:bg-muted active:bg-muted/70 transition-colors cursor-pointer select-none font-semibold text-xs truncate"
+                        >
+                            <span className="truncate">{opts.label}</span>
+                            {isSorted && (
+                                <span className="font-bold text-sm text-primary shrink-0">{sortArrow}</span>
+                            )}
+                        </button>
+                    ) : (
+                        <span className="whitespace-nowrap text-center px-2 select-none font-semibold text-xs text-foreground">
+                            {opts.label}
+                        </span>
+                    )}
+                    {(!isPairLeft || isPairAlone) && (
+                        <button
+                            type="button"
+                            onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                setMobileCol(Math.min(6, (pairPage + 1) * 2));
+                            }}
+                            disabled={pairPage >= 3}
+                            className="absolute right-1 size-8 flex items-center justify-center rounded-lg bg-muted/40 hover:bg-muted active:bg-muted/70 text-muted-foreground hover:text-foreground disabled:opacity-20 transition-colors shrink-0 cursor-pointer"
+                            title="Nächste Spalten"
+                            aria-label="Nächste Spalten"
+                        >
+                            <ChevronRight className="size-4 pointer-events-none" />
+                        </button>
+                    )}
+                </div>
+
+                {/* Desktop (xl+) */}
+                {opts.sortKey ? (
+                    <button
+                        type="button"
+                        onClick={() => handleSort(opts.sortKey!)}
+                        className="hidden xl:inline-flex items-center gap-1 hover:text-foreground cursor-pointer select-none text-inherit uppercase"
+                    >
+                        <span>{opts.label}</span>
+                        {isSorted && <span className="font-bold text-xs">{sortArrow}</span>}
+                    </button>
+                ) : (
+                    <span className="hidden xl:inline">{opts.label}</span>
+                )}
+            </th>
+        );
     };
 
     return (
         <div
             onTouchStart={handleTouchStart}
             onTouchEnd={handleTouchEnd}
-            className="overflow-y-auto overflow-x-auto flex-1 min-h-0 p-0 w-full snap-y snap-mandatory scroll-pt-[48px] xl:snap-none xl:scroll-pt-0"
+            className="overflow-y-auto overflow-x-hidden xl:overflow-x-auto overscroll-x-none touch-pan-y flex-1 min-h-0 p-0 w-full snap-y snap-mandatory scroll-pt-[48px] xl:snap-none xl:scroll-pt-0"
         >
-            <table className="w-full text-xs xl:text-sm border-collapse table-fixed xl:table-auto">
+            <table className="w-full max-w-full text-xs xl:text-sm border-collapse table-fixed xl:table-auto">
                 <thead>
                     <tr className="border-b bg-muted/20">
                         {/* 0. Aktie */}
                         <th
                             onClick={() => handleSort('aktie_toggle')}
-                            className="px-3 xl:px-4 py-0 xl:py-2 h-12 xl:h-auto font-semibold text-foreground xl:text-muted-foreground text-[15px] xl:text-xs uppercase tracking-wider sticky top-0 left-0 z-40 bg-card shadow-[5px_0_5px_-5px_rgba(0,0,0,0.1)] w-[180px] sm:w-[240px] md:w-[260px] min-w-[180px] sm:min-w-[240px] md:min-w-[260px] max-w-[220px] sm:max-w-[260px] md:max-w-[280px] xl:w-auto xl:min-w-[360px] xl:max-w-none touch-pan-y align-middle cursor-pointer select-none"
+                            className="px-2.5 sm:px-3 xl:px-4 py-0 xl:py-2 h-12 xl:h-auto font-semibold text-foreground xl:text-muted-foreground text-sm xl:text-xs uppercase tracking-wider sticky top-0 left-0 z-40 bg-card shadow-[5px_0_5px_-5px_rgba(0,0,0,0.1)] w-[56%] md:w-[40%] xl:w-auto xl:min-w-[360px] touch-pan-y align-middle cursor-pointer select-none overflow-hidden"
                             title="Klick: Wechselt zwischen Geöffnet (A-Z / Z-A) und rein Alphabetisch"
                         >
                             <div className="flex items-center justify-between gap-1.5 w-full">
@@ -1183,361 +1349,13 @@ function WatchlistTable({
                             </div>
                         </th>
 
-                        {/* 1. Div. Rendite */}
-                        <th
-                            className={cn(
-                                "px-1 xl:px-4 py-0 xl:py-2 h-12 xl:h-auto font-semibold text-foreground xl:text-muted-foreground text-[13px] xl:text-xs uppercase tracking-wider text-center xl:text-right sticky top-0 z-30 bg-card w-1/2 xl:w-[10%] align-middle",
-                                mobilePage === 0 ? "table-cell" : "hidden xl:table-cell"
-                            )}
-                        >
-                            <div className="flex xl:hidden items-center justify-center w-full h-12 px-1 relative">
-                                <button
-                                    type="button"
-                                    onClick={(e) => {
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                        setMobilePage((p) => Math.max(0, p - 1));
-                                    }}
-                                    disabled={mobilePage === 0}
-                                    className="absolute left-1 size-8 sm:size-9 flex items-center justify-center rounded-lg bg-muted/40 hover:bg-muted active:bg-muted/70 text-muted-foreground hover:text-foreground active:text-foreground disabled:opacity-20 transition-colors shrink-0 cursor-pointer"
-                                    title="Vorherige Spalten"
-                                    aria-label="Vorherige Spalten"
-                                >
-                                    <ChevronLeft className="size-4 pointer-events-none text-muted-foreground" />
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={(e) => {
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                        handleSort('yield');
-                                    }}
-                                    className="flex items-center justify-center gap-1 px-1.5 py-1 rounded-md text-foreground hover:bg-muted active:bg-muted/70 transition-colors cursor-pointer select-none font-semibold text-xs sm:text-[13px] truncate"
-                                >
-                                    <span className="truncate">Div. Rendite</span>
-                                    {sortConfig.key === 'yield' && (
-                                        <span className="font-bold text-sm text-primary shrink-0">
-                                            {sortConfig.direction === 'desc' ? '↓' : '↑'}
-                                        </span>
-                                    )}
-                                </button>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={() => handleSort('yield')}
-                                className="hidden xl:inline-flex items-center gap-1 hover:text-foreground cursor-pointer select-none text-inherit uppercase"
-                            >
-                                <span>Div. Rendite</span>
-                                {sortConfig.key === 'yield' && (
-                                    <span className="font-bold text-xs">
-                                        {sortConfig.direction === 'desc' ? '↓' : '↑'}
-                                    </span>
-                                )}
-                            </button>
-                        </th>
-
-                        {/* 2. Aktueller Kurs */}
-                        <th
-                            className={cn(
-                                "px-1 xl:px-4 py-0 xl:py-2 h-12 xl:h-auto font-semibold text-foreground xl:text-muted-foreground text-[13px] xl:text-xs uppercase tracking-wider text-center xl:text-right sticky top-0 z-30 bg-card w-1/2 xl:w-[15%] align-middle",
-                                mobilePage === 0 ? "table-cell" : "hidden xl:table-cell"
-                            )}
-                        >
-                            <div className="flex xl:hidden items-center justify-center w-full h-12 px-1 relative">
-                                <button
-                                    type="button"
-                                    onClick={(e) => {
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                        handleSort('price');
-                                    }}
-                                    className="flex items-center justify-center gap-1 px-1.5 py-1 rounded-md text-foreground hover:bg-muted active:bg-muted/70 transition-colors cursor-pointer select-none font-semibold text-xs sm:text-[13px] truncate"
-                                >
-                                    <span className="truncate">Aktueller Kurs</span>
-                                    {sortConfig.key === 'price' && (
-                                        <span className="font-bold text-sm text-primary shrink-0">
-                                            {sortConfig.direction === 'desc' ? '↓' : '↑'}
-                                        </span>
-                                    )}
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={(e) => {
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                        setMobilePage((p) => Math.min(3, p + 1));
-                                    }}
-                                    disabled={mobilePage === 3}
-                                    className="absolute right-1 size-8 sm:size-9 flex items-center justify-center rounded-lg bg-muted/40 hover:bg-muted active:bg-muted/70 text-muted-foreground hover:text-foreground active:text-foreground disabled:opacity-20 transition-colors shrink-0 cursor-pointer"
-                                    title="Nächste Spalten"
-                                    aria-label="Nächste Spalten"
-                                >
-                                    <ChevronRight className="size-4 pointer-events-none text-muted-foreground" />
-                                </button>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={() => handleSort('price')}
-                                className="hidden xl:inline-flex items-center gap-1 hover:text-foreground cursor-pointer select-none text-inherit uppercase"
-                            >
-                                <span>Aktueller Kurs</span>
-                                {sortConfig.key === 'price' && (
-                                    <span className="font-bold text-xs">
-                                        {sortConfig.direction === 'desc' ? '↓' : '↑'}
-                                    </span>
-                                )}
-                            </button>
-                        </th>
-
-                        {/* 3. Kauflimit */}
-                        <th
-                            className={cn(
-                                "px-1 xl:px-4 py-0 xl:py-2 h-12 xl:h-auto font-semibold text-foreground xl:text-muted-foreground text-[13px] xl:text-xs uppercase tracking-wider text-center xl:text-right sticky top-0 z-30 bg-card w-1/2 xl:w-[15%] align-middle",
-                                mobilePage === 1 ? "table-cell" : "hidden xl:table-cell"
-                            )}
-                        >
-                            <div className="flex xl:hidden items-center justify-center w-full h-12 px-1 relative">
-                                <button
-                                    type="button"
-                                    onClick={(e) => {
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                        setMobilePage((p) => Math.max(0, p - 1));
-                                    }}
-                                    disabled={mobilePage === 0}
-                                    className="absolute left-1 size-8 sm:size-9 flex items-center justify-center rounded-lg bg-muted/40 hover:bg-muted active:bg-muted/70 text-muted-foreground hover:text-foreground active:text-foreground disabled:opacity-20 transition-colors shrink-0 cursor-pointer"
-                                    title="Vorherige Spalten"
-                                    aria-label="Vorherige Spalten"
-                                >
-                                    <ChevronLeft className="size-4 pointer-events-none text-muted-foreground" />
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={(e) => {
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                        handleSort('gap');
-                                    }}
-                                    className="flex items-center justify-center gap-1 px-1.5 py-1 rounded-md text-foreground hover:bg-muted active:bg-muted/70 transition-colors cursor-pointer select-none font-semibold text-xs sm:text-[13px] truncate"
-                                >
-                                    <span className="truncate">Kauflimit</span>
-                                    {sortConfig.key === 'gap' && (
-                                        <span className="font-bold text-sm text-primary shrink-0">
-                                            {sortConfig.direction === 'asc' ? '↓' : '↑'}
-                                        </span>
-                                    )}
-                                </button>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={() => handleSort('gap')}
-                                className="hidden xl:inline-flex items-center gap-1 hover:text-foreground cursor-pointer select-none text-inherit uppercase"
-                            >
-                                <span>Kauflimit</span>
-                                {sortConfig.key === 'gap' && (
-                                    <span className="font-bold text-xs">
-                                        {sortConfig.direction === 'asc' ? '↓' : '↑'}
-                                    </span>
-                                )}
-                            </button>
-                        </th>
-
-                        {/* 4. Verkaufslimit */}
-                        <th
-                            className={cn(
-                                "px-1 xl:px-4 py-0 xl:py-2 h-12 xl:h-auto font-semibold text-foreground xl:text-muted-foreground text-[13px] xl:text-xs uppercase tracking-wider text-center xl:text-right sticky top-0 z-30 bg-card w-1/2 xl:w-[10%] align-middle",
-                                mobilePage === 1 ? "table-cell" : "hidden xl:table-cell"
-                            )}
-                        >
-                            <div className="flex xl:hidden items-center justify-center w-full h-12 px-1 relative">
-                                <button
-                                    type="button"
-                                    onClick={(e) => {
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                        handleSort('sellGap');
-                                    }}
-                                    className="flex items-center justify-center gap-1 px-1.5 py-1 rounded-md text-foreground hover:bg-muted active:bg-muted/70 transition-colors cursor-pointer select-none font-semibold text-xs sm:text-[13px] truncate"
-                                >
-                                    <span className="truncate">Verkaufslimit</span>
-                                    {sortConfig.key === 'sellGap' && (
-                                        <span className="font-bold text-sm text-primary shrink-0">
-                                            {sortConfig.direction === 'asc' ? '↓' : '↑'}
-                                        </span>
-                                    )}
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={(e) => {
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                        setMobilePage((p) => Math.min(3, p + 1));
-                                    }}
-                                    disabled={mobilePage === 3}
-                                    className="absolute right-1 size-8 sm:size-9 flex items-center justify-center rounded-lg bg-muted/40 hover:bg-muted active:bg-muted/70 text-muted-foreground hover:text-foreground active:text-foreground disabled:opacity-20 transition-colors shrink-0 cursor-pointer"
-                                    title="Nächste Spalten"
-                                    aria-label="Nächste Spalten"
-                                >
-                                    <ChevronRight className="size-4 pointer-events-none text-muted-foreground" />
-                                </button>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={() => handleSort('sellGap')}
-                                className="hidden xl:inline-flex items-center gap-1 hover:text-foreground cursor-pointer select-none text-inherit uppercase"
-                            >
-                                <span>Verkaufslimit</span>
-                                {sortConfig.key === 'sellGap' && (
-                                    <span className="font-bold text-xs">
-                                        {sortConfig.direction === 'asc' ? '↓' : '↑'}
-                                    </span>
-                                )}
-                            </button>
-                        </th>
-
-                        {/* 5. EX-Tag */}
-                        <th
-                            className={cn(
-                                "px-1 xl:px-4 py-0 xl:py-2 h-12 xl:h-auto font-semibold text-foreground xl:text-muted-foreground text-[13px] xl:text-xs uppercase tracking-wider text-center xl:text-right sticky top-0 z-30 bg-card w-1/2 xl:w-[10%] align-middle",
-                                mobilePage === 2 ? "table-cell" : "hidden xl:table-cell"
-                            )}
-                        >
-                            <div className="flex xl:hidden items-center justify-center w-full h-12 px-1 relative">
-                                <button
-                                    type="button"
-                                    onClick={(e) => {
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                        setMobilePage((p) => Math.max(0, p - 1));
-                                    }}
-                                    disabled={mobilePage === 0}
-                                    className="absolute left-1 size-8 sm:size-9 flex items-center justify-center rounded-lg bg-muted/40 hover:bg-muted active:bg-muted/70 text-muted-foreground hover:text-foreground active:text-foreground disabled:opacity-20 transition-colors shrink-0 cursor-pointer"
-                                    title="Vorherige Spalten"
-                                    aria-label="Vorherige Spalten"
-                                >
-                                    <ChevronLeft className="size-4 pointer-events-none text-muted-foreground" />
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={(e) => {
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                        handleSort('exDate');
-                                    }}
-                                    className="flex items-center justify-center gap-1 px-1.5 py-1 rounded-md text-foreground hover:bg-muted active:bg-muted/70 transition-colors cursor-pointer select-none font-semibold text-xs sm:text-[13px] truncate"
-                                >
-                                    <span className="truncate">EX-Tag</span>
-                                    {sortConfig.key === 'exDate' && (
-                                        <span className="font-bold text-sm text-primary shrink-0">
-                                            {sortConfig.direction === 'desc' ? '↓' : '↑'}
-                                        </span>
-                                    )}
-                                </button>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={() => handleSort('exDate')}
-                                className="hidden xl:inline-flex items-center gap-1 hover:text-foreground cursor-pointer select-none text-inherit uppercase"
-                            >
-                                <span>EX-Tag</span>
-                                {sortConfig.key === 'exDate' && (
-                                    <span className="font-bold text-xs">
-                                        {sortConfig.direction === 'desc' ? '↓' : '↑'}
-                                    </span>
-                                )}
-                            </button>
-                        </th>
-
-                        {/* 6. Zahl-Tag */}
-                        <th
-                            className={cn(
-                                "px-1 xl:px-4 py-0 xl:py-2 h-12 xl:h-auto font-semibold text-foreground xl:text-muted-foreground text-[13px] xl:text-xs uppercase tracking-wider text-center xl:text-right sticky top-0 z-30 bg-card w-1/2 xl:w-[10%] align-middle",
-                                mobilePage === 2 ? "table-cell" : "hidden xl:table-cell"
-                            )}
-                        >
-                            <div className="flex xl:hidden items-center justify-center w-full h-12 px-1 relative">
-                                <button
-                                    type="button"
-                                    onClick={(e) => {
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                        handleSort('payDate');
-                                    }}
-                                    className="flex items-center justify-center gap-1 px-1.5 py-1 rounded-md text-foreground hover:bg-muted active:bg-muted/70 transition-colors cursor-pointer select-none font-semibold text-xs sm:text-[13px] truncate"
-                                >
-                                    <span className="truncate">Zahl-Tag</span>
-                                    {sortConfig.key === 'payDate' && (
-                                        <span className="font-bold text-sm text-primary shrink-0">
-                                            {sortConfig.direction === 'desc' ? '↓' : '↑'}
-                                        </span>
-                                    )}
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={(e) => {
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                        setMobilePage((p) => Math.min(3, p + 1));
-                                    }}
-                                    disabled={mobilePage === 3}
-                                    className="absolute right-1 size-8 sm:size-9 flex items-center justify-center rounded-lg bg-muted/40 hover:bg-muted active:bg-muted/70 text-muted-foreground hover:text-foreground active:text-foreground disabled:opacity-20 transition-colors shrink-0 cursor-pointer"
-                                    title="Nächste Spalten"
-                                    aria-label="Nächste Spalten"
-                                >
-                                    <ChevronRight className="size-4 pointer-events-none text-muted-foreground" />
-                                </button>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={() => handleSort('payDate')}
-                                className="hidden xl:inline-flex items-center gap-1 hover:text-foreground cursor-pointer select-none text-inherit uppercase"
-                            >
-                                <span>Zahl-Tag</span>
-                                {sortConfig.key === 'payDate' && (
-                                    <span className="font-bold text-xs">
-                                        {sortConfig.direction === 'desc' ? '↓' : '↑'}
-                                    </span>
-                                )}
-                            </button>
-                        </th>
-
-                        {/* 7. Aktionen */}
-                        <th
-                            className={cn(
-                                "px-1 xl:px-4 xl:pl-12 py-0 xl:py-2 h-12 xl:h-auto font-semibold text-foreground xl:text-muted-foreground text-[13px] xl:text-xs uppercase tracking-wider text-center w-full xl:w-[110px] sticky top-0 xl:sticky xl:-right-px xl:z-40 bg-card xl:shadow-[-5px_0_5px_-5px_rgba(0,0,0,0.1)] z-30 align-middle",
-                                mobilePage === 3 ? "table-cell" : "hidden xl:table-cell"
-                            )}
-                        >
-                            <div className="flex xl:hidden items-center justify-center gap-3 w-full h-12 px-2">
-                                <button
-                                    type="button"
-                                    onClick={(e) => {
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                        setMobilePage((p) => Math.max(0, p - 1));
-                                    }}
-                                    disabled={mobilePage === 0}
-                                    className="size-8 sm:size-9 flex items-center justify-center rounded-lg bg-muted/40 hover:bg-muted active:bg-muted/70 text-muted-foreground hover:text-foreground active:text-foreground disabled:opacity-20 transition-colors shrink-0 cursor-pointer"
-                                    title="Vorherige Spalten"
-                                    aria-label="Vorherige Spalten"
-                                >
-                                    <ChevronLeft className="size-4 pointer-events-none text-muted-foreground" />
-                                </button>
-                                <span className="whitespace-nowrap text-center px-2 select-none font-semibold text-xs sm:text-[13px] text-foreground">
-                                    Aktionen
-                                </span>
-                                <button
-                                    type="button"
-                                    disabled={true}
-                                    className="size-8 sm:size-9 flex items-center justify-center rounded-lg bg-muted/40 text-muted-foreground opacity-20 shrink-0 cursor-not-allowed"
-                                    title="Nächste Spalten"
-                                    aria-label="Nächste Spalten"
-                                >
-                                    <ChevronRight className="size-4 pointer-events-none text-muted-foreground" />
-                                </button>
-                            </div>
-                            <span className="hidden xl:inline">Aktionen</span>
-                        </th>
+                        {renderWatchlistColHeader({ colIdx: 0, label: 'Aktueller Kurs', shortLabel: 'Kurs', sortKey: 'price', desktopWidth: 'xl:w-[15%]' })}
+                        {renderWatchlistColHeader({ colIdx: 1, label: 'Kauflimit', sortKey: 'gap', ascArrowDown: true, desktopWidth: 'xl:w-[15%]' })}
+                        {renderWatchlistColHeader({ colIdx: 2, label: 'Verkaufslimit', shortLabel: 'Verkauf', sortKey: 'sellGap', ascArrowDown: true, desktopWidth: 'xl:w-[10%]' })}
+                        {renderWatchlistColHeader({ colIdx: 3, label: 'Div. Rendite', shortLabel: 'Dividende', sortKey: 'yield', desktopWidth: 'xl:w-[10%]' })}
+                        {renderWatchlistColHeader({ colIdx: 4, label: 'EX-Tag', sortKey: 'exDate', desktopWidth: 'xl:w-[10%]' })}
+                        {renderWatchlistColHeader({ colIdx: 5, label: 'Zahl-Tag', sortKey: 'payDate', desktopWidth: 'xl:w-[10%]' })}
+                        {renderWatchlistColHeader({ colIdx: 6, label: 'Aktionen', desktopWidth: 'xl:w-[110px]', isActions: true })}
                     </tr>
                 </thead>
                 <tbody className="divide-y">
@@ -1562,7 +1380,7 @@ function WatchlistTable({
 
                         return (
                             <tr key={stock.id} className="border-b border-border/50 hover:bg-muted/30 transition-colors group snap-start snap-always h-[60px] xl:h-auto">
-                                <td className="px-3 py-1.5 xl:p-4 h-[60px] xl:h-auto sticky left-0 z-20 group-hover:bg-muted/30 transition-colors shadow-[5px_0_5px_-5px_rgba(0,0,0,0.1)] overflow-hidden w-[180px] sm:w-[240px] md:w-[260px] min-w-[180px] sm:min-w-[240px] md:min-w-[260px] max-w-[220px] sm:max-w-[260px] md:max-w-[280px] xl:w-auto xl:min-w-[360px] xl:max-w-none touch-pan-y align-middle">
+                                <td className="px-2.5 sm:px-3 py-1.5 xl:p-4 h-[60px] xl:h-auto sticky left-0 z-20 group-hover:bg-muted/30 transition-colors shadow-[5px_0_5px_-5px_rgba(0,0,0,0.1)] overflow-hidden w-[56%] md:w-[40%] xl:w-auto xl:min-w-[360px] touch-pan-y align-middle">
                                     <div className="absolute inset-0 bg-card -z-10" />
                                     <div className="flex items-center gap-2 xl:gap-3 relative">
                                         <Logo
@@ -1639,26 +1457,15 @@ function WatchlistTable({
                                         </div>
                                     </div>
                                 </td>
-                                <td className={cn("px-2 xl:p-4 h-[60px] xl:h-auto text-center xl:text-right align-middle", mobilePage === 0 ? "table-cell" : "hidden xl:table-cell")}>
+                                {/* 0. Aktueller Kurs */}
+                                <td className={cn("px-2 xl:p-4 h-[60px] xl:h-auto text-center xl:text-right align-middle overflow-hidden", colVisibilityClass(0))}>
                                     <div className="flex flex-col items-center xl:items-end justify-center gap-0.5">
-                                        <span className="font-bold text-sm xl:text-sm text-green-600 dark:text-green-400 leading-tight">
-                                            {stock.dividendYield ? `${stock.dividendYield.toFixed(2)}%` : '-'}
-                                        </span>
-                                        {((stock.dividendYield && stock.dividendYield > 0) || (stock.dividendAmount && stock.dividendAmount > 0)) && stock.dividendFrequency !== 'none' && stock.distributionPolicy !== 'accumulating' && (
-                                            <span className="text-xs text-muted-foreground uppercase tracking-tight leading-tight">
-                                                {translateFrequency(stock.dividendFrequency)}
-                                            </span>
-                                        )}
-                                    </div>
-                                </td>
-                                <td className={cn("px-2 xl:p-4 h-[60px] xl:h-auto text-center xl:text-right align-middle", mobilePage === 0 ? "table-cell" : "hidden xl:table-cell")}>
-                                    <div className="flex flex-col items-center xl:items-end justify-center gap-0.5">
-                                        <span className="font-bold text-[15px] xl:text-sm text-foreground whitespace-nowrap leading-tight">
+                                        <span className="font-bold text-[15px] xl:text-sm text-foreground whitespace-nowrap leading-tight tabular-nums">
                                             {formatCurrency(stock.currentPrice, stock.currency, false)}
                                         </span>
                                         {stock.previousClose !== undefined && (
                                             <span className={cn(
-                                                "text-xs font-bold px-1.5 py-0.5 rounded leading-tight whitespace-nowrap",
+                                                "text-xs font-bold px-1.5 py-0.5 rounded leading-tight whitespace-nowrap tabular-nums",
                                                 stockChange >= 0
                                                     ? "bg-green-500/15 text-green-600 dark:text-green-400"
                                                     : "bg-red-500/15 text-red-600 dark:text-red-400"
@@ -1668,7 +1475,8 @@ function WatchlistTable({
                                         )}
                                     </div>
                                 </td>
-                                <td className={cn("px-2 xl:p-4 h-[60px] xl:h-auto text-center xl:text-right align-middle", mobilePage === 1 ? "table-cell" : "hidden xl:table-cell")}>
+                                {/* 1. Kauflimit */}
+                                <td className={cn("px-2 xl:p-4 h-[60px] xl:h-auto text-center xl:text-right align-middle overflow-hidden", colVisibilityClass(1))}>
                                     {(() => {
                                         const activeParams = stock.fairValueParams as any;
                                         const resolvedTargetMode =
@@ -1751,7 +1559,8 @@ function WatchlistTable({
                                         );
                                     })()}
                                 </td>
-                                <td className={cn("px-2 xl:p-4 h-[60px] xl:h-auto text-center xl:text-right align-middle", mobilePage === 1 ? "table-cell" : "hidden xl:table-cell")}>
+                                {/* 2. Verkaufslimit */}
+                                <td className={cn("px-2 xl:p-4 h-[60px] xl:h-auto text-center xl:text-right align-middle overflow-hidden", colVisibilityClass(2))}>
                                     {(() => {
                                         const resolvedSellType =
                                             stock.sellLimitType
@@ -1810,7 +1619,21 @@ function WatchlistTable({
                                         );
                                     })()}
                                 </td>
-                                <td className={cn("px-2 xl:p-4 h-[60px] xl:h-auto text-center xl:text-right align-middle", mobilePage === 2 ? "table-cell" : "hidden xl:table-cell")}>
+                                {/* 3. Div. Rendite (direkt vor EX-Tag) */}
+                                <td className={cn("px-2 xl:p-4 h-[60px] xl:h-auto text-center xl:text-right align-middle overflow-hidden", colVisibilityClass(3))}>
+                                    <div className="flex flex-col items-center xl:items-end justify-center gap-0.5">
+                                        <span className="font-bold text-sm xl:text-sm text-green-600 dark:text-green-400 leading-tight tabular-nums">
+                                            {stock.dividendYield ? `${stock.dividendYield.toFixed(2)}%` : '-'}
+                                        </span>
+                                        {((stock.dividendYield && stock.dividendYield > 0) || (stock.dividendAmount && stock.dividendAmount > 0)) && stock.dividendFrequency !== 'none' && stock.distributionPolicy !== 'accumulating' && (
+                                            <span className="text-xs text-muted-foreground uppercase tracking-tight leading-tight">
+                                                {translateFrequency(stock.dividendFrequency)}
+                                            </span>
+                                        )}
+                                    </div>
+                                </td>
+                                {/* 4. EX-Tag */}
+                                <td className={cn("px-2 xl:p-4 h-[60px] xl:h-auto text-center xl:text-right align-middle overflow-hidden", colVisibilityClass(4))}>
                                     <div className="flex flex-col items-center xl:items-end justify-center gap-0.5">
                                         <span className={cn(
                                             "text-[15px] xl:text-sm whitespace-nowrap leading-tight tabular-nums",
@@ -1833,7 +1656,8 @@ function WatchlistTable({
                                         )}
                                     </div>
                                 </td>
-                                <td className={cn("px-2 xl:p-4 h-[60px] xl:h-auto text-center xl:text-right align-middle", mobilePage === 2 ? "table-cell" : "hidden xl:table-cell")}>
+                                {/* 5. Zahl-Tag */}
+                                <td className={cn("px-2 xl:p-4 h-[60px] xl:h-auto text-center xl:text-right align-middle overflow-hidden", colVisibilityClass(5))}>
                                     <div className="flex flex-col items-center xl:items-end justify-center gap-0.5">
                                         <span className={cn(
                                             "text-[15px] xl:text-sm whitespace-nowrap leading-tight tabular-nums",
@@ -1857,7 +1681,8 @@ function WatchlistTable({
                                         )}
                                     </div>
                                 </td>
-                                <td className={cn("px-2 xl:p-4 h-[60px] xl:h-auto text-center xl:pl-12 xl:sticky xl:-right-px z-10 group-hover:bg-muted/30 transition-colors xl:shadow-[-5px_0_5px_-5px_rgba(0,0,0,0.1)] align-middle", mobilePage === 3 ? "table-cell" : "hidden xl:table-cell")}>
+                                {/* 6. Aktionen */}
+                                <td className={cn("px-2 xl:p-4 h-[60px] xl:h-auto text-center xl:pl-12 xl:sticky xl:-right-px z-10 group-hover:bg-muted/30 transition-colors xl:shadow-[-5px_0_5px_-5px_rgba(0,0,0,0.1)] align-middle overflow-hidden", colVisibilityClass(6))}>
                                     <div className="absolute inset-0 bg-card -z-10" />
                                     <div className="flex items-center justify-center gap-1.5 relative">
                                         {(() => {
