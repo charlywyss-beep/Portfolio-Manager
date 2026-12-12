@@ -19,6 +19,7 @@ export function OrderBookSidebarWidget({ onNavigate }: OrderBookSidebarWidgetPro
         let open = 0;
         let expired = 0;
         let executed = 0;
+        const reachedList: { name: string; mode: 'buy' | 'sell'; limitPrice: number; currency: string }[] = [];
 
         for (const order of orderBook || []) {
             const stock = stocks.find(
@@ -42,8 +43,17 @@ export function OrderBookSidebarWidget({ onNavigate }: OrderBookSidebarWidgetPro
 
             let effectiveStatus: 'open' | 'executed' | 'expired' = order.status;
             if (order.status === 'open') {
-                if (isLimitReached) effectiveStatus = 'executed';
-                else if (isDatePast) effectiveStatus = 'expired';
+                if (isLimitReached) {
+                    effectiveStatus = 'executed';
+                    reachedList.push({
+                        name: order.stockName || order.stockSymbol,
+                        mode: order.mode,
+                        limitPrice: order.limitPrice,
+                        currency: order.currency
+                    });
+                } else if (isDatePast) {
+                    effectiveStatus = 'expired';
+                }
             }
 
             if (effectiveStatus === 'open') open++;
@@ -51,7 +61,7 @@ export function OrderBookSidebarWidget({ onNavigate }: OrderBookSidebarWidgetPro
             else if (effectiveStatus === 'executed') executed++;
         }
 
-        return { open, expired, executed, total: open + expired + executed };
+        return { open, expired, executed, reachedList, total: open + expired + executed };
     }, [orderBook, stocks]);
 
     const openWithFilter = (f: 'all' | 'open' | 'executed' | 'expired') => {
@@ -73,24 +83,28 @@ export function OrderBookSidebarWidget({ onNavigate }: OrderBookSidebarWidgetPro
                 }}
                 className={cn(
                     "w-full text-left px-3.5 py-2.5 xl:py-3 rounded-xl border transition-colors cursor-pointer",
-                    counts.expired > 0
-                        ? "border-rose-500/45 bg-rose-500/8 hover:bg-rose-500/14"
-                        : counts.open > 0
-                            ? "border-amber-500/40 bg-amber-500/8 hover:bg-amber-500/14"
-                            : "border-border/80 bg-muted/40 hover:bg-muted/70"
+                    counts.reachedList.length > 0
+                        ? "border-emerald-500/55 bg-emerald-500/10 hover:bg-emerald-500/16"
+                        : counts.expired > 0
+                            ? "border-rose-500/45 bg-rose-500/8 hover:bg-rose-500/14"
+                            : counts.open > 0
+                                ? "border-amber-500/40 bg-amber-500/8 hover:bg-amber-500/14"
+                                : "border-border/80 bg-muted/40 hover:bg-muted/70"
                 )}
-                title="Auftragsbuch öffnen · Orange läuft · Rot abgelaufen · Grün ausgeführt"
+                title="Auftragsbuch öffnen · Orange läuft · Rot abgelaufen · Grün Limite erreicht"
             >
                 <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
                         <ClipboardList
                             className={cn(
                                 "size-4 xl:size-5 shrink-0",
-                                counts.expired > 0
-                                    ? "text-rose-500 dark:text-rose-400"
-                                    : counts.open > 0
-                                        ? "text-amber-500 dark:text-amber-400"
-                                        : "text-blue-500 dark:text-blue-400"
+                                counts.reachedList.length > 0
+                                    ? "text-emerald-500 dark:text-emerald-400"
+                                    : counts.expired > 0
+                                        ? "text-rose-500 dark:text-rose-400"
+                                        : counts.open > 0
+                                            ? "text-amber-500 dark:text-amber-400"
+                                            : "text-blue-500 dark:text-blue-400"
                             )}
                         />
                         <span className="text-sm xl:text-base font-bold text-foreground dark:text-white truncate">
@@ -156,12 +170,27 @@ export function OrderBookSidebarWidget({ onNavigate }: OrderBookSidebarWidgetPro
                                     ? "bg-emerald-500/20 border-emerald-500/45 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/30"
                                     : "bg-muted/40 border-border/60 text-muted-foreground/60"
                             )}
-                            title="Ausgeführte Aufträge anzeigen"
+                            title="Aufträge mit erreichter Limite anzeigen"
                         >
                             <span className="size-2 rounded-full bg-emerald-500 shrink-0" />
                             <span>{counts.executed}</span>
                         </button>
                     </div>
+                )}
+
+                {counts.reachedList.length > 0 && (
+                    <button
+                        type="button"
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            openWithFilter('executed');
+                        }}
+                        className="mt-2 w-full text-left px-2 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-xs font-semibold text-emerald-700 dark:text-emerald-300 truncate transition-colors cursor-pointer"
+                        title={`Limite erreicht · ${counts.reachedList.map(r => `${r.mode === 'buy' ? 'Kauf' : 'Verkauf'} ${r.name}`).join(', ')}`}
+                    >
+                        Limite erreicht · {counts.reachedList[0].name}
+                        {counts.reachedList.length > 1 ? ` +${counts.reachedList.length - 1}` : ''}
+                    </button>
                 )}
             </div>
 

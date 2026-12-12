@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import { X, Search, Trash2, ClipboardList, CheckCircle2, Clock, AlertCircle, Calendar, ArrowDownToLine, Rocket, Check, RotateCcw, Building2 } from 'lucide-react';
+import { X, Search, Trash2, ClipboardList, CheckCircle2, Clock, AlertCircle, Calendar, ArrowDownToLine, Rocket, Check, RotateCcw, Building2, Pencil } from 'lucide-react';
 import { usePortfolio } from '../context/PortfolioContext';
 import { useExchangeRates } from '../context/ExchangeRateContext';
 import { convertToCHF } from '../utils/currency';
@@ -19,7 +19,8 @@ function toLocalIsoDate(date: Date): string {
     return `${y}-${m}-${d}`;
 }
 
-function getQuickValidUntil(preset: 'weekend' | '7d' | '14d' | '30d' | 'ultimo'): string {
+function getQuickValidUntil(preset: 'weekend' | '7d' | '14d' | '30d' | 'ultimo' | 'unlimited'): string {
+    if (preset === 'unlimited') return '';
     const now = new Date();
     if (preset === 'weekend') {
         const day = now.getDay(); // 0=So..6=Sa
@@ -67,14 +68,14 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
         }
     }, [isOpen, initialFilter]);
 
-    const openReactivateForm = (order: OrderBookEntry) => {
+    const openReactivateForm = (order: OrderBookEntry, keepCurrentDate = false) => {
         setReactivatingOrderId(order.id);
         setReactivateShares(order.shares ? String(Number(order.shares.toFixed(4))) : '');
         const cleanLimit = Number.isFinite(order.limitPrice) && order.limitPrice > 0
             ? (order.limitPrice >= 1 ? order.limitPrice.toFixed(2) : Number(order.limitPrice.toFixed(4)).toString())
             : '';
         setReactivateLimit(cleanLimit);
-        setReactivateValidUntil(getQuickValidUntil('weekend'));
+        setReactivateValidUntil(keepCurrentDate ? (order.validUntil || '') : getQuickValidUntil('weekend'));
     };
 
     const handleSaveReactivate = (order: OrderBookEntry) => {
@@ -82,7 +83,6 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
         const parsedLimitRaw = Number(reactivateLimit.replace(',', '.'));
         if (!Number.isFinite(parsedShares) || parsedShares <= 0) return;
         if (!Number.isFinite(parsedLimitRaw) || parsedLimitRaw <= 0) return;
-        if (!reactivateValidUntil) return;
         const parsedLimit = parsedLimitRaw >= 1 ? Number(parsedLimitRaw.toFixed(2)) : Number(parsedLimitRaw.toFixed(4));
 
         const newVolumeNative = parsedShares * parsedLimit;
@@ -328,7 +328,7 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
                                     }`}
                             >
                                 <CheckCircle2 className="size-3 text-emerald-400 shrink-0" />
-                                <span>Ausgeführt</span>
+                                <span>Limite erreicht</span>
                                 <span className="tabular-nums opacity-85">{counts.executed}</span>
                             </button>
                             <button
@@ -375,6 +375,8 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
                     ) : (
                         filteredOrders.map(order => {
                             const isBuy = order.mode === 'buy';
+                            const isBookedExecuted = order.status === 'executed';
+                            const isLimitHitOpen = order.status === 'open' && order.isLimitReached;
                             const isExecuted = order.effectiveStatus === 'executed';
                             const isExpired = order.effectiveStatus === 'expired';
                             const isOpen = order.effectiveStatus === 'open';
@@ -446,9 +448,12 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
                                         {/* Status Badge */}
                                         <div className="flex items-center gap-2 shrink-0">
                                             {isExecuted && (
-                                                <span className="h-[34px] px-3 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 animate-pulse">
-                                                    <CheckCircle2 className="size-3.5" />
-                                                    Auftrag ausgeführt
+                                                <span className={cn(
+                                                    "h-[34px] px-3 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 whitespace-nowrap",
+                                                    isLimitHitOpen && "animate-pulse"
+                                                )}>
+                                                    <CheckCircle2 className="size-3.5 shrink-0" />
+                                                    {isBookedExecuted ? 'Ausgeführt' : 'Limite erreicht'}
                                                 </span>
                                             )}
                                             {isExpired && (
@@ -502,18 +507,19 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
                                             <div className="flex items-center gap-2">
                                                 <CheckCircle2 className="size-4 text-emerald-400 shrink-0" />
                                                 <span>
-                                                    {order.status === 'executed' ? (
+                                                    {isBookedExecuted ? (
                                                         <>
-                                                            <strong>Auftrag ausgeführt!</strong> Ausgeführt zu <strong>{fmtMoney(order.executedPrice || order.limitPrice, order.currency)}</strong>
-                                                            {order.executedAt && <span className="ml-1 text-emerald-300">• Am {formatDate(order.executedAt)}</span>}
+                                                            <strong>Auftrag ausgeführt</strong> · Verbucht zu <strong>{fmtMoney(order.executedPrice || order.limitPrice, order.currency)}</strong>
+                                                            {order.executedAt && <span className="ml-1 text-emerald-300">· Am {formatDate(order.executedAt)}</span>}
                                                         </>
                                                     ) : (
                                                         <>
-                                                            <strong>Meldung:</strong> Limit von <strong>{fmtMoney(order.limitPrice, order.currency)}</strong> erreicht!
+                                                            <strong>Meldung:</strong> Limite von <strong>{fmtMoney(order.limitPrice, order.currency)}</strong> erreicht
                                                             {order.currentPrice > 0 && (
-                                                                <span className="ml-1 text-emerald-300">
-                                                                     (Aktueller Kurs: {fmtMoney(order.currentPrice, order.currency)}
-                                                                    {order.dayLow !== undefined && order.dayLow < order.currentPrice ? ` • Tagestief: ${fmtMoney(order.dayLow, order.currency)}` : ''})
+                                                                <span className="ml-1.5 text-emerald-300">
+                                                                    · Aktuell {fmtMoney(order.currentPrice, order.currency)}
+                                                                    {isBuy && order.dayLow !== undefined && order.dayLow < order.currentPrice ? ` · Tagestief ${fmtMoney(order.dayLow, order.currency)}` : ''}
+                                                                    {!isBuy && order.dayHigh !== undefined && order.dayHigh > order.currentPrice ? ` · Tageshoch ${fmtMoney(order.dayHigh, order.currency)}` : ''}
                                                                 </span>
                                                             )}
                                                         </>
@@ -521,32 +527,43 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
                                                 </span>
                                             </div>
 
-                                            {order.status !== 'executed' ? (
-                                                <button
-                                                    onClick={() => handleExecuteClick(order)}
-                                                    className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold flex items-center gap-1.5 shadow-xs transition-all active:scale-95 cursor-pointer"
-                                                >
-                                                    {executedSuccessId === order.id ? (
-                                                        <>
-                                                            <Check className="size-3.5" />
-                                                            <span>Ins Depot gebucht!</span>
-                                                        </>
-                                                    ) : (
-                                                        <>
-                                                            <Rocket className="size-3.5" />
-                                                            <span>🚀 Direkt ins Depot übernehmen</span>
-                                                        </>
-                                                    )}
-                                                </button>
+                                            {!isBookedExecuted ? (
+                                                <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => reactivatingOrderId === order.id ? setReactivatingOrderId(null) : openReactivateForm(order, true)}
+                                                        className="h-8 px-3 py-0 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 font-semibold inline-flex items-center gap-1.5 leading-normal transition-colors cursor-pointer whitespace-nowrap"
+                                                        title="Limite neu beurteilen und anpassen, z. B. bei weiter laufendem Trend nachziehen"
+                                                    >
+                                                        <Pencil className="size-3.5 shrink-0" />
+                                                        <span>Limite anpassen</span>
+                                                    </button>
+                                                    <button
+                                                        onClick={() => handleExecuteClick(order)}
+                                                        className="h-8 px-3 py-0 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold inline-flex items-center gap-1.5 leading-normal shadow-xs transition-all active:scale-95 cursor-pointer whitespace-nowrap"
+                                                    >
+                                                        {executedSuccessId === order.id ? (
+                                                            <>
+                                                                <Check className="size-3.5 shrink-0" />
+                                                                <span>Ins Depot gebucht</span>
+                                                            </>
+                                                        ) : (
+                                                            <>
+                                                                <Rocket className="size-3.5 shrink-0" />
+                                                                <span>Ins Depot übernehmen</span>
+                                                            </>
+                                                        )}
+                                                    </button>
+                                                </div>
                                             ) : (
                                                 <button
                                                     type="button"
                                                     onClick={() => handleExecuteClick(order)}
-                                                    className="text-[11px] text-emerald-300 font-semibold flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 transition-colors cursor-pointer"
-                                                    title="Buchungsdaten & Broker ansehen / anpassen"
+                                                    className="text-xs text-emerald-300 font-semibold flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 transition-colors cursor-pointer"
+                                                    title="Buchungsdaten & Broker ansehen oder anpassen"
                                                 >
                                                     <Check className="size-3 text-emerald-400" />
-                                                    <span>Bereits im Depot verbucht {order.executedBroker ? `(${order.executedBroker})` : ''}</span>
+                                                    <span>Bereits im Depot verbucht{order.executedBroker ? ` · ${order.executedBroker}` : ''}</span>
                                                 </button>
                                             )}
                                         </div>
@@ -585,8 +602,17 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
                                             <div className="flex items-center justify-between gap-2 flex-wrap">
                                                 <div className="flex items-center gap-2.5 flex-wrap">
                                                     <span className="text-xs font-bold text-amber-400 flex items-center gap-1.5">
-                                                        <RotateCcw className="size-3.5 shrink-0" />
-                                                        Auftrag reaktivieren · Neue Zahlen &amp; Gültigkeitsdatum
+                                                        {isExpired ? (
+                                                            <>
+                                                                <RotateCcw className="size-3.5 shrink-0" />
+                                                                Auftrag reaktivieren · Neue Zahlen &amp; Gültigkeitsdatum
+                                                            </>
+                                                        ) : (
+                                                            <>
+                                                                <Pencil className="size-3.5 shrink-0" />
+                                                                Auftrag bearbeiten · Menge, Limit &amp; Gültigkeitsdatum
+                                                            </>
+                                                        )}
                                                     </span>
                                                     {order.currentPrice > 0 && (
                                                         <span className="h-6 px-2 py-0 inline-flex items-center gap-1.5 leading-none rounded-md bg-background/80 border border-border text-xs font-mono tabular-nums text-foreground">
@@ -609,17 +635,26 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
                                                         { id: '7d', label: '+7 T.' },
                                                         { id: '14d', label: '+14 T.' },
                                                         { id: '30d', label: '+30 T.' },
-                                                        { id: 'ultimo', label: 'Ultimo' }
-                                                    ] as const).map(p => (
-                                                        <button
-                                                            key={p.id}
-                                                            type="button"
-                                                            onClick={() => setReactivateValidUntil(getQuickValidUntil(p.id))}
-                                                            className="h-6 px-2 py-0 inline-flex items-center justify-center leading-none rounded border border-border bg-background/80 hover:bg-muted text-xs font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-                                                        >
-                                                            {p.label}
-                                                        </button>
-                                                    ))}
+                                                        { id: 'ultimo', label: 'Monatsende' },
+                                                        { id: 'unlimited', label: 'Unbefristet' }
+                                                    ] as const).map(p => {
+                                                        const isUnlimitedActive = p.id === 'unlimited' && reactivateValidUntil === '';
+                                                        return (
+                                                            <button
+                                                                key={p.id}
+                                                                type="button"
+                                                                onClick={() => setReactivateValidUntil(getQuickValidUntil(p.id))}
+                                                                className={cn(
+                                                                    "h-6 px-2 py-0 inline-flex items-center justify-center leading-normal rounded border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap",
+                                                                    isUnlimitedActive
+                                                                        ? "border-amber-500/60 bg-amber-500/20 text-amber-300 font-semibold"
+                                                                        : "border-border bg-background/80 hover:bg-muted text-muted-foreground hover:text-foreground"
+                                                                )}
+                                                            >
+                                                                {p.label}
+                                                            </button>
+                                                        );
+                                                    })}
                                                 </div>
                                             </div>
                                             <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
@@ -646,7 +681,9 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
                                                     />
                                                 </div>
                                                 <div className="sm:col-span-3 space-y-1">
-                                                    <label className="text-xs font-medium text-muted-foreground block">Gültig bis</label>
+                                                    <label className="text-xs font-medium text-muted-foreground block">
+                                                        {reactivateValidUntil ? 'Gültig bis' : 'Gültigkeit · Unbefristet'}
+                                                    </label>
                                                     <input
                                                         type="date"
                                                         value={reactivateValidUntil}
@@ -658,11 +695,11 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
                                                     <button
                                                         type="button"
                                                         onClick={() => handleSaveReactivate(order)}
-                                                        disabled={!reactivateShares || !reactivateLimit || !reactivateValidUntil}
-                                                        className="flex-1 h-8 px-3 py-0 inline-flex items-center justify-center gap-1 leading-none rounded-lg bg-amber-500 hover:bg-amber-600 disabled:opacity-45 text-slate-950 font-bold text-xs transition-colors cursor-pointer whitespace-nowrap"
+                                                        disabled={!reactivateShares || !reactivateLimit}
+                                                        className="flex-1 h-8 px-3 py-0 inline-flex items-center justify-center gap-1 leading-normal rounded-lg bg-amber-500 hover:bg-amber-600 disabled:opacity-45 text-slate-950 font-bold text-xs transition-colors cursor-pointer whitespace-nowrap"
                                                     >
-                                                        <RotateCcw className="size-3.5 shrink-0" />
-                                                        <span>Aktivieren</span>
+                                                        {isExpired ? <RotateCcw className="size-3.5 shrink-0" /> : <Check className="size-3.5 shrink-0" />}
+                                                        <span>{isExpired ? 'Aktivieren' : 'Speichern'}</span>
                                                     </button>
                                                     <button
                                                         type="button"
@@ -693,10 +730,22 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
                                                     )}
                                                 </span>
                                             </div>
-                                            <div className="flex items-center gap-1.5 text-muted-foreground font-medium shrink-0">
+                                            <button
+                                                type="button"
+                                                onClick={() => reactivatingOrderId === order.id ? setReactivatingOrderId(null) : openReactivateForm(order, true)}
+                                                title="Gültigkeitsdatum, Limit oder Stückzahl bearbeiten"
+                                                className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground font-medium shrink-0 transition-colors cursor-pointer"
+                                            >
                                                 <Calendar className="size-3.5" />
-                                                <span>Gültig bis: <strong className="text-foreground">{formatDate(order.validUntil)}</strong></span>
-                                            </div>
+                                                <span>
+                                                    {order.validUntil ? (
+                                                        <>Gültig bis: <strong className="text-foreground underline decoration-dotted underline-offset-2">{formatDate(order.validUntil)}</strong></>
+                                                    ) : (
+                                                        <strong className="text-foreground underline decoration-dotted underline-offset-2">Unbefristet · bis Limite</strong>
+                                                    )}
+                                                </span>
+                                                <Pencil className="size-3 opacity-70" />
+                                            </button>
                                         </div>
                                     )}
 
@@ -766,6 +815,19 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
                                                 >
                                                     <ArrowDownToLine className="size-3.5 text-blue-400 shrink-0" />
                                                     <span>In Simulator laden</span>
+                                                </button>
+                                            )}
+
+                                            {/* Edit open order (Date, Limit, Shares) */}
+                                            {order.status !== 'executed' && !isExpired && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => reactivatingOrderId === order.id ? setReactivatingOrderId(null) : openReactivateForm(order, true)}
+                                                    className="px-2.5 py-1.5 rounded-lg bg-muted hover:bg-muted/80 text-foreground border border-border/60 font-medium flex items-center gap-1.5 transition-colors text-xs whitespace-nowrap cursor-pointer"
+                                                    title="Gültigkeitsdatum, Limit oder Stückzahl anpassen"
+                                                >
+                                                    <Pencil className="size-3.5 text-amber-400 shrink-0" />
+                                                    <span>Bearbeiten</span>
                                                 </button>
                                             )}
 

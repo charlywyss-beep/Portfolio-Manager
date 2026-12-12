@@ -1481,7 +1481,7 @@ function WatchlistTable({
                                                                     ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
                                                                     : "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30"
                                                             )}
-                                                            title={`Offener Auftrag im Auftragsbuch: ${matchingOrder.mode === 'buy' ? 'Kauf' : 'Verkauf'} ${matchingOrder.shares} Stk. à ${formatCurrency(matchingOrder.limitPrice, matchingOrder.currency, false)}${orderGap !== null ? ` • Gap: ${orderGap > 0 ? '+' : ''}${orderGap.toFixed(1)}%` : ''} (Gültig bis ${matchingOrder.validUntil})`}
+                                                            title={`Offener Auftrag im Auftragsbuch: ${matchingOrder.mode === 'buy' ? 'Kauf' : 'Verkauf'} ${matchingOrder.shares} Stk. à ${formatCurrency(matchingOrder.limitPrice, matchingOrder.currency, false)}${orderGap !== null ? ` · Gap: ${orderGap > 0 ? '+' : ''}${orderGap.toFixed(1)}%` : ''} · ${matchingOrder.validUntil ? `Gültig bis ${matchingOrder.validUntil}` : 'Unbefristet bis Limite'}`}
                                                         >
                                                             <Clock className="size-2.5 shrink-0" />
                                                             <span>

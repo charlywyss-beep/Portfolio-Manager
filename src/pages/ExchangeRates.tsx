@@ -6,7 +6,16 @@ import { CurrencyGainCalculator } from '../components/CurrencyGainCalculator';
 import { ShareCalculator } from '../components/ShareCalculator';
 import { InterestRateCalculator } from '../components/InterestRateCalculator';
 import { CompoundInterestProjection } from '../components/CompoundInterestProjection';
+import type { TargetSellTransferPayload } from '../utils/targetSellCalculator';
 import { ArrowLeftRight } from 'lucide-react';
+
+export interface CalcPairSyncEvent {
+    stockId: string;
+    shares?: number;
+    price?: number;
+    currency?: string;
+    key: number;
+}
 
 const SCROLL_STORAGE_KEY = 'finanz_rechner_scroll_top';
 
@@ -16,20 +25,31 @@ export function ExchangeRates() {
         currency: CurrencyCode;
         key: number;
     } | null>(null);
+    const [transferredTargetBuy, setTransferredTargetBuy] = useState<{
+        payload: TargetSellTransferPayload;
+        key: number;
+    } | null>(null);
+    const [syncGainToShare, setSyncGainToShare] = useState<CalcPairSyncEvent | null>(null);
+    const [syncShareToGain, setSyncShareToGain] = useState<CalcPairSyncEvent | null>(null);
     const shareCalcRef = useRef<HTMLDivElement>(null);
+    const gainCalcRef = useRef<HTMLDivElement>(null);
     const isRestoringScrollRef = useRef(false);
     const [searchParams] = useSearchParams();
     const focusShareCalcRef = useRef<boolean>(searchParams.get('focus') === 'share-calc');
+    const focusGainCalcRef = useRef<boolean>(searchParams.get('focus') === 'gain-calc');
     const [highlightShareCalc, setHighlightShareCalc] = useState(false);
+    const [highlightGainCalc, setHighlightGainCalc] = useState(false);
 
-    // Direkt aus Kauf / Verkauf geöffnet: zum Aktien-Kauf Rechner springen und kurz hervorheben
+    // Direkt aus Kauf / Verkauf geöffnet: zum jeweiligen Rechner springen und kurz hervorheben
     useEffect(() => {
-        if (!focusShareCalcRef.current) return;
+        if (!focusShareCalcRef.current && !focusGainCalcRef.current) return;
+        const targetRef = focusGainCalcRef.current ? gainCalcRef : shareCalcRef;
+        const setHighlight = focusGainCalcRef.current ? setHighlightGainCalc : setHighlightShareCalc;
         const t1 = window.setTimeout(() => {
-            shareCalcRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            setHighlightShareCalc(true);
+            targetRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            setHighlight(true);
         }, 200);
-        const t2 = window.setTimeout(() => setHighlightShareCalc(false), 2200);
+        const t2 = window.setTimeout(() => setHighlight(false), 2200);
         return () => {
             window.clearTimeout(t1);
             window.clearTimeout(t2);
@@ -45,7 +65,7 @@ export function ExchangeRates() {
         try {
             const raw = sessionStorage.getItem(SCROLL_STORAGE_KEY);
             const parsed = raw !== null ? Number(raw) : 0;
-            if (Number.isFinite(parsed) && parsed > 0 && !focusShareCalcRef.current) {
+            if (Number.isFinite(parsed) && parsed > 0 && !focusShareCalcRef.current && !focusGainCalcRef.current) {
                 savedTop = parsed;
             }
         } catch {}
@@ -104,6 +124,21 @@ export function ExchangeRates() {
         shareCalcRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     };
 
+    const handleTransferToTargetCalc = (payload: TargetSellTransferPayload) => {
+        setTransferredTargetBuy({ payload, key: Date.now() });
+        gainCalcRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        setHighlightGainCalc(true);
+        window.setTimeout(() => setHighlightGainCalc(false), 1800);
+    };
+
+    const handleSyncFromGain = (evt: Omit<CalcPairSyncEvent, 'key'>) => {
+        setSyncGainToShare({ ...evt, key: Date.now() + Math.random() });
+    };
+
+    const handleSyncFromShare = (evt: Omit<CalcPairSyncEvent, 'key'>) => {
+        setSyncShareToGain({ ...evt, key: Date.now() + Math.random() });
+    };
+
     return (
         <div className="p-4 md:p-6 space-y-6 bg-gradient-to-br from-background via-background to-muted/20 animate-in fade-in duration-500 iphone-landscape-page-root">
             {/* Sticky Header - Consistent Design */}
@@ -135,12 +170,28 @@ export function ExchangeRates() {
 
                 {/* 3 Compact Calculators cleanly side-by-side */}
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 items-stretch">
-                    <CurrencyGainCalculator className="h-full" />
+                    <div
+                        ref={gainCalcRef}
+                        className={`flex flex-col h-full rounded-xl transition-shadow duration-500 ${highlightGainCalc ? 'ring-2 ring-primary/70 shadow-lg shadow-primary/20' : ''}`}
+                    >
+                        <CurrencyGainCalculator
+                            transferredTargetBuy={transferredTargetBuy}
+                            syncFromShare={syncShareToGain}
+                            onSyncToShare={handleSyncFromGain}
+                            className="h-full"
+                        />
+                    </div>
                     <div
                         ref={shareCalcRef}
                         className={`flex flex-col h-full rounded-xl transition-shadow duration-500 ${highlightShareCalc ? 'ring-2 ring-emerald-500/70 shadow-lg shadow-emerald-500/20' : ''}`}
                     >
-                        <ShareCalculator transferredBudget={transferredBudget} className="h-full" />
+                        <ShareCalculator
+                            transferredBudget={transferredBudget}
+                            onTransferToTargetCalc={handleTransferToTargetCalc}
+                            syncFromGain={syncGainToShare}
+                            onSyncToGain={handleSyncFromShare}
+                            className="h-full"
+                        />
                     </div>
                     <InterestRateCalculator className="h-full" />
                 </div>

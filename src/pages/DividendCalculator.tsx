@@ -6,7 +6,7 @@ import { OrderBookModal } from '../components/OrderBookModal';
 import { TradeRadarModal } from '../components/TradeRadarModal';
 import type { SavedSimulation, OrderBookEntry } from '../types';
 
-import { Coins, Gem, Settings2, Plus, Check, Eye, Pencil, FileText, Search, PlusCircle, X, BarChart3, PieChart, RefreshCw, HelpCircle, BookOpen, AlertTriangle, Telescope, FolderArchive, BookmarkPlus, ClipboardList, Calendar, Radar, Calculator as CalculatorIcon, Building2 } from 'lucide-react';
+import { Coins, Gem, Settings2, Plus, Check, Eye, Pencil, FileText, Search, PlusCircle, X, BarChart3, PieChart, RefreshCw, HelpCircle, BookOpen, AlertTriangle, Telescope, FolderArchive, BookmarkPlus, ClipboardList, Calendar, Radar, Calculator as CalculatorIcon, Building2, ArrowRight } from 'lucide-react';
 import { StockTypeFilter, matchesStockType, sortStocksByTypeThenName, type StockTypeFilterValue } from '../components/StockTypeFilter';
 import { fetchStockHistory, searchStocks, fetchStockQuote, fetchSmartDividendSchedule, resolveKnownIsin } from '../services/yahoo-finance';
 
@@ -26,6 +26,7 @@ import {
     isCryptoBrokerName
 } from '../utils/brokerFees';
 import { BrokerCombobox } from '../components/BrokerCombobox';
+import { TARGET_SELL_TRANSFER_KEY, type TargetSellTransferPayload } from '../utils/targetSellCalculator';
 
 const BANK_FEES_STORAGE_KEY = 'portfolio_last_bank_fees';
 
@@ -619,17 +620,11 @@ export function DividendCalculator() {
                 // Start with the active saved buy/sell limit (falls back to live market price when no limit is set),
                 // unless an explicit ?price= was passed (e.g. from Finanz Rechner). Keep Buy & Sell prices strictly independent!
                 const livePrice = stock.currency === 'GBp' ? stock.currentPrice / 100 : stock.currentPrice;
-                const savedTargetNorm = stock.targetPrice && stock.targetPrice > 0
-                    ? (stock.currency === 'GBp' ? stock.targetPrice / 100 : stock.targetPrice)
-                    : livePrice;
-                const savedSellNorm = stock.sellLimit && stock.sellLimit > 0
-                    ? (stock.currency === 'GBp' ? stock.sellLimit / 100 : stock.sellLimit)
-                    : livePrice;
                 const effectivePrice = Number.isFinite(urlPriceParsed) && urlPriceParsed > 0
                     ? urlPriceParsed
-                    : (urlMode === 'sell' ? savedSellNorm : savedTargetNorm);
-                const initBuyPrice = urlMode === 'buy' ? effectivePrice : savedTargetNorm;
-                const initSellPrice = urlMode === 'sell' ? effectivePrice : savedSellNorm;
+                    : livePrice;
+                const initBuyPrice = urlMode === 'buy' ? effectivePrice : livePrice;
+                const initSellPrice = urlMode === 'sell' ? effectivePrice : livePrice;
 
                 const stampDutyParam = getStampDutyForStock(stock);
                 const stockIsCrypto = isSpotCryptoSymbol(stock.symbol);
@@ -651,7 +646,7 @@ export function DividendCalculator() {
                     || (stockIsCrypto
                         ? { ...simulatorState.fees, courtagePercent: 0.25, courtageMin: 0, stampDutyPercent: 0, exchangeFee: 0, fxMarkupPercent: 0 }
                         : getRestoredBankFees(simulatorState.fees, stampDutyParam));
-                const defaultCryptoShares = stockIsCrypto && urlMode === 'buy' && effectivePrice >= 1000 && !(stock.plannedPurchase?.shares && stock.plannedPurchase.shares > 0)
+                const defaultCryptoShares = stockIsCrypto && urlMode === 'buy' && effectivePrice >= 1000
                     ? parseFloat((1000 / effectivePrice).toFixed(6))
                     : undefined;
 
@@ -660,11 +655,9 @@ export function DividendCalculator() {
                     mode: urlMode,
                     ...(urlMode === 'sell' && ownedPos
                         ? { shares: ownedPos.shares }
-                        : stock.plannedPurchase?.shares && stock.plannedPurchase.shares > 0
-                            ? { shares: stock.plannedPurchase.shares }
-                            : defaultCryptoShares !== undefined
-                                ? { shares: defaultCryptoShares }
-                                : {}),
+                        : defaultCryptoShares !== undefined
+                            ? { shares: defaultCryptoShares }
+                            : { shares: 1 }),
                     simName: stock.name,
                     simSymbol: stock.symbol,
                     simIsin: stock.isin || '',
@@ -1608,6 +1601,7 @@ export function DividendCalculator() {
         if (queryMode === 'new') {
             updateSimulatorState({
                 selectedStockId: 'new',
+                shares: 1,
                 simName: '',
                 simSymbol: '',
                 simCurrency: 'CHF',
@@ -1659,15 +1653,9 @@ export function DividendCalculator() {
             hasAppliedUrlPriceRef.current = true;
 
             const livePrice = stock.currency === 'GBp' ? stock.currentPrice / 100 : stock.currentPrice;
-            const savedTargetNorm = stock.targetPrice && stock.targetPrice > 0
-                ? (stock.currency === 'GBp' ? stock.targetPrice / 100 : stock.targetPrice)
-                : livePrice;
-            const savedSellNorm = stock.sellLimit && stock.sellLimit > 0
-                ? (stock.currency === 'GBp' ? stock.sellLimit / 100 : stock.sellLimit)
-                : livePrice;
             const syncedPrice = useUrlPrice
                 ? urlPrice
-                : (mode === 'sell' ? savedSellNorm : savedTargetNorm);
+                : livePrice;
 
             updateSimulatorState({
                 simName: stock.name,
@@ -1677,8 +1665,8 @@ export function DividendCalculator() {
                 simDistributionPolicy: stock.distributionPolicy || (stockIsAccumulating ? 'accumulating' : 'distributing'),
                 simFrequency: stockIsAccumulating ? undefined : stockFreq,
                 price: syncedPrice,
-                buyPrice: mode === 'buy' ? syncedPrice : savedTargetNorm,
-                sellPrice: mode === 'sell' ? syncedPrice : savedSellNorm,
+                buyPrice: mode === 'buy' ? syncedPrice : livePrice,
+                sellPrice: mode === 'sell' ? syncedPrice : livePrice,
                 dividend: annualDiv,
                 fees: { ...fees, stampDutyPercent: newStamp },
             });
@@ -2004,6 +1992,7 @@ export function DividendCalculator() {
             setActiveTab('manual');
             updateSimulatorState({
                 selectedStockId: 'new',
+                shares: 1,
                 simName: '',
                 simSymbol: '',
                 simIsin: '',
@@ -2030,13 +2019,7 @@ export function DividendCalculator() {
             const annualDiv = stockIsCrypto ? 0 : resolveAnnualDividendForStock(stock);
 
             const livePrice = stock.currency === 'GBp' ? stock.currentPrice / 100 : stock.currentPrice;
-            const savedTargetNorm = stock.targetPrice && stock.targetPrice > 0
-                ? (stock.currency === 'GBp' ? stock.targetPrice / 100 : stock.targetPrice)
-                : livePrice;
-            const savedSellNorm = stock.sellLimit && stock.sellLimit > 0
-                ? (stock.currency === 'GBp' ? stock.sellLimit / 100 : stock.sellLimit)
-                : livePrice;
-            const initialModePrice = mode === 'sell' ? savedSellNorm : savedTargetNorm;
+            const initialModePrice = livePrice;
             const ownedPos = positions.find(p => p.stockId === stock.id && p.shares > 0);
 
             if (stockIsCrypto) saveBankFeesIfNonCrypto(fees);
@@ -2070,9 +2053,13 @@ export function DividendCalculator() {
                 simFrequency: stockIsAccumulating || stockIsCrypto ? undefined : (stock.dividendFrequency && stock.dividendFrequency !== 'none' ? stock.dividendFrequency : 'annually'),
                 dividend: annualDiv,
                 price: initialModePrice,
-                buyPrice: savedTargetNorm,
-                sellPrice: savedSellNorm,
-                ...(autoCryptoShares !== undefined ? { shares: autoCryptoShares } : {}),
+                buyPrice: livePrice,
+                sellPrice: livePrice,
+                ...(mode === 'sell' && ownedPos
+                    ? { shares: ownedPos.shares }
+                    : autoCryptoShares !== undefined
+                        ? { shares: autoCryptoShares }
+                        : { shares: 1 }),
                 fees: nextFees,
             });
         }
@@ -2136,7 +2123,7 @@ export function DividendCalculator() {
             price: normalizedPrice,
             buyPrice: tradeMode === 'buy' ? normalizedPrice : savedTargetNorm,
             sellPrice: tradeMode === 'sell' ? normalizedPrice : savedSellNorm,
-            ...(tradeMode === 'sell' && ownedPos ? { shares: ownedPos.shares } : autoCryptoShares !== undefined ? { shares: autoCryptoShares } : {}),
+            ...(tradeMode === 'sell' && ownedPos ? { shares: ownedPos.shares } : autoCryptoShares !== undefined ? { shares: autoCryptoShares } : { shares: 1 }),
             fees: nextFees
         });
 
@@ -2398,6 +2385,7 @@ export function DividendCalculator() {
         });
         updateSimulatorState({
             selectedStockId: 'new',
+            shares: 1,
             simType: 'metal',
             simName: preset.name,
             simSymbol: preset.symbol,
@@ -4015,6 +4003,42 @@ export function DividendCalculator() {
                                                                 currency: cur,
                                                                 budgetInChf: false
                                                             }));
+                                                            if (sharesNum > 0 && priceNum > 0) {
+                                                                const ownedPos = stock
+                                                                    ? positions.find(p => String(p.stockId) === String(stock.id) && p.shares > 0)
+                                                                    : undefined;
+                                                                const divPerShareDisplay = isAccumulating
+                                                                    ? 0
+                                                                    : (isGBp ? dividend / 100 : dividend);
+                                                                const targetPayload: TargetSellTransferPayload = {
+                                                                    ts: Date.now(),
+                                                                    stockId: stock?.id || '',
+                                                                    positionId: ownedPos?.id || '',
+                                                                    name: stock?.name || simName || '',
+                                                                    symbol: stock?.symbol || simSymbol || '',
+                                                                    isin: stock?.isin || simIsin || '',
+                                                                    currency: displayNativeCurrency,
+                                                                    rawCurrency: simCurrency || stock?.currency || 'CHF',
+                                                                    type: (stock?.type || simulatorState.simType || 'stock') as TargetSellTransferPayload['type'],
+                                                                    distributionPolicy: isAccumulating ? 'accumulating' : 'distributing',
+                                                                    frequency: isAccumulating ? undefined : frequency,
+                                                                    shares: sharesNum,
+                                                                    buyPrice: isGBp ? priceNum / 100 : priceNum,
+                                                                    dividendPerShare: Number.isFinite(divPerShareDisplay) && divPerShareDisplay > 0 ? divPerShareDisplay : 0,
+                                                                    taxRate,
+                                                                    broker: simBroker || ownedPos?.broker || '',
+                                                                    onlyIfTargetMode: true,
+                                                                    fees: {
+                                                                        courtagePercent: fees.courtagePercent,
+                                                                        courtageMin: fees.courtageMin,
+                                                                        stampDutyPercent: fees.stampDutyPercent,
+                                                                        exchangeFee: fees.exchangeFee,
+                                                                        fxMarkupPercent: fees.fxMarkupPercent || 0,
+                                                                        feeCurrency: fees.feeCurrency || 'CHF'
+                                                                    }
+                                                                };
+                                                                localStorage.setItem(TARGET_SELL_TRANSFER_KEY, JSON.stringify(targetPayload));
+                                                            }
                                                         } catch {}
                                                         navigate('/exchange-rates?from=calculator&focus=share-calc');
                                                     }}
@@ -5241,10 +5265,68 @@ export function DividendCalculator() {
                                                 {(mode === 'buy' ? totalInvestCHF : totalProceedsCHF).toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} CHF
                                             </span>
                                         </div>
-                                        <div className="flex justify-between items-center w-full text-xs text-white/95 pt-1 border-t border-white/20">
-                                            <span>
+                                        <div className="flex justify-between items-center gap-2 w-full text-xs text-white/95 pt-1 border-t border-white/20">
+                                            <span className="whitespace-nowrap">
                                                 inkl. {totalFees.toFixed(2)} CHF Gebühren
                                             </span>
+                                            {mode === 'buy' && shares > 0 && price > 0 && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        const ownedPos = selectedStock
+                                                            ? positions.find(p => String(p.stockId) === String(selectedStock.id) && p.shares > 0)
+                                                            : undefined;
+                                                        const divPerShareDisplay = isAccumulating
+                                                            ? 0
+                                                            : (isGBp ? dividend / 100 : dividend);
+                                                        const payload: TargetSellTransferPayload = {
+                                                            ts: Date.now(),
+                                                            stockId: selectedStock?.id || '',
+                                                            positionId: ownedPos?.id || '',
+                                                            name: selectedStock?.name || simName || '',
+                                                            symbol: selectedStock?.symbol || simSymbol || '',
+                                                            isin: selectedStock?.isin || simIsin || '',
+                                                            currency: displayNativeCurrency,
+                                                            rawCurrency: simCurrency || selectedStock?.currency || 'CHF',
+                                                            type: (selectedStock?.type || simulatorState.simType || 'stock') as TargetSellTransferPayload['type'],
+                                                            distributionPolicy: isAccumulating ? 'accumulating' : 'distributing',
+                                                            frequency: isAccumulating ? undefined : frequency,
+                                                            shares,
+                                                            buyPrice: isGBp ? price / 100 : price,
+                                                            dividendPerShare: Number.isFinite(divPerShareDisplay) && divPerShareDisplay > 0 ? divPerShareDisplay : 0,
+                                                            taxRate,
+                                                            broker: simBroker || ownedPos?.broker || '',
+                                                            fees: {
+                                                                courtagePercent: fees.courtagePercent,
+                                                                courtageMin: fees.courtageMin,
+                                                                stampDutyPercent: fees.stampDutyPercent,
+                                                                exchangeFee: fees.exchangeFee,
+                                                                fxMarkupPercent: fees.fxMarkupPercent || 0,
+                                                                feeCurrency: fees.feeCurrency || 'CHF'
+                                                            }
+                                                        };
+                                                        try {
+                                                            localStorage.setItem(TARGET_SELL_TRANSFER_KEY, JSON.stringify(payload));
+                                                            const curShare = ['CHF', 'USD', 'EUR', 'GBP'].includes(displayNativeCurrency) ? displayNativeCurrency : 'USD';
+                                                            const buyPriceDisplay = isGBp ? price / 100 : price;
+                                                            localStorage.setItem('finanz_rechner_share_calc', JSON.stringify({
+                                                                selectedStockId: selectedStock ? selectedStock.id : '',
+                                                                amount: String(Number((shares * buyPriceDisplay).toFixed(2))),
+                                                                price: String(Number(buyPriceDisplay.toFixed(4))),
+                                                                currency: curShare,
+                                                                budgetInChf: false
+                                                            }));
+                                                        } catch {}
+                                                        navigate('/exchange-rates?from=calculator&focus=gain-calc');
+                                                    }}
+                                                    title="Im Gewinn Rechner den nötigen Verkaufskurs für deine Wunschrendite inkl. Dividende und aller Kauf- und Verkaufsgebühren berechnen"
+                                                    className="h-7 px-2.5 py-0 rounded-md border border-white/35 bg-white/15 hover:bg-white/25 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 leading-normal whitespace-nowrap transition-colors cursor-pointer shrink-0"
+                                                >
+                                                    <CalculatorIcon className="size-3.5 shrink-0" />
+                                                    <span>Zielkurs-Rechner</span>
+                                                    <ArrowRight className="size-3.5 shrink-0" />
+                                                </button>
+                                            )}
                                         </div>
                                     </div>
 

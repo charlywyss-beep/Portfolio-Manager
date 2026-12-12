@@ -99,7 +99,7 @@ interface PortfolioContextType {
 }
 
 const defaultSimulatorState: PortfolioContextType['simulatorState'] = {
-    shares: 150,
+    shares: 1,
     price: 90.50,
     buyPrice: 90.50,
     sellPrice: 90.50,

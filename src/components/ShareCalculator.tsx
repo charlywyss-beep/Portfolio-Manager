@@ -1,12 +1,14 @@
 
 import { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { PieChart, X, RotateCcw, ArrowRight, BookOpen, Check } from 'lucide-react';
+import { PieChart, X, RotateCcw, ArrowRight, ArrowLeft, BookOpen, Check } from 'lucide-react';
 import { cn } from '../utils';
 import { usePortfolio } from '../context/PortfolioContext';
 import { useExchangeRates } from '../context/ExchangeRateContext';
 import { StockPickerSelect, buildStockPickerItems, type StockPickerItem } from './StockPickerSelect';
 import { getStockLimits } from '../pages/DividendCalculator';
+import { getWithholdingTaxRate } from '../utils/tax';
+import { getStampDutyPercentForAsset, type TargetSellTransferPayload } from '../utils/targetSellCalculator';
 import { isSpotCryptoSymbol } from '../utils/market';
 import { fetchStockQuotes } from '../services/yahoo-finance';
 import type { Stock } from '../types';
@@ -102,6 +104,15 @@ interface ShareCalculatorProps {
         currency: Currency;
         key: number;
     } | null;
+    onTransferToTargetCalc?: (payload: TargetSellTransferPayload) => void;
+    syncFromGain?: {
+        stockId: string;
+        shares?: number;
+        price?: number;
+        currency?: string;
+        key: number;
+    } | null;
+    onSyncToGain?: (evt: { stockId: string; shares?: number; price?: number; currency?: string }) => void;
 }
 
 const preventArrowStep = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -123,9 +134,9 @@ const formatPriceInput = (val: number) => {
     return val >= 10 ? val.toFixed(2) : Number(val.toFixed(4)).toString();
 };
 
-export function ShareCalculator({ className, transferredBudget }: ShareCalculatorProps) {
+export function ShareCalculator({ className, transferredBudget, onTransferToTargetCalc, syncFromGain, onSyncToGain }: ShareCalculatorProps) {
     const navigate = useNavigate();
-    const { stocks, positions, watchlists, updateSimulatorState, addOrderBookEntry } = usePortfolio();
+    const { stocks, positions, watchlists, simulatorState, updateSimulatorState, addOrderBookEntry } = usePortfolio();
     const { rates } = useExchangeRates();
 
     const [initial] = useState<Partial<SavedShareState>>(() => loadSavedShareState());
@@ -254,18 +265,29 @@ export function ShareCalculator({ className, transferredBudget }: ShareCalculato
         ? normalizeStockPrice(selectedStock.currentPrice, selectedStock.currency)
         : 0;
 
-    // Kaufpreis-Auswahl: aktueller Kurs sowie die Kauflimits A / B / C / M der gewählten Aktie
+    // Kaufpreis-Auswahl: aktueller Kurs sowie die Kauflimits A / B / C / FW / M der gewählten Aktie
     const priceChips = useMemo(() => {
         if (!selectedStock) return [] as { key: string; label: string; value: number; title: string; tone: string }[];
         const limits: any = getStockLimits(selectedStock, rates);
         const norm = (v: number | null | undefined) =>
             v && v > 0 ? normalizeStockPrice(v, selectedStock.currency) : 0;
+        const fwMode = selectedStock.fairValueParams?.valuationMode || 'conservative';
+        const fwVal = limits.activeType === 'fairValue' && selectedStock.targetPrice && selectedStock.targetPrice > 0
+            ? norm(selectedStock.targetPrice)
+            : norm(
+                fwMode === 'quality'
+                    ? (limits.fvB || limits.fvA)
+                    : fwMode === 'risk'
+                        ? (limits.fvC || limits.fvA)
+                        : limits.fvA
+            );
         const defs = [
             { key: 'now', label: 'Kurs', value: selectedCurrentPrice, title: 'Aktueller Kurs', tone: 'emerald' },
-            { key: 'A', label: 'A', value: norm(limits.limitA), title: 'Kauflimit A (Sicherheit)', tone: 'blue' },
-            { key: 'B', label: 'B', value: norm(limits.limitB), title: 'Kauflimit B (Qualität)', tone: 'purple' },
-            { key: 'C', label: 'C', value: norm(limits.limitC), title: 'Kauflimit C (Risiko)', tone: 'amber' },
-            { key: 'M', label: 'M', value: norm(limits.savedManualLimit), title: 'Kauflimit M (manuell)', tone: 'pink' }
+            { key: 'A', label: 'A', value: norm(limits.limitA), title: 'Kauflimit A · Sicherheit', tone: 'blue' },
+            { key: 'B', label: 'B', value: norm(limits.limitB), title: 'Kauflimit B · Qualität', tone: 'purple' },
+            { key: 'C', label: 'C', value: norm(limits.limitC), title: 'Kauflimit C · Risiko', tone: 'amber' },
+            { key: 'FW', label: 'FW', value: fwVal, title: 'Fairer Wert · FW', tone: 'sky' },
+            { key: 'M', label: 'M', value: norm(limits.savedManualLimit), title: 'Kauflimit M · Manuell', tone: 'pink' }
         ];
         return defs.filter(d => d.value > 0);
     }, [selectedStock, rates, selectedCurrentPrice]);
@@ -367,6 +389,9 @@ export function ShareCalculator({ className, transferredBudget }: ShareCalculato
             const parsed = parseFloat(cleaned);
             if (Number.isFinite(parsed) && parsed > 0) {
                 syncAmountFromShares(parsed, priceNum, isChfConverted, fxRateChfToCur);
+                if (onSyncToGain && selectedStock) {
+                    onSyncToGain({ stockId: selectedStock.id, shares: parsed, price: priceNum > 0 ? priceNum : undefined, currency });
+                }
             }
             return;
         }
@@ -376,7 +401,11 @@ export function ShareCalculator({ className, transferredBudget }: ShareCalculato
             setAmount('');
             return;
         }
-        syncAmountFromShares(parseInt(digits, 10), priceNum, isChfConverted, fxRateChfToCur);
+        const parsedWhole = parseInt(digits, 10);
+        syncAmountFromShares(parsedWhole, priceNum, isChfConverted, fxRateChfToCur);
+        if (onSyncToGain && selectedStock && parsedWhole > 0) {
+            onSyncToGain({ stockId: selectedStock.id, shares: parsedWhole, price: priceNum > 0 ? priceNum : undefined, currency });
+        }
     };
 
     const handleToggleFractionalMode = (nextFractional: boolean) => {
@@ -385,9 +414,25 @@ export function ShareCalculator({ className, transferredBudget }: ShareCalculato
         setSharesEdit(null);
     };
 
+    const computeSharesForValues = (amtStr: string, priceVal: number): number | undefined => {
+        const amtNum = parseFloat(amtStr);
+        if (!Number.isFinite(amtNum) || amtNum <= 0 || !Number.isFinite(priceVal) || priceVal <= 0) return undefined;
+        const effAmt = isChfConverted ? amtNum * fxRateChfToCur : amtNum;
+        const sh = fractionalMode
+            ? Math.floor((effAmt / priceVal) * 100000 + 1e-9) / 100000
+            : Math.floor(effAmt / priceVal + 1e-9);
+        return sh > 0 ? sh : undefined;
+    };
+
     const handleAmountChange = (val: string) => {
         setSharesEdit(null);
         setAmount(val);
+        if (onSyncToGain && selectedStock) {
+            const nextShares = computeSharesForValues(val, priceNum);
+            if (nextShares !== undefined) {
+                onSyncToGain({ stockId: selectedStock.id, shares: nextShares, price: priceNum > 0 ? priceNum : undefined, currency });
+            }
+        }
     };
 
     // Umschalten USD/EUR/GBP ⇄ CHF: Betrag wird mitgerechnet, damit "5160 USD" nicht plötzlich "5160 CHF" heisst
@@ -407,7 +452,42 @@ export function ShareCalculator({ className, transferredBudget }: ShareCalculato
 
     const handlePriceChange = (val: string) => {
         setPrice(val);
+        if (onSyncToGain && selectedStock) {
+            const nextPrice = parseFloat(val);
+            if (Number.isFinite(nextPrice) && nextPrice > 0) {
+                const fixedShares = sharesEdit !== null && sharesEdit !== '' && sharesEdit !== '.'
+                    ? (fractionalMode ? parseFloat(sharesEdit) : parseInt(sharesEdit, 10))
+                    : undefined;
+                const nextShares = fixedShares && Number.isFinite(fixedShares) && fixedShares > 0
+                    ? fixedShares
+                    : computeSharesForValues(amount, nextPrice);
+                onSyncToGain({ stockId: selectedStock.id, shares: nextShares, price: nextPrice, currency });
+            }
+        }
     };
+
+    // Live 2-way sync from Gewinn Rechner (Zielkurs) when both cards show the same stock
+    useEffect(() => {
+        if (!syncFromGain || !selectedStock || selectedStock.id !== syncFromGain.stockId) return;
+        const nextPrice = syncFromGain.price && syncFromGain.price > 0 ? syncFromGain.price : priceNum;
+        if (syncFromGain.price && syncFromGain.price > 0) {
+            setPrice(formatPriceInput(syncFromGain.price));
+        }
+        if (syncFromGain.shares && syncFromGain.shares > 0) {
+            const cleanStr = fractionalMode
+                ? String(Number(syncFromGain.shares.toFixed(5)))
+                : String(Math.round(syncFromGain.shares));
+            setSharesEdit(cleanStr);
+            if (nextPrice > 0) {
+                syncAmountFromShares(
+                    fractionalMode ? syncFromGain.shares : Math.round(syncFromGain.shares),
+                    nextPrice,
+                    isChfConverted,
+                    fxRateChfToCur
+                );
+            }
+        }
+    }, [syncFromGain?.key]);
 
     // Bei eigener Stückzahl: Betrag folgt automatisch Kurs-, Währungs- und Umrechnungsänderungen
     useEffect(() => {
@@ -500,6 +580,69 @@ export function ShareCalculator({ className, transferredBudget }: ShareCalculato
             });
             navigate('/calculator?from=exchange-rates');
         }
+    };
+
+    const handleTransferToTargetCalc = () => {
+        if (!onTransferToTargetCalc || !canTransferToBuySim || shares === null || !(shares > 0) || !(priceNum > 0)) return;
+        const ownedPos = selectedStock
+            ? positions.find(p => String(p.stockId) === String(selectedStock.id) && p.shares > 0)
+            : undefined;
+        const isAcc = selectedStock
+            ? selectedStock.distributionPolicy === 'accumulating'
+            : true;
+        const stockFreq = selectedStock?.dividendFrequency && selectedStock.dividendFrequency !== 'none'
+            ? selectedStock.dividendFrequency
+            : 'annually';
+        let divPerShare = 0;
+        if (selectedStock && !isAcc) {
+            if (selectedStock.dividendAmount && selectedStock.dividendAmount > 0) {
+                const factor = stockFreq === 'quarterly' ? 4 : stockFreq === 'monthly' ? 12 : stockFreq === 'semi-annually' ? 2 : 1;
+                const annualRaw = selectedStock.dividendAmount * factor;
+                divPerShare = selectedStock.currency === 'GBp' && !selectedStock.dividendCurrency ? annualRaw / 100 : annualRaw;
+            } else if (selectedStock.dividendYield && selectedStock.dividendYield > 0) {
+                const curP = normalizeStockPrice(selectedStock.currentPrice, selectedStock.currency);
+                divPerShare = curP * (selectedStock.dividendYield / 100);
+            }
+        }
+        const activeAsset = selectedStock || selectedQuickAsset || null;
+        const isCrypto = activeAsset ? isSpotCryptoSymbol(activeAsset.symbol) : fractionalMode;
+        const stampDuty = isCrypto
+            ? 0
+            : getStampDutyPercentForAsset({
+                currency,
+                symbol: activeAsset?.symbol,
+                isin: selectedStock?.isin
+            });
+        const baseFees = simulatorState.fees;
+        const payload: TargetSellTransferPayload = {
+            ts: Date.now(),
+            stockId: selectedStock?.id || '',
+            positionId: ownedPos?.id || '',
+            name: selectedStock?.name || selectedQuickAsset?.name || '',
+            symbol: selectedStock?.symbol || selectedQuickAsset?.symbol || '',
+            isin: selectedStock?.isin || '',
+            currency,
+            rawCurrency: selectedStock?.currency || currency,
+            type: (selectedStock?.type || (isCrypto ? 'crypto' : 'stock')) as TargetSellTransferPayload['type'],
+            distributionPolicy: isAcc ? 'accumulating' : 'distributing',
+            frequency: isAcc ? undefined : stockFreq,
+            shares,
+            buyPrice: Number(priceNum.toFixed(4)),
+            dividendPerShare: divPerShare,
+            taxRate: selectedStock ? getWithholdingTaxRate(selectedStock) : 0,
+            broker: ownedPos?.broker || simulatorState.simBroker || '',
+            fees: isCrypto
+                ? { courtagePercent: 0.25, courtageMin: 0, stampDutyPercent: 0, exchangeFee: 0, fxMarkupPercent: 0, feeCurrency: 'CHF' }
+                : {
+                    courtagePercent: baseFees.courtagePercent,
+                    courtageMin: baseFees.courtageMin,
+                    stampDutyPercent: stampDuty,
+                    exchangeFee: baseFees.exchangeFee,
+                    fxMarkupPercent: baseFees.fxMarkupPercent || 0,
+                    feeCurrency: baseFees.feeCurrency || 'CHF'
+                }
+        };
+        onTransferToTargetCalc(payload);
     };
 
     const handleSaveToOrderBook = () => {
@@ -618,19 +761,21 @@ export function ShareCalculator({ className, transferredBudget }: ShareCalculato
                                 chip.tone === 'blue' ? 'bg-blue-500/20 text-blue-400 border-blue-500/50'
                                 : chip.tone === 'purple' ? 'bg-purple-500/20 text-purple-400 border-purple-500/50'
                                 : chip.tone === 'amber' ? 'bg-amber-500/20 text-amber-400 border-amber-500/50'
+                                : chip.tone === 'sky' ? 'bg-sky-500/20 text-sky-400 border-sky-500/50'
                                 : chip.tone === 'pink' ? 'bg-pink-500/20 text-pink-400 border-pink-500/50'
                                 : 'bg-emerald-500/20 text-emerald-400 border-emerald-500/50';
                             const idleCls =
                                 chip.tone === 'blue' ? 'text-blue-400/80'
                                 : chip.tone === 'purple' ? 'text-purple-400/80'
                                 : chip.tone === 'amber' ? 'text-amber-400/80'
+                                : chip.tone === 'sky' ? 'text-sky-400/80'
                                 : chip.tone === 'pink' ? 'text-pink-400/80'
                                 : 'text-emerald-400/80';
                             return (
                                 <button
                                     key={chip.key}
                                     type="button"
-                                    onClick={() => setPrice(formatPriceInput(chip.value))}
+                                    onClick={() => handlePriceChange(formatPriceInput(chip.value))}
                                     title={`${chip.title} ${formatPriceInput(chip.value)} ${currency} laden`}
                                     className={cn(
                                         "h-full min-w-[26px] px-1.5 py-0 inline-flex items-center justify-center leading-none text-xs font-bold rounded-md border transition-colors cursor-pointer whitespace-nowrap",
@@ -711,7 +856,7 @@ export function ShareCalculator({ className, transferredBudget }: ShareCalculato
                     <div className="bg-muted/30 rounded-xl p-3 border border-border/50">
                         <div className="h-5 mb-1.5 flex items-center justify-between gap-1">
                             <label className="text-xs leading-5 font-medium text-muted-foreground truncate">
-                                {fractionalMode ? 'Kurs' : 'Aktienkurs'} · {currency}
+                                Kaufkurs · {currency}
                             </label>
                         </div>
                         <div className="relative">
@@ -808,6 +953,17 @@ export function ShareCalculator({ className, transferredBudget }: ShareCalculato
                             <label className="text-xs leading-5 font-medium text-muted-foreground truncate">
                                 Restbetrag
                             </label>
+                            {onTransferToTargetCalc && canTransferToBuySim && (
+                                <button
+                                    type="button"
+                                    onClick={handleTransferToTargetCalc}
+                                    title="Stückzahl und gewählten Kurs direkt links in den Zielkurs-Rechner übernehmen"
+                                    className="h-5 px-1.5 py-0 inline-flex items-center justify-center gap-0.5 leading-normal text-xs font-semibold rounded border border-primary/40 bg-primary/10 hover:bg-primary/20 text-primary transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                                >
+                                    <ArrowLeft className="size-3 shrink-0" />
+                                    <span>Zielkurs</span>
+                                </button>
+                            )}
                         </div>
                         <div className="h-10 px-3 flex items-center justify-end gap-1.5 text-base font-bold font-mono tabular-nums text-foreground">
                             {shares !== null
