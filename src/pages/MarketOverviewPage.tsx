@@ -27,6 +27,7 @@ import { isLikelyEtf } from '../utils/stockMetadata';
 import { cn } from '../utils';
 import { PerformanceDetailsModal } from '../components/PerformanceDetailsModal';
 import { InfoHelp } from '../components/InfoHelp';
+import { PreciousMetalsAmpelCard } from '../components/PreciousMetalsAmpelCard';
 
 export interface MarketItem {
     id: string;
@@ -143,7 +144,7 @@ export const PRESET_OPTIONS: Omit<MarketItem, 'id'>[] = [
     { symbol: '^GSPC', name: 'S&P 500 Index', category: 'indices', decimals: 2 },
     { symbol: '^DJI', name: 'Dow Jones Industrial', category: 'indices', decimals: 2 },
     { symbol: '^STOXX50E', name: 'Euro Stoxx 50', category: 'indices', decimals: 2 },
-    // Rohstoffe
+    // Rohstoffe & Edelmetall-Minen
     { symbol: 'GC=F', name: 'Goldpreis (Spot)', category: 'commodities', decimals: 2 },
     { symbol: 'SI=F', name: 'Silberpreis (Spot)', category: 'commodities', decimals: 2 },
     { symbol: 'BZ=F', name: 'L&S Brent Oil', category: 'commodities', decimals: 2 },
@@ -151,6 +152,12 @@ export const PRESET_OPTIONS: Omit<MarketItem, 'id'>[] = [
     { symbol: 'HG=F', name: 'Kupfer (Copper)', category: 'commodities', decimals: 2 },
     { symbol: 'NG=F', name: 'Erdgas (Natural Gas)', category: 'commodities', decimals: 2 },
     { symbol: 'PL=F', name: 'Platin', category: 'commodities', decimals: 2 },
+    { symbol: 'GDX', name: 'VanEck Gold Miners ETF', category: 'stocks', decimals: 2 },
+    { symbol: 'GDXJ', name: 'VanEck Junior Gold Miners ETF', category: 'stocks', decimals: 2 },
+    { symbol: 'SIL', name: 'Global X Silver Miners ETF', category: 'stocks', decimals: 2 },
+    { symbol: 'SILJ', name: 'Amplify Junior Silver Miners ETF', category: 'stocks', decimals: 2 },
+    { symbol: 'DX-Y.NYB', name: 'US-Dollar-Index DXY', category: 'forex', decimals: 2 },
+    { symbol: '^TNX', name: 'US 10J Staatsanleihen Rendite', category: 'indices', decimals: 2 },
     // Währungen
     { symbol: 'GBPCHF=X', name: 'GBP/CHF', category: 'forex', decimals: 4 },
     { symbol: 'CHFEUR=X', name: 'CHF/EUR', category: 'forex', decimals: 4 },
@@ -230,7 +237,7 @@ export function MarketOverviewPage() {
     }, [positions, stocks, isAnyActiveToday, isAnyMarketOpen]);
 
     // Tab types
-    const VALID_TABS = useMemo(() => ['all', 'portfolio', 'indices', 'commodities', 'forex', 'stocks', 'crypto'] as const, []);
+    const VALID_TABS = useMemo(() => ['all', 'portfolio', 'indices', 'commodities', 'ampel', 'forex', 'stocks', 'crypto'] as const, []);
     type TabType = typeof VALID_TABS[number];
 
     // Extract all owned stocks and ETFs from the portfolio holdings
@@ -315,7 +322,7 @@ export function MarketOverviewPage() {
         if (sym.startsWith('^') || ['NQ=F', 'ES=F', 'YM=F', 'RTY=F', '000001.SS', '000300.SS', '2559.T'].includes(sym)) {
             return 'indices';
         }
-        if (sym.endsWith('=X')) {
+        if (sym === 'DX-Y.NYB' || sym.endsWith('=X')) {
             return 'forex';
         }
         if (sym.startsWith('BTC-') || sym.startsWith('ETH-') || sym.startsWith('SOL-') || sym === 'BTC' || sym === 'ETH' || sym === 'SOL') {
@@ -934,6 +941,9 @@ export function MarketOverviewPage() {
 
     // Filter items
     const filteredItems = useMemo(() => {
+        if (activeFilter === 'ampel') {
+            return [];
+        }
         if (activeFilter === 'portfolio') {
             return portfolioMarketItems;
         }
@@ -1265,22 +1275,22 @@ export function MarketOverviewPage() {
     };
 
     return (
-        <div className="p-4 md:p-6 space-y-4 bg-gradient-to-br from-background via-background to-muted/20 min-h-screen iphone-landscape-page-root market-overview-page">
+        <div className="px-0 py-2 space-y-2 bg-gradient-to-br from-background via-background to-muted/20 min-h-screen iphone-landscape-page-root market-overview-page">
             {/* Sticky Header Section */}
-            <div className="sticky top-0 z-50 bg-background pb-4 -mt-4 -mx-4 px-4 md:-mt-6 md:-mx-6 md:px-6 iphone-landscape-portfolio-header-wrap">
-                <div className="border-b bg-card rounded-t-xl -mx-4 md:-mx-6">
-                    <div className="w-full pl-14 pr-4 py-4 md:px-6 md:pl-14 xl:pl-6 iphone-landscape-portfolio-header-content">
+            <div className="sticky top-0 z-50 bg-background pb-1 -mt-2 iphone-landscape-portfolio-header-wrap">
+                <div className="border border-border dark:border-slate-700/80 bg-card rounded-xl">
+                    <div className="w-full pl-12 pr-3 py-2 md:pl-14 xl:px-4 iphone-landscape-portfolio-header-content">
                         <div className="flex items-center justify-between gap-3 iphone-landscape-portfolio-header-row">
-                            <div className="flex items-center gap-3 iphone-landscape-portfolio-title-group">
+                            <div className="flex items-center gap-2.5 iphone-landscape-portfolio-title-group">
                                 <LandscapeBackButton />
-                                <div className="p-3 rounded-xl bg-gradient-to-br from-blue-500/20 to-indigo-500/20 text-blue-600 dark:text-blue-400 shrink-0 iphone-landscape-portfolio-icon">
-                                    <Globe className="size-6" />
+                                <div className="p-2.5 rounded-xl bg-gradient-to-br from-blue-500/20 to-indigo-500/20 text-blue-600 dark:text-blue-400 shrink-0 iphone-landscape-portfolio-icon">
+                                    <Globe className="size-5" />
                                 </div>
                                 <div>
-                                    <h1 className="text-3xl font-bold tracking-tight text-foreground whitespace-nowrap iphone-landscape-portfolio-title">
+                                    <h1 className="text-2xl font-bold tracking-tight text-foreground whitespace-nowrap leading-tight iphone-landscape-portfolio-title">
                                         Marktübersicht
                                     </h1>
-                                    <p className="iphone-landscape-portfolio-subtitle text-muted-foreground hidden md:block">
+                                    <p className="iphone-landscape-portfolio-subtitle text-xs text-muted-foreground hidden md:block">
                                         Rohstoffe, Währungen, Indizes &amp; Top-Märkte auf einen Blick
                                     </p>
                                 </div>
@@ -1357,13 +1367,14 @@ export function MarketOverviewPage() {
 
             {/* Second Row: Category Filter Pills & Edit Actions */}
             <div className="flex items-center justify-between gap-2 w-full min-w-0 iphone-landscape-portfolio-subtabs">
-                <div className="w-full min-w-0 overflow-x-auto scroller-none py-0.5">
+                <div className="w-full min-w-0 overflow-x-auto scroller-none">
                     <div className="flex items-center gap-1 bg-muted/50 p-1 rounded-xl border border-border/50 w-fit iphone-landscape-segmented">
                         {[
                             { id: 'all', label: 'Alle' },
                             { id: 'portfolio', label: '💼 Bestand' },
                             { id: 'indices', label: 'Indizes' },
                             { id: 'commodities', label: 'Rohstoffe' },
+                            { id: 'ampel', label: 'Edelmetall-Ampel' },
                             { id: 'forex', label: 'Währungen' },
                             { id: 'stocks', label: 'Aktien / ETFs' },
                             { id: 'crypto', label: 'Krypto' },
@@ -1421,7 +1432,7 @@ export function MarketOverviewPage() {
             </div>
 
             {/* Container for Grid and Content */}
-            <div className="space-y-4 iphone-landscape-no-px market-content-wrap">
+            <div className="space-y-2.5 iphone-landscape-no-px market-content-wrap">
                 {/* Wochenstart- & Nacht-Radar (US-Futures & Wochenende) */}
                 {(activeFilter === 'all' || activeFilter === 'indices') && (
                     <div className="bg-card/75 border border-border/80 rounded-2xl p-3 sm:p-4 shadow-xs backdrop-blur-sm transition-all">
@@ -1627,7 +1638,23 @@ export function MarketOverviewPage() {
                     </div>
                 )}
 
+                {/* Edelmetall-Ampel (Gold / Silber & Minen nach 4-Ampel-System) */}
+                {activeFilter === 'commodities' && (
+                    <PreciousMetalsAmpelCard
+                        variant="embedded"
+                        returnTab="commodities"
+                        onOpenFullTab={() => handleTabChange('ampel')}
+                    />
+                )}
+                {activeFilter === 'ampel' && (
+                    <PreciousMetalsAmpelCard
+                        variant="full"
+                        returnTab="ampel"
+                    />
+                )}
+
                 {/* The Market Tiles Grid (Optimized 2 columns on iPhone & mobile, 3 columns on tablet/desktop) */}
+                {activeFilter !== 'ampel' && (
                 <div 
                     onDragOver={(e) => {
                         if (isEditMode && activeFilter !== 'portfolio') {
@@ -1934,9 +1961,10 @@ export function MarketOverviewPage() {
                         );
                     })}
                 </div>
+                )}
 
                 {/* Empty State */}
-                {sortedItems.length === 0 && (
+                {activeFilter !== 'ampel' && sortedItems.length === 0 && (
                     <div className="p-8 sm:p-12 text-center rounded-2xl border border-dashed border-border/80 bg-card/40 space-y-3">
                         <p className="text-xs sm:text-sm text-muted-foreground">
                             {activeFilter === 'portfolio'
@@ -1955,7 +1983,7 @@ export function MarketOverviewPage() {
                 )}
 
                 {/* Last updated footer info */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-[11px] sm:text-xs text-muted-foreground pt-3 sm:pt-4 border-t border-border/40">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs text-muted-foreground pt-2 border-t border-border/40">
                     <span className="flex items-center gap-1.5">
                         <span className="size-2 rounded-full bg-emerald-500 animate-pulse" />
                         Live &bull; Automatische Synchronisation aktiv

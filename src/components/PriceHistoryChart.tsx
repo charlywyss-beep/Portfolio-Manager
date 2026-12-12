@@ -40,6 +40,13 @@ const COMPARE_BENCHMARKS: CompareTarget[] = [
     { symbol: '^GDAXI', name: 'DAX', currency: 'EUR', badge: 'Deutschland', kind: 'index' },
     { symbol: 'VWRA.L', name: 'Vanguard FTSE All-World', currency: 'USD', badge: 'ETF', kind: 'etf' },
     { symbol: 'VT', name: 'Vanguard Total World US', currency: 'USD', badge: 'US Vor/Nach', kind: 'etf' },
+    { symbol: 'GC=F', name: 'Gold Spot', currency: 'USD', badge: 'Rohstoff', kind: 'index' },
+    { symbol: 'SI=F', name: 'Silber Spot', currency: 'USD', badge: 'Rohstoff', kind: 'index' },
+    { symbol: 'GDX', name: 'Goldminen ETF', currency: 'USD', badge: 'Minen', kind: 'etf' },
+    { symbol: 'GDXJ', name: 'Junior Goldminen', currency: 'USD', badge: 'Juniors', kind: 'etf' },
+    { symbol: 'SIL', name: 'Silberminen ETF', currency: 'USD', badge: 'Minen', kind: 'etf' },
+    { symbol: 'DX-Y.NYB', name: 'US-Dollar-Index DXY', currency: 'USD', badge: 'Makro', kind: 'index' },
+    { symbol: '^TNX', name: 'US 10J Zinsen', currency: 'USD', badge: 'Zinsen', kind: 'index' },
     { symbol: 'BTC-USD', name: 'Bitcoin', currency: 'USD', badge: '24/7', kind: 'index' },
 ];
 
