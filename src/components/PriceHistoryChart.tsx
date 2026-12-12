@@ -26,7 +26,8 @@ interface CompareTarget {
     name: string;
     currency?: string;
     badge?: string;
-    kind?: 'index' | 'etf' | 'stock';
+    kind?: 'index' | 'etf' | 'stock' | 'commodity';
+    isCommodity?: boolean;
 }
 
 const COMPARE_BENCHMARKS: CompareTarget[] = [
@@ -40,13 +41,22 @@ const COMPARE_BENCHMARKS: CompareTarget[] = [
     { symbol: '^GDAXI', name: 'DAX', currency: 'EUR', badge: 'Deutschland', kind: 'index' },
     { symbol: 'VWRA.L', name: 'Vanguard FTSE All-World', currency: 'USD', badge: 'ETF', kind: 'etf' },
     { symbol: 'VT', name: 'Vanguard Total World US', currency: 'USD', badge: 'US Vor/Nach', kind: 'etf' },
-    { symbol: 'GC=F', name: 'Gold Spot', currency: 'USD', badge: 'Rohstoff', kind: 'index' },
-    { symbol: 'SI=F', name: 'Silber Spot', currency: 'USD', badge: 'Rohstoff', kind: 'index' },
-    { symbol: 'GDX', name: 'Goldminen ETF', currency: 'USD', badge: 'Minen', kind: 'etf' },
-    { symbol: 'GDXJ', name: 'Junior Goldminen', currency: 'USD', badge: 'Juniors', kind: 'etf' },
-    { symbol: 'SIL', name: 'Silberminen ETF', currency: 'USD', badge: 'Minen', kind: 'etf' },
-    { symbol: 'DX-Y.NYB', name: 'US-Dollar-Index DXY', currency: 'USD', badge: 'Makro', kind: 'index' },
-    { symbol: '^TNX', name: 'US 10J Zinsen', currency: 'USD', badge: 'Zinsen', kind: 'index' },
+    { symbol: 'SI=F', name: 'Silber Spot', currency: 'USD', badge: 'Spot', kind: 'index', isCommodity: true },
+    { symbol: 'SLV', name: 'Silber ETF · iShares SLV', currency: 'USD', badge: 'Silber ETF', kind: 'etf', isCommodity: true },
+    { symbol: 'GC=F', name: 'Gold Spot', currency: 'USD', badge: 'Spot', kind: 'index', isCommodity: true },
+    { symbol: 'GLD', name: 'Gold ETF · SPDR GLD', currency: 'USD', badge: 'Gold ETF', kind: 'etf', isCommodity: true },
+    { symbol: 'SIL', name: 'Silberminen ETF', currency: 'USD', badge: 'Minen', kind: 'etf', isCommodity: true },
+    { symbol: 'SILJ', name: 'Junior Silberminen ETF', currency: 'USD', badge: 'Juniors', kind: 'etf', isCommodity: true },
+    { symbol: 'GDX', name: 'Goldminen ETF', currency: 'USD', badge: 'Minen', kind: 'etf', isCommodity: true },
+    { symbol: 'GDXJ', name: 'Junior Goldminen ETF', currency: 'USD', badge: 'Juniors', kind: 'etf', isCommodity: true },
+    { symbol: 'DX-Y.NYB', name: 'US-Dollar-Index DXY', currency: 'USD', badge: 'Makro', kind: 'index', isCommodity: true },
+    { symbol: 'CHF=X', name: 'USD / CHF Wechselkurs', currency: 'CHF', badge: 'Währung', kind: 'index', isCommodity: true },
+    { symbol: '^TNX', name: 'US 10J Zinsen', currency: 'USD', badge: 'Zinsen', kind: 'index', isCommodity: true },
+    { symbol: 'HG=F', name: 'Kupfer Spot', currency: 'USD', badge: 'Rohstoff', kind: 'commodity', isCommodity: true },
+    { symbol: 'PL=F', name: 'Platin Spot', currency: 'USD', badge: 'Rohstoff', kind: 'commodity', isCommodity: true },
+    { symbol: 'BZ=F', name: 'Brent Oil', currency: 'USD', badge: 'Rohstoff', kind: 'commodity', isCommodity: true },
+    { symbol: 'CL=F', name: 'WTI Crude Oil', currency: 'USD', badge: 'Rohstoff', kind: 'commodity', isCommodity: true },
+    { symbol: 'NG=F', name: 'Erdgas', currency: 'USD', badge: 'Rohstoff', kind: 'commodity', isCommodity: true },
     { symbol: 'BTC-USD', name: 'Bitcoin', currency: 'USD', badge: '24/7', kind: 'index' },
 ];
 
@@ -445,7 +455,7 @@ export function PriceHistoryChart({
     const [isCompareLoading, setIsCompareLoading] = useState(false);
     const [compareError, setCompareError] = useState<string | null>(null);
     const [showComparePicker, setShowComparePicker] = useState(false);
-    const [compareFilterTab, setCompareFilterTab] = useState<'all' | 'index' | 'etf' | 'stock'>('all');
+    const [compareFilterTab, setCompareFilterTab] = useState<'all' | 'commodity' | 'index' | 'etf' | 'stock'>('all');
     const [comparePickerPos, setComparePickerPos] = useState<{ top: number; left: number } | null>(null);
     const compareBtnRef = useRef<HTMLButtonElement>(null);
     const comparePopoverRef = useRef<HTMLDivElement>(null);
@@ -534,6 +544,14 @@ export function PriceHistoryChart({
     // Context-smart benchmark presets (e.g. viewing 2559.T puts Nikkei 225 first, viewing ^N225 puts All-World Tokio first)
     const { compareBenchmarks, comparePortfolioItems } = useMemo(() => {
         const currentSym = (stockSymbol || '').trim().toUpperCase();
+        const currentNameLower = (stockName || '').toLowerCase();
+        const isSilverAsset = ['SI=F', 'SLV', 'SIL', 'SILJ', 'ZSIL.SW', 'ZSILH.SW', 'PHAG.L', 'PHAG.DE', 'SIVR'].includes(currentSym)
+            || currentNameLower.includes('silber')
+            || currentNameLower.includes('silver');
+        const isGoldAsset = !isSilverAsset && (
+            ['GC=F', 'GLD', 'GDX', 'GDXJ', 'ZGLD.SW', 'ZGLDH.SW', 'SGLD.L', '4GLD.DE', 'IAU'].includes(currentSym)
+            || currentNameLower.includes('gold')
+        );
         const priorityBySymbol: Record<string, string[]> = {
             '2559.T': ['^N225', 'ES=F', 'NQ=F', 'VWRA.L', 'VT', '^GSPC', '^SSMI', 'BTC-USD'],
             '^N225': ['2559.T', 'ES=F', 'NQ=F', '^GSPC', 'VWRA.L', 'VT', '^SSMI', 'BTC-USD'],
@@ -543,7 +561,9 @@ export function PriceHistoryChart({
             'VT': ['VWRA.L', '2559.T', 'ES=F', 'NQ=F', '^N225', '^GSPC', '^SSMI'],
         };
         const preferredOrder = priorityBySymbol[currentSym]
-            || (currentSym.endsWith('.SW') ? ['^SSMI', '^GSPC', 'VWRA.L', '2559.T', '^N225', 'ES=F'] : []);
+            || (isSilverAsset ? ['SI=F', 'SLV', 'SIL', 'SILJ', 'GC=F', 'GLD', 'DX-Y.NYB', 'CHF=X', '^TNX']
+                : isGoldAsset ? ['GC=F', 'GLD', 'GDX', 'GDXJ', 'SI=F', 'SLV', 'DX-Y.NYB', 'CHF=X', '^TNX']
+                    : currentSym.endsWith('.SW') ? ['^SSMI', '^GSPC', 'VWRA.L', '2559.T', '^N225', 'ES=F'] : []);
 
         const filteredBenchmarks = COMPARE_BENCHMARKS
             .filter(b => b.symbol.toUpperCase() !== currentSym)
@@ -566,12 +586,19 @@ export function PriceHistoryChart({
             const symUpper = (s.symbol || '').trim().toUpperCase();
             if (!symUpper || seenSymbols.has(symUpper) || benchmarkSymbols.has(symUpper)) continue;
             seenSymbols.add(symUpper);
+            const nameLower = (s.name || '').toLowerCase();
+            const isMetalPortfolioItem =
+                ['ZSIL.SW', 'ZGLD.SW', 'ZSILH.SW', 'ZGLDH.SW', 'PHAG.L', 'PHAG.DE', 'SGLD.L', '4GLD.DE'].includes(symUpper) ||
+                nameLower.includes('silber') ||
+                nameLower.includes('silver') ||
+                nameLower.includes('gold');
             const item: CompareTarget = {
                 symbol: s.symbol,
                 name: s.name || s.symbol,
                 currency: s.currency,
                 badge: ownedIds.has(s.id) ? 'Depot' : 'Watchlist',
                 kind: s.type === 'etf' ? 'etf' : 'stock',
+                isCommodity: isMetalPortfolioItem,
             };
             if (ownedIds.has(s.id)) ownedList.push(item);
             else watchList.push(item);
@@ -584,7 +611,7 @@ export function PriceHistoryChart({
             compareBenchmarks: filteredBenchmarks,
             comparePortfolioItems: [...ownedList, ...watchList],
         };
-    }, [stockSymbol, portfolioStocks, portfolioPositions]);
+    }, [stockSymbol, stockName, portfolioStocks, portfolioPositions]);
 
     const handleSelectCompareTarget = (target: CompareTarget) => {
         setCompareTarget(target);
@@ -1015,11 +1042,13 @@ export function PriceHistoryChart({
     }
 
     const range = calcMax - calcMin;
-    const padding = range === 0 ? calcMax * 0.05 : range * 0.05;
-    const rawDomainMin = Math.max(0, calcMin - padding);
-    const rawDomainMax = calcMax + padding;
+    const topPadding = range === 0 ? calcMax * 0.045 : range * 0.045;
+    const bottomPadding = range === 0 ? calcMax * 0.04 : range * 0.04;
+    const rawDomainMin = Math.max(0, calcMin - bottomPadding);
+    const rawDomainMax = calcMax + topPadding;
 
-    // Generate clean, round "nice" ticks (integers where possible) for the Y-axis so the scale never has ugly fractional ticks like 614.78
+    // Generate clean, round "nice" ticks strictly inside the tight [rawDomainMin, rawDomainMax] domain
+    // so the chart uses the full vertical height without jumping 50+ points above Fibo 0.0% Hoch.
     const yAxisInfo = useMemo(() => {
         if (rawDomainMax <= rawDomainMin || isNaN(rawDomainMin) || isNaN(rawDomainMax)) {
             return {
@@ -1029,48 +1058,52 @@ export function PriceHistoryChart({
             };
         }
         const span = rawDomainMax - rawDomainMin;
-        const rawStep = span / 4;
+        const rawStep = span / 5.5;
         const power = Math.pow(10, Math.floor(Math.log10(rawStep)));
         const fraction = rawStep / power;
 
         let step: number;
         if (power < 1) {
-            if (fraction < 1.4) step = 1 * power;
-            else if (fraction < 3.0) step = 2 * power;
-            else if (fraction < 7.0) step = 5 * power;
+            if (fraction < 1.35) step = 1 * power;
+            else if (fraction < 2.2) step = 2 * power;
+            else if (fraction < 3.6) step = 2.5 * power;
+            else if (fraction < 7.2) step = 5 * power;
             else step = 10 * power;
         } else {
-            if (fraction < 1.5) step = 1 * power;
-            else if (fraction < 3.5) step = 2 * power;
-            else if (fraction < 7.5) step = 5 * power;
+            if (fraction < 1.35) step = 1 * power;
+            else if (fraction < 2.2) step = 2 * power;
+            else if (fraction < 3.6 && power >= 10) step = 2.5 * power;
+            else if (fraction < 7.2) step = 5 * power;
             else step = 10 * power;
             step = Math.round(step);
         }
 
-        let niceMin = Math.max(0, Math.floor(rawDomainMin / step) * step);
-        let niceMax = Math.ceil(rawDomainMax / step) * step;
-        let ticks: number[] = [];
-        for (let t = niceMin; t <= niceMax + step * 0.001; t += step) {
-            ticks.push(Number(t.toFixed(4)));
-        }
+        const buildTicksInside = (s: number) => {
+            const first = Math.ceil((rawDomainMin - s * 1e-6) / s) * s;
+            const last = Math.floor((rawDomainMax + s * 1e-6) / s) * s;
+            const arr: number[] = [];
+            for (let t = first; t <= last + s * 0.001; t += s) {
+                arr.push(Number(t.toFixed(4)));
+            }
+            return arr;
+        };
 
-        // Keep tick count reasonable (between 3 and 7 ticks)
+        let ticks = buildTicksInside(step);
+
         if (ticks.length > 7) {
             step = step * 2;
-            niceMin = Math.max(0, Math.floor(rawDomainMin / step) * step);
-            niceMax = Math.ceil(rawDomainMax / step) * step;
-            ticks = [];
-            for (let t = niceMin; t <= niceMax + step * 0.001; t += step) {
-                ticks.push(Number(t.toFixed(4)));
+            ticks = buildTicksInside(step);
+        } else if (ticks.length < 3 && step > 0.001) {
+            const halfStep = power >= 1 && step % 2 !== 0 ? step : step / 2;
+            if (halfStep !== step) {
+                step = halfStep;
+                ticks = buildTicksInside(step);
             }
         }
 
-        const domainLow = ticks.length > 0 ? ticks[0] : rawDomainMin;
-        const domainHigh = ticks.length > 0 ? ticks[ticks.length - 1] : rawDomainMax;
-
         return {
-            ticks: ticks.length >= 3 ? ticks : undefined,
-            domain: [domainLow, domainHigh] as [number, number],
+            ticks: ticks.length >= 2 ? ticks : undefined,
+            domain: [rawDomainMin, rawDomainMax] as [number, number],
             step,
         };
     }, [rawDomainMin, rawDomainMax]);
@@ -4700,7 +4733,9 @@ export function PriceHistoryChart({
     const comparePickerPortal = (showComparePicker && comparePickerPos && typeof document !== 'undefined') ? createPortal(
         (() => {
             const matchesFilter = (item: CompareTarget) => {
-                return compareFilterTab === 'all' || item.kind === compareFilterTab;
+                if (compareFilterTab === 'all') return true;
+                if (compareFilterTab === 'commodity') return Boolean(item.isCommodity);
+                return item.kind === compareFilterTab;
             };
             const filteredBenchmarks = compareBenchmarks.filter(matchesFilter);
             const filteredPortfolio = comparePortfolioItems.filter(matchesFilter);
@@ -4712,9 +4747,9 @@ export function PriceHistoryChart({
                 <div
                     ref={comparePopoverRef}
                     style={{ top: comparePickerPos.top, left: comparePickerPos.left }}
-                    className="fixed z-[10050] w-[min(340px,calc(100vw-16px))] bg-card border border-border rounded-xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+                    className="fixed z-[10050] w-[min(410px,calc(100vw-16px))] bg-card border border-slate-300 dark:border-slate-700/80 rounded-xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
                 >
-                    <div className="p-2.5 border-b border-border bg-muted/30 space-y-2">
+                    <div className="p-2.5 border-b border-slate-200 dark:border-slate-700/80 bg-muted/30 space-y-2">
                         <div className="flex items-center justify-between gap-2">
                             <span className="text-xs font-bold text-foreground">Vergleichs-Titel wählen</span>
                             {compareTarget && (
@@ -4730,10 +4765,11 @@ export function PriceHistoryChart({
                                 </button>
                             )}
                         </div>
-                        {/* Vorauswahl-Filter: Alle / Indizes / ETFs / Aktien (ohne Eingabefeld -> kein Passwort-Manager-Popup) */}
-                        <div className="h-7 grid grid-cols-4 gap-0.5 p-0.5 rounded-lg bg-background/80 border border-border/80">
+                        {/* Vorauswahl-Filter: Alle / Rohstoffe / Indizes / ETFs / Aktien */}
+                        <div className="h-7 grid grid-cols-5 gap-0.5 p-0.5 rounded-lg bg-background/80 border border-slate-300 dark:border-slate-700/80">
                             {([
                                 { id: 'all', label: 'Alle' },
+                                { id: 'commodity', label: 'Rohstoffe' },
                                 { id: 'index', label: 'Indizes' },
                                 { id: 'etf', label: `ETFs ${etfCount}` },
                                 { id: 'stock', label: `Aktien ${stockCount}` },
@@ -4743,7 +4779,7 @@ export function PriceHistoryChart({
                                     type="button"
                                     onClick={() => setCompareFilterTab(tab.id)}
                                     className={cn(
-                                        "h-6 inline-flex items-center justify-center px-1 py-0 rounded-md text-xs font-bold leading-none transition-colors cursor-pointer whitespace-nowrap",
+                                        "h-6 inline-flex items-center justify-center px-1 py-0 rounded-md text-xs font-bold leading-normal transition-colors cursor-pointer whitespace-nowrap",
                                         compareFilterTab === tab.id
                                             ? "bg-sky-600 text-white shadow-sm"
                                             : "text-muted-foreground hover:text-foreground hover:bg-muted/60"
@@ -4755,15 +4791,17 @@ export function PriceHistoryChart({
                         </div>
                     </div>
 
-                    <div className="max-h-[300px] overflow-y-auto p-1.5 space-y-2">
+                    <div className="max-h-[360px] overflow-y-auto p-1.5 space-y-2">
                         {filteredBenchmarks.length > 0 && (
                             <div>
                                 <div className="px-2 py-1 text-xs font-semibold text-muted-foreground">
-                                    {compareFilterTab === 'etf'
-                                        ? 'Empfohlen · Welt-ETFs'
-                                        : compareFilterTab === 'index'
-                                            ? 'Märkte, Indizes & Futures'
-                                            : 'Empfohlen · Märkte & Indizes'}
+                                    {compareFilterTab === 'commodity'
+                                        ? 'Edelmetalle, Minen & Makro'
+                                        : compareFilterTab === 'etf'
+                                            ? 'Empfohlen · Welt-, Metall- & Minen-ETFs'
+                                            : compareFilterTab === 'index'
+                                                ? 'Märkte, Indizes & Futures'
+                                                : 'Empfohlen · Rohstoffe, Märkte & Indizes'}
                                 </div>
                                 <div className="space-y-0.5">
                                     {filteredBenchmarks.map((item) => {

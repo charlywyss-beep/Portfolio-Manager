@@ -100,7 +100,7 @@ interface DailyBar {
 
 const HISTORY_CACHE = new Map<string, { fetchedAt: number; bars: DailyBar[]; rawPoints: ChartDataPoint[] }>();
 const SNAPSHOT_CACHE = new Map<MetalMode, { fetchedAt: number; data: PreciousMetalsAmpelSnapshot }>();
-const CACHE_TTL_MS = 10 * 60 * 1000; // 10 Minuten
+const CACHE_TTL_MS = 14 * 60 * 1000; // 14 Minuten (abgestimmt auf 15-Min.-Auto-Refresh in US-Handelszeit)
 
 function normalizeDailyBars(points: ChartDataPoint[], scaleGuardYield = false): DailyBar[] {
     const byDay = new Map<string, ChartDataPoint>();

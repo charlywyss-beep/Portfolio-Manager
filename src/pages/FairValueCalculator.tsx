@@ -1072,7 +1072,9 @@ export function FairValueCalculator() {
             const counts = {
                 all: everything.length,
                 stock: everything.filter(s => matchesStockType(s, 'stock')).length,
-                etf: everything.filter(s => matchesStockType(s, 'etf')).length
+                etf: everything.filter(s => matchesStockType(s, 'etf')).length,
+                metal: everything.filter(s => matchesStockType(s, 'metal')).length,
+                crypto: everything.filter(s => matchesStockType(s, 'crypto')).length
             };
             const owned = ownedAll.filter(s => matchesStockType(s, typeFilter)).sort(sortStocksByTypeThenName);
             const watch = watchAll.filter(s => matchesStockType(s, typeFilter)).sort(sortStocksByTypeThenName);
@@ -1091,7 +1093,9 @@ export function FairValueCalculator() {
         const counts = {
             all: matched.length,
             stock: matched.filter(s => matchesStockType(s, 'stock')).length,
-            etf: matched.filter(s => matchesStockType(s, 'etf')).length
+            etf: matched.filter(s => matchesStockType(s, 'etf')).length,
+            metal: matched.filter(s => matchesStockType(s, 'metal')).length,
+            crypto: matched.filter(s => matchesStockType(s, 'crypto')).length
         };
         const filtered = matched.filter(s => matchesStockType(s, typeFilter)).sort((a, b) => {
             // Prioritize Exact ISIN match

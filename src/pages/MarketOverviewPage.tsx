@@ -28,6 +28,95 @@ import { cn } from '../utils';
 import { PerformanceDetailsModal } from '../components/PerformanceDetailsModal';
 import { InfoHelp } from '../components/InfoHelp';
 import { PreciousMetalsAmpelCard } from '../components/PreciousMetalsAmpelCard';
+import { fetchStockQuotes, fetchStockHistory } from '../services/yahoo-finance';
+
+interface CommodityWeeklySeries {
+    points: number[];
+    startPrice: number;
+    endPrice: number;
+    updatedAt: string;
+}
+
+const COMMODITY_RADAR_SYMBOLS = ['GC=F', 'SI=F', 'PAXG-USD', 'BZ=F', 'CHF=X'] as const;
+
+function downsampleSeries(values: number[], maxPoints = 44): number[] {
+    if (values.length <= maxPoints) return values;
+    const result: number[] = [];
+    const step = (values.length - 1) / (maxPoints - 1);
+    for (let i = 0; i < maxPoints; i++) {
+        const idx = Math.round(i * step);
+        result.push(values[Math.min(values.length - 1, idx)]);
+    }
+    return result;
+}
+
+function WeeklySparkline({
+    points,
+    isPositive,
+    gradId
+}: {
+    points: number[];
+    isPositive: boolean;
+    gradId: string;
+}) {
+    if (!points || points.length < 2) {
+        return <div className="w-[92px] sm:w-[104px] h-9 shrink-0" />;
+    }
+    const width = 104;
+    const height = 36;
+    const padX = 2;
+    const padY = 4;
+    const minVal = Math.min(...points);
+    const maxVal = Math.max(...points);
+    const range = maxVal - minVal || Math.max(Math.abs(maxVal) * 0.01, 0.0001);
+
+    const coords = points.map((val, idx) => {
+        const x = padX + (idx / (points.length - 1)) * (width - padX * 2);
+        const y = padY + (1 - (val - minVal) / range) * (height - padY * 2);
+        return { x, y };
+    });
+
+    const linePath = coords.map((c, idx) => `${idx === 0 ? 'M' : 'L'}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+    const areaPath = `${linePath} L${coords[coords.length - 1].x.toFixed(1)},${(height - padY).toFixed(1)} L${coords[0].x.toFixed(1)},${(height - padY).toFixed(1)} Z`;
+    const baseY = coords[0].y;
+    const last = coords[coords.length - 1];
+    const strokeColor = isPositive ? '#10b981' : '#f43f5e';
+
+    return (
+        <svg
+            viewBox={`0 0 ${width} ${height}`}
+            className="w-[92px] sm:w-[104px] h-9 shrink-0 overflow-visible"
+            aria-hidden="true"
+        >
+            <defs>
+                <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor={strokeColor} stopOpacity="0.28" />
+                    <stop offset="100%" stopColor={strokeColor} stopOpacity="0.02" />
+                </linearGradient>
+            </defs>
+            <line
+                x1={padX}
+                y1={baseY}
+                x2={width - padX}
+                y2={baseY}
+                stroke="currentColor"
+                strokeOpacity="0.28"
+                strokeDasharray="2 2"
+                strokeWidth="1"
+            />
+            <path d={areaPath} fill={`url(#${gradId})`} />
+            <path
+                d={linePath}
+                fill="none"
+                stroke={strokeColor}
+                strokeWidth="1.75"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+            />
+            <circle cx={last.x} cy={last.y} r="2.3" fill={strokeColor} />
+        </svg>
+    );
+}
 
 export interface MarketItem {
     id: string;
@@ -106,12 +195,15 @@ const DEFAULT_FALLBACK_QUOTES: Record<string, MarketQuoteData> = {
     '^TWII': { price: 23250.60, previousClose: 23110.00, changePercent: 0.61, changeAmount: 140.60, currency: 'TWD' },
     '^NSEI': { price: 24860.20, previousClose: 24820.00, changePercent: 0.16, changeAmount: 40.20, currency: 'INR' },
     '^AXJO': { price: 8280.40, previousClose: 8250.00, changePercent: 0.37, changeAmount: 30.40, currency: 'AUD' },
-    'BZ=F': { price: 109.23, previousClose: 109.72, changePercent: -0.45, changeAmount: -0.49, currency: 'USD' },
-    'GC=F': { price: 4142.60, previousClose: 4131.45, changePercent: 0.27, changeAmount: 11.15, currency: 'USD' },
-    'SI=F': { price: 57.42, previousClose: 56.88, changePercent: 0.95, changeAmount: 0.54, currency: 'USD' },
-    'CL=F': { price: 98.14, previousClose: 98.54, changePercent: -0.41, changeAmount: -0.40, currency: 'USD' },
-    'NG=F': { price: 2.97, previousClose: 3.06, changePercent: -2.94, changeAmount: -0.09, currency: 'USD' },
-    'HG=F': { price: 6.61, previousClose: 6.58, changePercent: 0.52, changeAmount: 0.03, currency: 'USD' },
+    'BZ=F': { price: 83.04, previousClose: 90.18, changePercent: -7.92, changeAmount: -7.14, currency: 'USD' },
+    'GC=F': { price: 3743.70, previousClose: 3745.80, changePercent: -0.06, changeAmount: -2.10, currency: 'USD' },
+    'SI=F': { price: 43.68, previousClose: 43.90, changePercent: -0.50, changeAmount: -0.22, currency: 'USD' },
+    'PAXG-USD': { price: 3745.00, previousClose: 3745.00, changePercent: 0, changeAmount: 0, currency: 'USD' },
+    'CL=F': { price: 77.20, previousClose: 81.91, changePercent: -5.75, changeAmount: -4.71, currency: 'USD' },
+    'NG=F': { price: 3.97, previousClose: 3.97, changePercent: -0.08, changeAmount: 0, currency: 'USD' },
+    'HG=F': { price: 5.46, previousClose: 5.47, changePercent: -0.20, changeAmount: -0.01, currency: 'USD' },
+    'CHF=X': { price: 0.8580, previousClose: 0.8580, changePercent: 0, changeAmount: 0, currency: 'CHF' },
+    'USDCHF=X': { price: 0.8580, previousClose: 0.8580, changePercent: 0, changeAmount: 0, currency: 'CHF' },
     'CHFGBP=X': { price: 0.9088, previousClose: 0.9081, changePercent: 0.08, changeAmount: 0.0007, currency: 'GBP' },
     'GBPCHF=X': { price: 1.1003, previousClose: 1.0994, changePercent: 0.08, changeAmount: 0.0009, currency: 'CHF' },
     'CHFEUR=X': { price: 1.0789, previousClose: 1.0779, changePercent: 0.09, changeAmount: 0.0010, currency: 'EUR' },
@@ -590,6 +682,26 @@ export function MarketOverviewPage() {
         });
     };
 
+    // External manual refresh counter to also trigger Ampel & 1W Rohstoffe-Radar
+    const [manualRefreshTick, setManualRefreshTick] = useState(0);
+
+    // Commodity Radar collapse state
+    const [isCommodityRadarCollapsed, setIsCommodityRadarCollapsed] = useState(() => {
+        try {
+            return localStorage.getItem('portfolio_commodity_radar_collapsed') === 'true';
+        } catch {
+            return false;
+        }
+    });
+
+    const toggleCommodityRadarCollapsed = () => {
+        setIsCommodityRadarCollapsed(prev => {
+            const next = !prev;
+            try { localStorage.setItem('portfolio_commodity_radar_collapsed', String(next)); } catch {}
+            return next;
+        });
+    };
+
     // Radar market phase timing
     const marketPhase = useMemo(() => {
         const now = new Date();
@@ -627,12 +739,127 @@ export function MarketOverviewPage() {
     const ymQuote = quotes['YM=F'] || DEFAULT_FALLBACK_QUOTES['YM=F'];
     const btcQuote = quotes['BTC-CHF'] || quotes['BTC-USD'] || DEFAULT_FALLBACK_QUOTES['BTC-CHF'];
     const goldQuote = quotes['GC=F'] || DEFAULT_FALLBACK_QUOTES['GC=F'];
+    const silverQuote = quotes['SI=F'] || DEFAULT_FALLBACK_QUOTES['SI=F'];
+    const paxgQuote = quotes['PAXG-USD'] || DEFAULT_FALLBACK_QUOTES['PAXG-USD'];
+    const brentQuote = quotes['BZ=F'] || DEFAULT_FALLBACK_QUOTES['BZ=F'];
+    const usdChfQuote = quotes['CHF=X'] || quotes['USDCHF=X'] || DEFAULT_FALLBACK_QUOTES['CHF=X'];
 
     const avgFuturesChange = useMemo(() => {
         const nqPct = nqQuote?.changePercent ?? 0;
         const esPct = esQuote?.changePercent ?? 0;
         return (nqPct + esPct) / 2;
     }, [nqQuote, esQuote]);
+
+    // Commodity Radar 1W weekly series state (cached for instant render)
+    const [commodityWeekly, setCommodityWeekly] = useState<Record<string, CommodityWeeklySeries>>(() => {
+        try {
+            const raw = localStorage.getItem('portfolio_commodity_radar_1w');
+            if (raw) return JSON.parse(raw);
+        } catch {
+            // ignore cache parse errors
+        }
+        return {};
+    });
+
+    const fetchCommodityWeekly = useCallback(async () => {
+        try {
+            const entries = await Promise.all(
+                COMMODITY_RADAR_SYMBOLS.map(async (sym) => {
+                    try {
+                        const history = await fetchStockHistory(sym, '1W');
+                        const valid = (history?.data || [])
+                            .map((pt) => pt?.value)
+                            .filter((v): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0);
+                        if (valid.length >= 2) {
+                            return [sym, {
+                                points: downsampleSeries(valid, 44),
+                                startPrice: valid[0],
+                                endPrice: valid[valid.length - 1],
+                                updatedAt: new Date().toISOString()
+                            }] as const;
+                        }
+                    } catch {
+                        // ignore single symbol failure
+                    }
+                    return null;
+                })
+            );
+            const nextMap: Record<string, CommodityWeeklySeries> = {};
+            for (const entry of entries) {
+                if (entry) nextMap[entry[0]] = entry[1];
+            }
+            if (Object.keys(nextMap).length > 0) {
+                setCommodityWeekly(prev => {
+                    const merged = { ...prev, ...nextMap };
+                    try {
+                        localStorage.setItem('portfolio_commodity_radar_1w', JSON.stringify(merged));
+                    } catch {
+                        // ignore storage errors
+                    }
+                    return merged;
+                });
+            }
+        } catch {
+            // ignore batch errors
+        }
+    }, []);
+
+    useEffect(() => {
+        if (activeFilter !== 'commodities') return;
+        fetchCommodityWeekly();
+        const timer = setInterval(() => {
+            fetchCommodityWeekly();
+        }, 5 * 60 * 1000);
+        return () => clearInterval(timer);
+    }, [activeFilter, fetchCommodityWeekly]);
+
+    const getCommodityWeeklyMetrics = useCallback((sym: string, fallbackQuote: MarketQuoteData | undefined) => {
+        const series = commodityWeekly[sym];
+        const livePrice = fallbackQuote?.price && fallbackQuote.price > 0
+            ? fallbackQuote.price
+            : (series?.endPrice || 0);
+        if (series && series.startPrice > 0 && livePrice > 0) {
+            const changeAmount = livePrice - series.startPrice;
+            const changePercent = (changeAmount / series.startPrice) * 100;
+            const sparkPoints = series.points.length >= 2
+                ? [...series.points.slice(0, -1), livePrice]
+                : series.points;
+            return {
+                price: livePrice,
+                changeAmount,
+                changePercent,
+                points: sparkPoints,
+                periodLabel: '1W'
+            };
+        }
+        return {
+            price: livePrice,
+            changeAmount: fallbackQuote?.changeAmount ?? 0,
+            changePercent: fallbackQuote?.changePercent ?? 0,
+            points: [] as number[],
+            periodLabel: sym === 'PAXG-USD' ? '24h' : '1W'
+        };
+    }, [commodityWeekly]);
+
+    const goldWeekly = useMemo(() => getCommodityWeeklyMetrics('GC=F', goldQuote), [getCommodityWeeklyMetrics, goldQuote]);
+    const silverWeekly = useMemo(() => getCommodityWeeklyMetrics('SI=F', silverQuote), [getCommodityWeeklyMetrics, silverQuote]);
+    const paxgWeekly = useMemo(() => getCommodityWeeklyMetrics('PAXG-USD', paxgQuote), [getCommodityWeeklyMetrics, paxgQuote]);
+    const brentWeekly = useMemo(() => getCommodityWeeklyMetrics('BZ=F', brentQuote), [getCommodityWeeklyMetrics, brentQuote]);
+    const usdChfWeekly = useMemo(() => getCommodityWeeklyMetrics('CHF=X', usdChfQuote), [getCommodityWeeklyMetrics, usdChfQuote]);
+
+    const avgMetalsChange = useMemo(() => {
+        return (goldWeekly.changePercent + silverWeekly.changePercent) / 2;
+    }, [goldWeekly.changePercent, silverWeekly.changePercent]);
+
+    const commodityPhaseHint = useMemo(() => {
+        if (marketPhase.status === 'weekend') {
+            return '1W-Wochenverlauf · COMEX & NYMEX öffnen So 24:00 MEZ · Gold 24/7 PAXG handelt durchgehend';
+        }
+        if (marketPhase.status === 'early') {
+            return '1W-Wochenverlauf · Asien & COMEX-Futures im Handel · vor SIX-Start 09:00 Uhr';
+        }
+        return '1W-Wochenverlauf · 23h Rohstoff-Futures & Devisen im Handel';
+    }, [marketPhase.status]);
 
     // Keep quotes in ref to avoid infinite re-render loops in fetchQuotes
     const quotesRef = useRef(quotes);
@@ -763,14 +990,43 @@ export function MarketOverviewPage() {
             console.warn('Currency live fetch fallback skipped:', e);
         }
 
-        // 2b. Fetch live Cryptos via CoinGecko public API (Supports CHF & USD natively without CORS block on GitHub Pages!)
+        // 2b. Fetch live Cryptos & 24/7 Pax Gold via CoinGecko public API (Supports CHF & USD natively without CORS block on GitHub Pages!)
         try {
-            const hasCrypto = items.some(i => i.category === 'crypto' || i.symbol.startsWith('BTC') || i.symbol.startsWith('ETH') || i.symbol.startsWith('SOL'));
-            if (hasCrypto) {
-                const cgRes = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,solana&vs_currencies=chf,usd&include_24hr_change=true');
+            const shouldFetchCoinGecko = true;
+            if (shouldFetchCoinGecko) {
+                const cgRes = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,solana,pax-gold&vs_currencies=chf,usd&include_24hr_change=true');
                 if (cgRes.ok) {
                     const cg = await cgRes.json();
                     const nowIso = new Date().toISOString();
+
+                    if (cg['pax-gold']) {
+                        if (cg['pax-gold'].usd !== undefined) {
+                            const price = cg['pax-gold'].usd;
+                            const changePct = cg['pax-gold'].usd_24h_change || 0;
+                            const prev = price / (1 + changePct / 100);
+                            newQuotes['PAXG-USD'] = {
+                                price,
+                                previousClose: prev,
+                                changePercent: changePct,
+                                changeAmount: price - prev,
+                                currency: 'USD',
+                                lastUpdated: nowIso
+                            };
+                        }
+                        if (cg['pax-gold'].chf !== undefined) {
+                            const price = cg['pax-gold'].chf;
+                            const changePct = cg['pax-gold'].chf_24h_change || 0;
+                            const prev = price / (1 + changePct / 100);
+                            newQuotes['PAXG-CHF'] = {
+                                price,
+                                previousClose: prev,
+                                changePercent: changePct,
+                                changeAmount: price - prev,
+                                currency: 'CHF',
+                                lastUpdated: nowIso
+                            };
+                        }
+                    }
 
                     if (cg.bitcoin) {
                         if (cg.bitcoin.chf !== undefined) {
@@ -865,6 +1121,7 @@ export function MarketOverviewPage() {
         }
 
         // 3. Try batch query via local Yahoo API proxy (Works in local dev server / localhost / PC)
+        let yahooBatchSucceeded = false;
         try {
             const symList = Array.from(new Set([
                 ...items.map(i => i.symbol),
@@ -873,12 +1130,18 @@ export function MarketOverviewPage() {
                 'ES=F',
                 'YM=F',
                 'GC=F',
+                'SI=F',
+                'BZ=F',
+                'CL=F',
+                'HG=F',
+                'CHF=X',
                 '2559.T'
             ]));
             const res = await fetch(`/api/yahoo-quote?symbol=${symList.join(',')}&_=${Date.now()}`);
             if (res.ok) {
                 const json = await res.json();
                 const results = json.quoteResponse?.result || [];
+                if (results.length > 0) yahooBatchSucceeded = true;
                 for (const r of results) {
                     if (r && r.symbol && r.regularMarketPrice !== undefined) {
                         let price = r.regularMarketPrice;
@@ -917,6 +1180,32 @@ export function MarketOverviewPage() {
             }
         } catch {
             // Handled gracefully: offline / GitHub Pages
+        }
+
+        // 3b. Fallback via CORS-safe Yahoo quote helper for GitHub Pages / mobile
+        if (!yahooBatchSucceeded) {
+            try {
+                const fallbackSyms = ['NQ=F', 'ES=F', 'YM=F', 'GC=F', 'SI=F', 'BZ=F', 'CL=F', 'HG=F', 'CHF=X'];
+                const fetched = await fetchStockQuotes(fallbackSyms);
+                const nowIso = new Date().toISOString();
+                for (const [sym, q] of Object.entries(fetched)) {
+                    if (q && q.price > 0) {
+                        const prev = q.previousClose && q.previousClose > 0 ? q.previousClose : q.price;
+                        const changeAmount = q.price - prev;
+                        const changePercent = prev > 0 ? (changeAmount / prev) * 100 : 0;
+                        newQuotes[sym] = {
+                            price: q.price,
+                            previousClose: prev,
+                            changePercent,
+                            changeAmount,
+                            currency: q.currency || (sym === 'CHF=X' ? 'CHF' : 'USD'),
+                            lastUpdated: nowIso
+                        };
+                    }
+                }
+            } catch {
+                // ignore fallback errors
+            }
         }
 
         // 4. Merge with existing quotes so no item ever vanishes or flickers
@@ -1328,10 +1617,18 @@ export function MarketOverviewPage() {
 
                                 {/* Refresh Button */}
                                 <button
-                                    onClick={fetchQuotes}
+                                    onClick={() => {
+                                        fetchQuotes();
+                                        if (activeFilter === 'commodities') {
+                                            fetchCommodityWeekly();
+                                        }
+                                        if (activeFilter === 'commodities' || activeFilter === 'ampel') {
+                                            setManualRefreshTick(t => t + 1);
+                                        }
+                                    }}
                                     disabled={loading}
-                                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-card hover:bg-muted border border-border text-xs font-semibold text-foreground transition-all shadow-xs shrink-0"
-                                    title="Kurse jetzt aktualisieren"
+                                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-card hover:bg-muted border border-border text-xs font-semibold text-foreground transition-all shadow-xs shrink-0 cursor-pointer"
+                                    title="Kurse und Ampel jetzt aktualisieren"
                                 >
                                     <RefreshCw className={cn("size-3.5 shrink-0", loading && "animate-spin text-primary")} />
                                     <span className="hidden sm:inline">Aktualisieren</span>
@@ -1638,18 +1935,206 @@ export function MarketOverviewPage() {
                     </div>
                 )}
 
+                {/* Rohstoffe Wochenstart- & Nacht-Radar */}
+                {activeFilter === 'commodities' && (
+                    <div className="bg-slate-200/70 dark:bg-card/75 border border-slate-300 dark:border-slate-700/80 rounded-2xl p-3 sm:p-3.5 shadow-xs backdrop-blur-sm transition-all">
+                        <div
+                            className="flex items-center justify-between gap-2 cursor-pointer select-none"
+                            onClick={toggleCommodityRadarCollapsed}
+                        >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                                <div className="size-8 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 border border-amber-500/30 shadow-2xs">
+                                    <Zap className="size-4" />
+                                </div>
+                                <div className="min-w-0">
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                        <h2 className="text-sm sm:text-base font-bold text-foreground tracking-tight leading-tight">
+                                            Rohstoffe Wochenstart- & Nacht-Radar
+                                        </h2>
+                                        <span className={cn("h-6 px-2.5 py-0 text-xs font-bold rounded-full border leading-normal inline-flex items-center gap-1.5 whitespace-nowrap", marketPhase.badgeClass)}>
+                                            <span className="size-1.5 rounded-full bg-current animate-pulse" />
+                                            {marketPhase.label}
+                                        </span>
+                                        <InfoHelp
+                                            title="Rohstoffe Wochenstart- & Nacht-Radar"
+                                            items={[
+                                                {
+                                                    term: "Was zeigt dieses Radar?",
+                                                    text: "Das Rohstoffe-Radar zeigt den 1-Wochen-Kursverlauf mit Mini-Chart für die wichtigsten Terminmärkte und das 24/7-Gold-Barometer – als direkte Ergänzung zu den täglichen Rohstoff-Kacheln darunter."
+                                                },
+                                                {
+                                                    term: "Wann handeln Gold, Silber und Öl?",
+                                                    text: "Die Terminmärkte COMEX und NYMEX öffnen am Sonntag um 24:00 Uhr MEZ – exakt 9 Stunden vor der SIX in Zürich – und handeln anschliessend 23 Stunden pro Tag durchgehend bis Freitag 23:00 Uhr MEZ."
+                                                },
+                                                {
+                                                    term: "Gold 24/7 · PAXG als Wochenend-Barometer",
+                                                    text: "Pax Gold ist 1 zu 1 mit physischem Gold hinterlegt und handelt wie Bitcoin auch am Samstag und Sonntag rund um die Uhr. Bei Wochenend-Nachrichten oder Krisen zeigt Gold 24/7 sofort die erste Richtung – noch bevor die COMEX öffnet."
+                                                },
+                                                {
+                                                    term: "Brent Öl · Geopolitik & Inflation",
+                                                    text: "Stark steigende Ölpreise am Wochenstart signalisieren oft geopolitische Spannungen oder Inflationsdruck, was sowohl Gold als sicheren Hafen als auch die US-Zinsen bewegt."
+                                                },
+                                                {
+                                                    term: "US-Dollar · USD / CHF für Schweizer ETFs",
+                                                    text: "Rohstoffe handeln weltweit in USD, Schweizer ETFs wie ZSIL.SW oder ZGLD.SW aber in CHF. Ein steigender US-Dollar gegenüber dem Franken stützt den CHF-Kurs zusätzlich, ein fallender Dollar bremst den Franken-Preis."
+                                                }
+                                            ]}
+                                        />
+                                    </div>
+                                    <p className="text-xs text-slate-600 dark:text-slate-400 truncate hidden sm:block mt-0.5">
+                                        {commodityPhaseHint}
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className="flex items-center gap-2 shrink-0">
+                                <div className={cn(
+                                    "h-7 px-2.5 py-0 rounded-xl text-xs font-bold border inline-flex items-center gap-1.5 leading-normal shadow-2xs whitespace-nowrap tabular-nums",
+                                    avgMetalsChange >= 0
+                                        ? "bg-emerald-100/90 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-300 dark:border-emerald-500/25"
+                                        : "bg-rose-100/90 dark:bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-300 dark:border-rose-500/25"
+                                )}>
+                                    {avgMetalsChange >= 0 ? <TrendingUp className="size-3.5 stroke-[2.5]" /> : <TrendingDown className="size-3.5 stroke-[2.5]" />}
+                                    <span>Edelmetalle 1W {avgMetalsChange >= 0 ? '+' : ''}{formatNumber(avgMetalsChange, 2)} %</span>
+                                </div>
+
+                                <button
+                                    type="button"
+                                    onClick={(e) => { e.stopPropagation(); toggleCommodityRadarCollapsed(); }}
+                                    className="h-7 w-7 inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700/80 bg-white/80 dark:bg-slate-800/70 hover:bg-muted text-muted-foreground transition-colors cursor-pointer"
+                                    aria-label={isCommodityRadarCollapsed ? "Rohstoffe-Radar ausklappen" : "Rohstoffe-Radar einklappen"}
+                                >
+                                    {isCommodityRadarCollapsed ? <ChevronDown className="size-4" /> : <ChevronUp className="size-4" />}
+                                </button>
+                            </div>
+                        </div>
+
+                        {!isCommodityRadarCollapsed && (
+                            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 mt-3 pt-3 border-t border-slate-300/80 dark:border-slate-700/70">
+                                {[
+                                    {
+                                        symbol: 'GC=F',
+                                        label: 'Gold Future',
+                                        navName: 'Gold Future',
+                                        currency: 'USD',
+                                        decimals: 2,
+                                        metrics: goldWeekly,
+                                        liveDot: false,
+                                        spanLast: false
+                                    },
+                                    {
+                                        symbol: 'SI=F',
+                                        label: 'Silber Future',
+                                        navName: 'Silber Future',
+                                        currency: 'USD',
+                                        decimals: 2,
+                                        metrics: silverWeekly,
+                                        liveDot: false,
+                                        spanLast: false
+                                    },
+                                    {
+                                        symbol: 'PAXG-USD',
+                                        label: 'Gold 24/7 · PAXG',
+                                        navName: 'Gold 24/7 PAXG',
+                                        currency: 'USD',
+                                        decimals: 2,
+                                        metrics: paxgWeekly,
+                                        liveDot: true,
+                                        spanLast: false
+                                    },
+                                    {
+                                        symbol: 'BZ=F',
+                                        label: 'Brent Öl Future',
+                                        navName: 'Brent Öl Future',
+                                        currency: 'USD',
+                                        decimals: 2,
+                                        metrics: brentWeekly,
+                                        liveDot: false,
+                                        spanLast: false
+                                    },
+                                    {
+                                        symbol: 'CHF=X',
+                                        label: 'USD / CHF',
+                                        navName: 'USD / CHF',
+                                        currency: 'CHF',
+                                        decimals: 4,
+                                        metrics: usdChfWeekly,
+                                        liveDot: false,
+                                        spanLast: true
+                                    }
+                                ].map((card) => {
+                                    const isPos = card.metrics.changePercent >= 0;
+                                    const safeGradId = `cmd-spark-${card.symbol.replace(/[^a-zA-Z0-9]/g, '')}`;
+                                    return (
+                                        <button
+                                            key={card.symbol}
+                                            type="button"
+                                            onClick={() => navigate(`/stock/${encodeURIComponent(card.symbol)}?from=market-overview&tab=commodities&name=${encodeURIComponent(card.navName)}&currency=${card.currency}`)}
+                                            className={cn(
+                                                "text-left bg-white dark:bg-[#162136] border border-slate-300 dark:border-slate-700/80 rounded-xl p-3 shadow-xs hover:border-blue-400 dark:hover:border-slate-500 transition-all flex flex-col justify-between min-w-0 cursor-pointer",
+                                                card.spanLast && "col-span-2 sm:col-span-1"
+                                            )}
+                                        >
+                                            <div className="flex items-center justify-between gap-1">
+                                                <span className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 font-semibold truncate inline-flex items-center gap-1.5">
+                                                    {card.liveDot && <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />}
+                                                    <span className="truncate">{card.label}</span>
+                                                </span>
+                                                <span className="font-mono text-xs font-semibold px-1.5 py-0.5 rounded shrink-0 border text-slate-600 dark:text-slate-400 bg-slate-100 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700/70">
+                                                    {card.currency}
+                                                </span>
+                                            </div>
+                                            <div className="flex items-center justify-between gap-2 my-1.5">
+                                                <div className="text-xl lg:text-2xl font-bold tracking-tight text-foreground tabular-nums leading-none">
+                                                    {formatNumber(card.metrics.price, card.decimals)}
+                                                </div>
+                                                <WeeklySparkline
+                                                    points={card.metrics.points}
+                                                    isPositive={isPos}
+                                                    gradId={safeGradId}
+                                                />
+                                            </div>
+                                            <div className="flex items-center justify-between gap-2">
+                                                <span className={cn(
+                                                    "inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-xs font-bold tabular-nums leading-normal",
+                                                    isPos
+                                                        ? "bg-emerald-100 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                                                        : "bg-rose-100 dark:bg-rose-500/15 text-rose-700 dark:text-rose-400"
+                                                )}>
+                                                    <span className="opacity-75 font-semibold">{card.metrics.periodLabel}</span>
+                                                    <span>{isPos ? '+' : ''}{formatNumber(card.metrics.changePercent, 2)} %</span>
+                                                </span>
+                                                <span className={cn(
+                                                    "text-xs font-semibold tabular-nums whitespace-nowrap",
+                                                    isPos
+                                                        ? "text-emerald-700 dark:text-emerald-400"
+                                                        : "text-rose-700 dark:text-rose-400"
+                                                )}>
+                                                    {card.metrics.changeAmount >= 0 ? '+' : ''}{formatNumber(card.metrics.changeAmount, card.decimals)} {card.currency}
+                                                </span>
+                                            </div>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
+                )}
+
                 {/* Edelmetall-Ampel (Gold / Silber & Minen nach 4-Ampel-System) */}
                 {activeFilter === 'commodities' && (
                     <PreciousMetalsAmpelCard
                         variant="embedded"
                         returnTab="commodities"
                         onOpenFullTab={() => handleTabChange('ampel')}
+                        refreshSignal={manualRefreshTick}
                     />
                 )}
                 {activeFilter === 'ampel' && (
                     <PreciousMetalsAmpelCard
                         variant="full"
                         returnTab="ampel"
+                        refreshSignal={manualRefreshTick}
                     />
                 )}
 

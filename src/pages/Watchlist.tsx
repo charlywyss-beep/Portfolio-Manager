@@ -7,11 +7,11 @@ import { useCurrencyFormatter } from '../utils/currency';
 
 import { getCurrentDividendPeriod, translateFrequency } from '../utils/dividend';
 import { LandscapeBackButton } from '../components/LandscapeBackButton';
-import { Eye, Plus, Trash2, Edit, ShoppingBag, RefreshCw, TrendingUp, ChevronRight, ChevronLeft, PieChart, Trophy, Clock, ArrowUpDown, ClipboardList, Star } from 'lucide-react';
+import { Eye, Plus, Trash2, Edit, ShoppingBag, RefreshCw, TrendingUp, ChevronRight, ChevronLeft, PieChart, Trophy, Clock, ArrowUpDown, ClipboardList, Star, Gem, Coins } from 'lucide-react';
 
 import { Logo } from '../components/Logo';
 import { cn } from '../utils';
-import { estimateMarketState } from '../utils/market';
+import { estimateMarketState, isPreciousMetalAsset, isSpotCryptoSymbol } from '../utils/market';
 import { translateSector } from '../utils/sectorTranslation';
 import { isEtfAsset } from '../utils/fairValue';
 
@@ -425,12 +425,16 @@ export function Watchlist() {
         });
     }, [baseStocks, sortConfig]);
 
-    // Split into sections (Stocks vs ETFs); keep owned & unowned together in custom watchlists
-    const allStocks = watchlistStocks.filter(s => !s.type || s.type === 'stock');
-    const allEtfs = watchlistStocks.filter(s => s.type === 'etf');
+    // Split into sections: Aktien, ETFs, Gold / Silber, Krypto
+    const allMetals = watchlistStocks.filter(s => isPreciousMetalAsset(s));
+    const allCryptos = watchlistStocks.filter(s => !isPreciousMetalAsset(s) && isSpotCryptoSymbol(s.symbol));
+    const allEtfs = watchlistStocks.filter(s => !isPreciousMetalAsset(s) && !isSpotCryptoSymbol(s.symbol) && s.type === 'etf');
+    const allStocks = watchlistStocks.filter(s => !isPreciousMetalAsset(s) && !isSpotCryptoSymbol(s.symbol) && (!s.type || s.type === 'stock'));
 
     const ownedStocks = allStocks.filter(s => directOwnedStockIds.has(String(s.id)));
     const ownedEtfs = allEtfs.filter(s => directOwnedStockIds.has(String(s.id)));
+    const ownedMetals = allMetals.filter(s => directOwnedStockIds.has(String(s.id)));
+    const ownedCryptos = allCryptos.filter(s => directOwnedStockIds.has(String(s.id)));
 
     // Unified Timer Tracking (v3.12.70): Replaced local interval with dependency on global refreshTick
 
@@ -468,34 +472,68 @@ export function Watchlist() {
     };
 
     const isEtfList = activeWatchlist?.name?.toLowerCase().includes('etf') ?? false;
+    const isMetalList = /(gold|silber|silver|edelmetall)/i.test(activeWatchlist?.name || '');
+    const isCryptoList = /(krypto|crypto|bitcoin|btc|eth)/i.test(activeWatchlist?.name || '');
 
     const subTabs: Array<{ id: string; label: string; count: number; icon: any; stocks: Stock[] }> = (() => {
         if (activeWatchlistId === 'owned') {
             return [
                 { id: 'owned-stocks', label: 'Aktien', count: ownedStocks.length, icon: ShoppingBag, stocks: ownedStocks },
-                { id: 'owned-etfs', label: 'ETFs', count: ownedEtfs.length, icon: PieChart, stocks: ownedEtfs }
+                { id: 'owned-etfs', label: 'ETFs', count: ownedEtfs.length, icon: PieChart, stocks: ownedEtfs },
+                ...(ownedMetals.length > 0 ? [{ id: 'owned-metals', label: 'Gold / Silber', count: ownedMetals.length, icon: Gem, stocks: ownedMetals }] : []),
+                ...(ownedCryptos.length > 0 ? [{ id: 'owned-cryptos', label: 'Krypto', count: ownedCryptos.length, icon: Coins, stocks: ownedCryptos }] : [])
             ];
         }
         if (activeWatchlistId === 'orders') {
-            const tabs = [
-                { id: 'orders-stocks', label: 'Aktien', count: allStocks.length, icon: ShoppingBag, stocks: allStocks }
-            ];
+            const tabs: Array<{ id: string; label: string; count: number; icon: any; stocks: Stock[] }> = [];
+            if (allStocks.length > 0 || (allEtfs.length === 0 && allMetals.length === 0 && allCryptos.length === 0)) {
+                tabs.push({ id: 'orders-stocks', label: 'Aktien', count: allStocks.length, icon: ShoppingBag, stocks: allStocks });
+            }
             if (allEtfs.length > 0) {
                 tabs.push({ id: 'orders-etfs', label: 'ETFs', count: allEtfs.length, icon: PieChart, stocks: allEtfs });
+            }
+            if (allMetals.length > 0) {
+                tabs.push({ id: 'orders-metals', label: 'Gold / Silber', count: allMetals.length, icon: Gem, stocks: allMetals });
+            }
+            if (allCryptos.length > 0) {
+                tabs.push({ id: 'orders-cryptos', label: 'Krypto', count: allCryptos.length, icon: Coins, stocks: allCryptos });
             }
             return tabs;
         }
         const stockTab = { id: 'all-stocks', label: 'Aktien', count: allStocks.length, icon: ShoppingBag, stocks: allStocks };
         const etfTab = { id: 'all-etfs', label: 'ETFs', count: allEtfs.length, icon: PieChart, stocks: allEtfs };
-        if (isEtfList) {
+        const metalTab = { id: 'all-metals', label: 'Gold / Silber', count: allMetals.length, icon: Gem, stocks: allMetals };
+        const cryptoTab = { id: 'all-cryptos', label: 'Krypto', count: allCryptos.length, icon: Coins, stocks: allCryptos };
+
+        if (isMetalList) {
             return [
-                ...(allEtfs.length > 0 || allStocks.length === 0 ? [etfTab] : []),
+                metalTab,
+                ...(allEtfs.length > 0 ? [etfTab] : []),
+                ...(allStocks.length > 0 ? [stockTab] : []),
+                ...(allCryptos.length > 0 ? [cryptoTab] : [])
+            ];
+        }
+        if (isCryptoList) {
+            return [
+                cryptoTab,
+                ...(allMetals.length > 0 ? [metalTab] : []),
+                ...(allEtfs.length > 0 ? [etfTab] : []),
                 ...(allStocks.length > 0 ? [stockTab] : [])
             ];
         }
+        if (isEtfList) {
+            return [
+                ...(allEtfs.length > 0 || (allStocks.length === 0 && allMetals.length === 0) ? [etfTab] : []),
+                ...(allMetals.length > 0 ? [metalTab] : []),
+                ...(allStocks.length > 0 ? [stockTab] : []),
+                ...(allCryptos.length > 0 ? [cryptoTab] : [])
+            ];
+        }
         return [
-            ...(allStocks.length > 0 || allEtfs.length === 0 ? [stockTab] : []),
-            ...(allEtfs.length > 0 ? [etfTab] : [])
+            ...(allStocks.length > 0 || (allEtfs.length === 0 && allMetals.length === 0 && allCryptos.length === 0) ? [stockTab] : []),
+            ...(allEtfs.length > 0 ? [etfTab] : []),
+            ...(allMetals.length > 0 ? [metalTab] : []),
+            ...(allCryptos.length > 0 ? [cryptoTab] : [])
         ];
     })();
 
@@ -793,9 +831,16 @@ export function Watchlist() {
                 })}
                 <button
                     onClick={() => {
-                        navigate('/calculator?mode=new&from=watchlist');
+                        const addType = (isMetalList || activeSubTab.includes('metal'))
+                            ? '&type=metal'
+                            : (isCryptoList || activeSubTab.includes('crypto'))
+                                ? '&type=crypto'
+                                : (isEtfList || activeSubTab.includes('etf'))
+                                    ? '&type=etf'
+                                    : '';
+                        navigate(`/calculator?mode=new${addType}&from=watchlist`);
                     }}
-                    className="ml-auto flex items-center justify-center gap-2 bg-primary text-primary-foreground px-3.5 py-1.5 rounded-lg text-xs md:text-sm hover:bg-primary/90 transition-colors font-semibold border border-primary shadow-sm whitespace-nowrap shrink-0 iphone-subtab-right"
+                    className="ml-auto flex items-center justify-center gap-2 bg-primary text-primary-foreground px-3.5 py-1.5 rounded-lg text-xs md:text-sm hover:bg-primary/90 transition-colors font-semibold border border-primary shadow-sm whitespace-nowrap shrink-0 cursor-pointer iphone-subtab-right"
                 >
                     <Plus className="size-4 shrink-0" />
                     <span>Hinzufügen</span>

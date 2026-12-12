@@ -4,6 +4,7 @@ import { X, Check, Rocket, Calendar, ShieldCheck, Building2 } from 'lucide-react
 import { Logo } from './Logo';
 import { useExchangeRates } from '../context/ExchangeRateContext';
 import { usePortfolio } from '../context/PortfolioContext';
+import { buildSortedBrokerList } from '../utils/brokerFees';
 import type { OrderBookEntry, ExecuteOrderParams } from '../types';
 
 interface ExecuteOrderModalProps {
@@ -22,29 +23,10 @@ export function ExecuteOrderModal({ isOpen, onClose, order, onExecute }: Execute
     const isForeign = currency !== 'CHF';
     const isAlreadyExecuted = order?.status === 'executed';
 
-    // Collect broker suggestions from positions & common Swiss brokers
+    // Collect broker suggestions from positions & common Swiss brokers (sorted A-Z)
     const brokerOptions = useMemo(() => {
-        const list = [
-            'Swissquote',
-            'Saxo Bank',
-            'Interactive Brokers',
-            'Kraken',
-            'Relai',
-            'Bitvavo',
-            'Coinbase',
-            'SwissBorg',
-            'PostFinance',
-            'UBS',
-            'Raiffeisen',
-            'Zürcher Kantonalbank',
-            'Neon',
-            'Trade Republic',
-            'DEGIRO'
-        ];
-        (positions || []).forEach(p => {
-            if (p.broker && !list.includes(p.broker)) list.push(p.broker);
-        });
-        return list;
+        const extras = (positions || []).map(p => p.broker);
+        return buildSortedBrokerList(extras);
     }, [positions]);
 
     // Form states (broker starts EMPTY "")

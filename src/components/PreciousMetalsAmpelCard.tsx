@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback, type ReactNode } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
     Activity,
@@ -41,6 +41,35 @@ interface PreciousMetalsAmpelCardProps {
     variant?: 'embedded' | 'full';
     returnTab?: string;
     onOpenFullTab?: () => void;
+    refreshSignal?: number;
+}
+
+interface AmpelAutoRefreshConfig {
+    intervalMs: number | null;
+    shortLabel: string;
+}
+
+function getAmpelAutoRefreshConfig(now: Date = new Date()): AmpelAutoRefreshConfig {
+    const day = now.getDay(); // 0 = So, 6 = Sa
+    if (day === 0 || day === 6) {
+        return {
+            intervalMs: null,
+            shortLabel: 'Wochenend-Pause'
+        };
+    }
+    const totalMinutes = now.getHours() * 60 + now.getMinutes();
+    // US-Hauptbörse 15:30 bis 22:15 Uhr MEZ/MESZ: alle 15 Min.
+    if (totalMinutes >= 15 * 60 + 30 && totalMinutes <= 22 * 60 + 15) {
+        return {
+            intervalMs: 15 * 60 * 1000,
+            shortLabel: 'Auto 15 Min.'
+        };
+    }
+    // Übrige Werktagszeit: alle 60 Min.
+    return {
+        intervalMs: 60 * 60 * 1000,
+        shortLabel: 'Auto 60 Min.'
+    };
 }
 
 const TOOLBAR_BTN_BASE =
@@ -738,7 +767,8 @@ function SplitChartTooltip({
 export function PreciousMetalsAmpelCard({
     variant = 'embedded',
     returnTab = 'commodities',
-    onOpenFullTab
+    onOpenFullTab,
+    refreshSignal = 0
 }: PreciousMetalsAmpelCardProps) {
     const navigate = useNavigate();
     const isFull = variant === 'full';
@@ -795,6 +825,9 @@ export function PreciousMetalsAmpelCard({
         });
     };
 
+    const [autoRefreshLabel, setAutoRefreshLabel] = useState<string>(() => getAmpelAutoRefreshConfig().shortLabel);
+    const lastFetchedAtRef = useRef<number>(0);
+
     const fetchAmpel = useCallback(async (targetMetal: MetalMode, forceRefresh = false) => {
         setLoading(true);
         setError(null);
@@ -803,6 +836,8 @@ export function PreciousMetalsAmpelCard({
             if (res.signals.length === 0) {
                 setError('Marktdaten für die Edelmetall-Ampel konnten aktuell nicht geladen werden.');
             }
+            lastFetchedAtRef.current = Date.now();
+            setAutoRefreshLabel(getAmpelAutoRefreshConfig().shortLabel);
             setSnapshot(res);
         } catch {
             setError('Fehler beim Laden der Edelmetall-Ampel.');
@@ -813,6 +848,55 @@ export function PreciousMetalsAmpelCard({
 
     useEffect(() => {
         fetchAmpel(metal, false);
+    }, [metal, fetchAmpel]);
+
+    // Externe Aktualisierung über Haupt-Button der Marktübersicht
+    const prevRefreshSignalRef = useRef<number>(refreshSignal);
+    useEffect(() => {
+        if (refreshSignal > 0 && refreshSignal !== prevRefreshSignalRef.current) {
+            prevRefreshSignalRef.current = refreshSignal;
+            fetchAmpel(metal, true);
+        }
+    }, [refreshSignal, metal, fetchAmpel]);
+
+    // Phasenabhängiger Auto-Refresh: 15 Min. US-Zeit, 60 Min. übrige Werktagszeit, Pause am Wochenende
+    useEffect(() => {
+        let timeoutId: ReturnType<typeof setTimeout> | null = null;
+        let cancelled = false;
+
+        const scheduleNext = () => {
+            if (cancelled) return;
+            const cfg = getAmpelAutoRefreshConfig();
+            setAutoRefreshLabel(cfg.shortLabel);
+            // Am Wochenende alle 30 Min. nur lokal prüfen, ob bereits Montag ist – ohne Yahoo abzufragen
+            const delayMs = cfg.intervalMs ?? 30 * 60 * 1000;
+            timeoutId = setTimeout(() => {
+                if (cancelled) return;
+                const currentCfg = getAmpelAutoRefreshConfig();
+                setAutoRefreshLabel(currentCfg.shortLabel);
+                if (currentCfg.intervalMs !== null && document.visibilityState === 'visible') {
+                    fetchAmpel(metal, true);
+                }
+                scheduleNext();
+            }, delayMs);
+        };
+
+        const handleVisibilityChange = () => {
+            if (document.visibilityState !== 'visible') return;
+            const cfg = getAmpelAutoRefreshConfig();
+            setAutoRefreshLabel(cfg.shortLabel);
+            if (cfg.intervalMs !== null && Date.now() - lastFetchedAtRef.current >= cfg.intervalMs) {
+                fetchAmpel(metal, true);
+            }
+        };
+
+        scheduleNext();
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+        return () => {
+            cancelled = true;
+            if (timeoutId) clearTimeout(timeoutId);
+            document.removeEventListener('visibilitychange', handleVisibilityChange);
+        };
     }, [metal, fetchAmpel]);
 
     const activeSignal: AmpelSignalResult | null = useMemo(() => {
@@ -1129,14 +1213,15 @@ export function PreciousMetalsAmpelCard({
 
                             {snapshot && (
                                 <span
-                                    className={cn(
-                                        'h-7 px-2.5 rounded-lg border text-xs font-bold leading-normal inline-flex items-center gap-1.5 tabular-nums',
-                                        overallTheme.badge
-                                    )}
+                                    className="h-7 px-2.5 rounded-lg border border-slate-300 dark:border-slate-700/80 bg-white dark:bg-slate-900/80 text-xs font-bold leading-normal inline-flex items-center gap-1.5 tabular-nums whitespace-nowrap"
                                 >
                                     <span className={cn('size-2 rounded-full shrink-0', overallTheme.dotBg)} />
-                                    <span>
-                                        {snapshot.counts.green} Grün · {snapshot.counts.yellow} Gelb · {snapshot.counts.red} Rot
+                                    <span className="inline-flex items-center gap-1">
+                                        <span className="text-emerald-700 dark:text-emerald-400">{snapshot.counts.green} Grün</span>
+                                        <span className="text-slate-400 dark:text-slate-500">·</span>
+                                        <span className="text-amber-600 dark:text-amber-400">{snapshot.counts.yellow} Gelb</span>
+                                        <span className="text-slate-400 dark:text-slate-500">·</span>
+                                        <span className="text-rose-700 dark:text-rose-400">{snapshot.counts.red} Rot</span>
                                     </span>
                                 </span>
                             )}
@@ -1177,7 +1262,7 @@ export function PreciousMetalsAmpelCard({
 
                             {isFull && snapshot?.fetchedAt && (
                                 <span className="text-xs text-slate-600 dark:text-muted-foreground hidden xl:inline tabular-nums">
-                                    Stand {formatShortTime(snapshot.fetchedAt)}
+                                    Stand {formatShortTime(snapshot.fetchedAt)} · {autoRefreshLabel}
                                 </span>
                             )}
                         </div>
@@ -1185,7 +1270,7 @@ export function PreciousMetalsAmpelCard({
                         {!isFull && (
                             <p className="text-xs text-slate-600 dark:text-muted-foreground mt-0.5 truncate">
                                 4-Ampel-System für Dollar, US 10J Zinsen, Minen-Stärke &amp; Junior-Hebel
-                                {snapshot?.fetchedAt ? ` · Stand ${formatShortTime(snapshot.fetchedAt)}` : ''}
+                                {snapshot?.fetchedAt ? ` · Stand ${formatShortTime(snapshot.fetchedAt)} · ${autoRefreshLabel}` : ''}
                             </p>
                         )}
                     </div>
@@ -1547,7 +1632,10 @@ export function PreciousMetalsAmpelCard({
                                                                         <button
                                                                             type="button"
                                                                             onClick={() => openSeasonality(q.symbol)}
-                                                                            className={cn(TOOLBAR_BTN_BASE, TOOLBAR_BTN_INACTIVE, 'px-2')}
+                                                                            className={cn(
+                                                                                TOOLBAR_BTN_BASE,
+                                                                                'px-2 bg-gradient-to-br from-violet-500/15 to-purple-500/20 hover:from-violet-500/25 hover:to-purple-500/30 text-violet-700 dark:text-violet-400 border-violet-300 dark:border-violet-500/40 shadow-2xs'
+                                                                            )}
                                                                             title={`Saisonalität für ${q.label} öffnen`}
                                                                         >
                                                                             <BarChart2 className="size-3.5" />
@@ -1719,7 +1807,10 @@ export function PreciousMetalsAmpelCard({
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => openSeasonality(q.symbol)}
-                                                                    className={cn(TOOLBAR_BTN_BASE, TOOLBAR_BTN_INACTIVE, 'px-2')}
+                                                                    className={cn(
+                                                                        TOOLBAR_BTN_BASE,
+                                                                        'px-2 bg-gradient-to-br from-violet-500/15 to-purple-500/20 hover:from-violet-500/25 hover:to-purple-500/30 text-violet-700 dark:text-violet-400 border-violet-300 dark:border-violet-500/40 shadow-2xs'
+                                                                    )}
                                                                     title={`Saisonalität für ${q.label} öffnen`}
                                                                 >
                                                                     <BarChart2 className="size-3.5" />

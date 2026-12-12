@@ -67,7 +67,7 @@ interface PortfolioContextType {
         simSymbol: string;
         simIsin: string;
         simCurrency: string;
-        simType: 'stock' | 'etf' | 'crypto';
+        simType: 'stock' | 'etf' | 'metal' | 'crypto';
         simSector: string;
         simValor: string;
         simBroker?: string;

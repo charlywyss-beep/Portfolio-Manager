@@ -8,7 +8,9 @@ import type { Stock, Purchase, Currency } from '../types';
 
 import { DecimalInput } from './DecimalInput';
 import { Logo } from './Logo';
+import { BrokerCombobox } from './BrokerCombobox';
 import { useCurrencyFormatter, convertToCHF } from '../utils/currency';
+import { buildSortedBrokerList } from '../utils/brokerFees';
 
 interface EditPositionModalProps {
     isOpen: boolean;
@@ -61,25 +63,10 @@ export function EditPositionModal({ isOpen, onClose, position, onUpdate, onDelet
     const [manualDate, setManualDate] = useState(position.buyDate ? new Date(position.buyDate).toISOString().split('T')[0] : '');
 
     const brokerSuggestions = useMemo(() => {
-        const set = new Set<string>([
-            'Swissquote',
-            'Saxo Bank',
-            'Interactive Brokers',
-            'Kraken',
-            'Relai',
-            'Bitvavo',
-            'Coinbase',
-            'SwissBorg',
-            'UBS',
-            'PostFinance',
-            'Raiffeisen',
-            'Zürcher Kantonalbank',
-            'Trade Republic',
-            'DEGIRO'
-        ]);
-        (positions || []).forEach(p => { if (p.broker) set.add(p.broker); });
-        (fixedDeposits || []).forEach(fd => { if (fd.bankName) set.add(fd.bankName); });
-        return Array.from(set);
+        const extras: Array<string | undefined> = [];
+        (positions || []).forEach(p => { if (p.broker) extras.push(p.broker); });
+        (fixedDeposits || []).forEach(fd => { if (fd.bankName) extras.push(fd.bankName); });
+        return buildSortedBrokerList(extras);
     }, [positions, fixedDeposits]);
 
     // Scale Helpers: Storage (Pence) <-> UI (Pounds)
@@ -367,22 +354,16 @@ export function EditPositionModal({ isOpen, onClose, position, onUpdate, onDelet
                                     <Landmark className="size-4" />
                                 </div>
                                 <label className="text-xs font-semibold text-foreground whitespace-nowrap">Bank / Broker:</label>
-                                <div className="relative flex-1">
-                                    <input
-                                        id="position-broker-input"
-                                        type="text"
-                                        list="broker-list-options"
-                                        value={broker}
-                                        onChange={(e) => setBroker(e.target.value)}
-                                        placeholder="z.B. Swissquote, Saxo, UBS, PostFinance..."
-                                        className="w-full px-3 py-1.5 text-xs rounded-lg bg-background border border-input focus:outline-none focus:ring-2 focus:ring-primary/20 text-foreground placeholder:text-muted-foreground/50 transition-all font-medium"
-                                    />
-                                    <datalist id="broker-list-options">
-                                        {brokerSuggestions.map((b) => (
-                                            <option key={b} value={b} />
-                                        ))}
-                                    </datalist>
-                                </div>
+                                <BrokerCombobox
+                                    id="position-broker-input"
+                                    value={broker}
+                                    options={brokerSuggestions}
+                                    onChange={setBroker}
+                                    placeholder="z.B. Bank Cler, Cash, Swissquote, UBS..."
+                                    showTariffHint={false}
+                                    dropdownAlign="left"
+                                    className="flex-1"
+                                />
                             </div>
                             {broker && (
                                 <div className="text-xs text-muted-foreground hidden sm:flex items-center gap-1.5">

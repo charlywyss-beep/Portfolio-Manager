@@ -79,6 +79,70 @@ export function isSpotCryptoSymbol(sym: string): boolean {
     );
 }
 
+const PRECIOUS_METAL_SYMBOLS = new Set([
+    'GC=F', 'SI=F', 'PL=F', 'PA=F',
+    'PAXG-USD', 'PAXG-CHF', 'XAUT-USD',
+    'ZGLD.SW', 'ZGLDUS.SW', 'ZGLDEU.SW', 'ZGLDGB.SW',
+    'ZSIL.SW', 'ZSILUS.SW', 'ZSILEU.SW',
+    'ZPLA.SW', 'ZPAL.SW',
+    'JBGOCA.SW', 'JBSICA.SW', 'CSGOLD.SW', 'CSSILV.SW',
+    'AUCHAH.SW', 'AGCHAH.SW', 'AUUSI.SW', 'AGUSI.SW',
+    'GLD', 'GLDM', 'IAU', 'SGOL', 'PHYS', 'BAR',
+    'SLV', 'SIVR', 'PSLV',
+    'GDX', 'GDXJ', 'SIL', 'SILJ', 'RING', 'SGDM',
+    '4GLD.DE', 'EWG2.DE', 'PHAU.L', 'PHAG.L', 'SGLD.L', 'SSLN.L', 'IGLN.L'
+]);
+
+/** Erkennt Gold-, Silber-, Platin-, Palladium-ETFs, Futures, Spot-Token und Edelmetall-Minen */
+export function isPreciousMetalAsset(asset: { symbol?: string; name?: string; sector?: string } | null | undefined): boolean {
+    if (!asset) return false;
+    const sym = (asset.symbol || '').trim().toUpperCase();
+    if (sym && PRECIOUS_METAL_SYMBOLS.has(sym)) return true;
+
+    const sector = (asset.sector || '').trim().toLowerCase();
+    if (sector.includes('edelmetall') || sector.includes('gold') || sector.includes('silber') || sector.includes('precious')) {
+        return true;
+    }
+
+    const name = (asset.name || '').trim().toLowerCase();
+    if (!name || name.includes('goldman')) return false;
+    return /\b(gold|silber|silver|edelmetall|edelmetalle|goldminen|silberminen|goldpreis|silberpreis|xetra-gold|euwax gold|pax gold|platin|platinum|palladium)\b/i.test(name);
+}
+
+export interface PreciousMetalPreset {
+    label: string;
+    name: string;
+    symbol: string;
+    currency: 'CHF' | 'USD';
+    isin?: string;
+    assetType: 'etf' | 'stock';
+}
+
+export const PRECIOUS_METAL_QUICK_PRESETS: PreciousMetalPreset[] = [
+    { label: 'Gold ETF · ZGLD.SW', name: 'Swisscanto Gold ETF', symbol: 'ZGLD.SW', currency: 'CHF', isin: 'CH0139101593', assetType: 'etf' },
+    { label: 'Silber ETF · ZSIL.SW', name: 'Silber Swisscanto ETF', symbol: 'ZSIL.SW', currency: 'CHF', isin: 'CH0183135976', assetType: 'etf' },
+    { label: 'Gold Spot · GC=F', name: 'Gold Spot', symbol: 'GC=F', currency: 'USD', assetType: 'etf' },
+    { label: 'Silber Spot · SI=F', name: 'Silber Spot', symbol: 'SI=F', currency: 'USD', assetType: 'etf' },
+    { label: 'Goldminen · GDX', name: 'Goldminen ETF', symbol: 'GDX', currency: 'USD', assetType: 'etf' },
+    { label: 'Silberminen · SIL', name: 'Silberminen ETF', symbol: 'SIL', currency: 'USD', assetType: 'etf' }
+];
+
+export interface CryptoQuickPreset {
+    label: string;
+    name: string;
+    symbol: string;
+    currency: 'CHF' | 'USD';
+}
+
+export const CRYPTO_QUICK_PRESETS: CryptoQuickPreset[] = [
+    { label: 'Bitcoin · BTC-CHF', name: 'Bitcoin CHF', symbol: 'BTC-CHF', currency: 'CHF' },
+    { label: 'Bitcoin · BTC-USD', name: 'Bitcoin USD', symbol: 'BTC-USD', currency: 'USD' },
+    { label: 'Ethereum · ETH-CHF', name: 'Ethereum CHF', symbol: 'ETH-CHF', currency: 'CHF' },
+    { label: 'Ethereum · ETH-USD', name: 'Ethereum USD', symbol: 'ETH-USD', currency: 'USD' },
+    { label: 'Solana · SOL-CHF', name: 'Solana CHF', symbol: 'SOL-CHF', currency: 'CHF' },
+    { label: 'Solana · SOL-USD', name: 'Solana USD', symbol: 'SOL-USD', currency: 'USD' }
+];
+
 export function estimateMarketState(symbol: string, currency: string, now: Date = new Date()): MarketState {
     const sym = (symbol || '').toUpperCase();
     const curr = (currency || '').toUpperCase();

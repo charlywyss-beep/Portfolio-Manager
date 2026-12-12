@@ -5,6 +5,8 @@ import { X, Search, Trash2, ClipboardList, CheckCircle2, Clock, AlertCircle, Cal
 import { usePortfolio } from '../context/PortfolioContext';
 import { useExchangeRates } from '../context/ExchangeRateContext';
 import { convertToCHF } from '../utils/currency';
+import { calculateOrderFeesCHF } from '../utils/brokerFees';
+import { isSpotCryptoSymbol } from '../utils/market';
 import { Logo } from './Logo';
 import { ExecuteOrderModal } from './ExecuteOrderModal';
 import { cn } from '../utils';
@@ -94,7 +96,23 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
             }
         }
         const newVolumeCHF = order.currency === 'CHF' ? newVolumeNative : newVolumeNative * fxRate;
-        const feesCHF = Number.isFinite(order.totalFeesCHF) ? order.totalFeesCHF : 0;
+        const orderIsCrypto = isSpotCryptoSymbol(order.stockSymbol || '');
+        const defaultStamp = orderIsCrypto
+            ? 0
+            : (order.currency === 'GBP' || (order.stockSymbol || '').toUpperCase().endsWith('.L') || (order.stockIsin || '').toUpperCase().startsWith('GB'))
+                ? 0.65
+                : (order.currency && order.currency !== 'CHF')
+                    ? 0.15
+                    : 0.075;
+        const recomputedFees = calculateOrderFeesCHF(newVolumeCHF, {
+            broker: order.executedBroker || order.broker,
+            feesConfig: order.feesConfig,
+            isCrypto: orderIsCrypto,
+            defaultStampDuty: defaultStamp
+        });
+        const feesCHF = recomputedFees
+            ? recomputedFees.totalFeesCHF
+            : (Number.isFinite(order.totalFeesCHF) ? order.totalFeesCHF : 0);
         const newTotalCHF = order.mode === 'buy'
             ? newVolumeCHF + feesCHF
             : Math.max(0, newVolumeCHF - feesCHF);
@@ -106,6 +124,13 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
             validUntil: reactivateValidUntil,
             volumeNative: Number(newVolumeNative.toFixed(2)),
             volumeCHF: Number(newVolumeCHF.toFixed(2)),
+            totalFeesCHF: Number(feesCHF.toFixed(2)),
+            ...(recomputedFees?.feesConfig ? {
+                feesConfig: {
+                    ...order.feesConfig,
+                    ...recomputedFees.feesConfig
+                }
+            } : {}),
             totalInvestOrProceedsCHF: Number(newTotalCHF.toFixed(2)),
             executedAt: undefined,
             executedPrice: undefined,
