@@ -6,9 +6,11 @@ import { useMemo, useState, useEffect, Fragment, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, ReferenceLine, ReferenceDot } from 'recharts';
 import { useCurrencyFormatter } from '../utils/currency';
-import { Ruler, X, ArrowLeft, ArrowLeftRight, ArrowUpRight, Maximize2, Minimize2, HelpCircle, ShieldCheck, Sparkles, TriangleAlert, Sliders, RefreshCw, GitCompareArrows, Loader2, Check, Bell, BellRing } from 'lucide-react';
+import { Ruler, X, ArrowLeft, ArrowLeftRight, ArrowUpRight, Maximize2, Minimize2, HelpCircle, ShieldCheck, Sparkles, TriangleAlert, Sliders, RefreshCw, GitCompareArrows, Loader2, Check, Bell, BellRing, TrendingUp } from 'lucide-react';
 import { cn } from '../utils';
-import { type TimeRange, type ChartDataPoint, fetchStockHistory } from '../services/yahoo-finance';
+import { type TimeRange, type ChartDataPoint, fetchStockHistory, fetchHistoricalDividendChartData, type HistoricalDividendChartData } from '../services/yahoo-finance';
+import { buildDividendFairValueModel, evaluateDividendFairValueAtDate, evaluateFairValueSpread, evaluateDividendEntryScore } from '../utils/dividendFairValue';
+import { buildDividendFairValueGuideHeader, DIVIDEND_FAIR_VALUE_RICH_GUIDE_ITEMS } from './DividendFairValueGuide';
 import { useExchangeRates } from '../context/ExchangeRateContext';
 import { usePortfolio } from '../context/PortfolioContext';
 import type { StockPriceAlert } from '../types';
@@ -267,6 +269,7 @@ export function formatRangeLabel(range: string): string {
     if (range === '1Y') return '1J';
     if (range === '3Y') return '3J';
     if (range === '5Y') return '5J';
+    if (range === '10Y') return '10J';
     if (range === 'BUY') return 'Seit Kauf';
     return range;
 }
@@ -330,6 +333,7 @@ interface PriceHistoryChartProps {
     onToggleValuationMode?: () => void;
     stockName?: string;
     stockSymbol?: string;
+    knownDividendYieldPct?: number;
     stockLogoUrl?: string;
     stockDate?: string;
     onRefresh?: () => void;
@@ -387,6 +391,7 @@ export function PriceHistoryChart({
     onToggleValuationMode,
     stockName,
     stockSymbol,
+    knownDividendYieldPct,
     stockLogoUrl,
     stockDate,
     onRefresh,
@@ -436,15 +441,92 @@ export function PriceHistoryChart({
         date: string;
         value: number;
         sma200?: number | null;
-    sma50?: number | null;
+        sma50?: number | null;
         session?: 'pre' | 'regular' | 'post';
         plotValue?: number | null;
         comparePlotValue?: number | null;
         compareRawValue?: number | null;
         compareSession?: 'pre' | 'regular' | 'post';
         compareDate?: string | null;
+        divFairValue?: number | null;
+        divFairValueLow?: number | null;
+        divFairValueHigh?: number | null;
+        divYieldPct?: number | null;
+        divGapPct?: number | null;
+        annualDiv?: number | null;
     } | null>(null);
     const [selectedExtremum, setSelectedExtremum] = useState<'high' | 'low' | null>(null);
+
+    // Historischer Dividenden-Fair-Value (10J Kurve + ±25 %-Band)
+    const isNonDividendInstrument = useMemo(() => {
+        const s = (stockSymbol || '').trim().toUpperCase();
+        if (!s) return true;
+        if (s.startsWith('^') || s.includes('=')) return true;
+        if (/^(BTC|ETH|SOL|XRP|ADA|DOGE|LTC|DOT|AVAX|LINK|BNB|PAXG)[-.]/.test(s)) return true;
+        if (/^(ZGLD|ZSIL|CSGOLD|CSSIL|JBGOLD|SLV|GLD|SGOL|SIVR|IAU|XAU|XAG)(\.|$)/.test(s)) return true;
+        return false;
+    }, [stockSymbol]);
+    const isBelowMinDivYield = typeof knownDividendYieldPct === 'number' && Number.isFinite(knownDividendYieldPct) && knownDividendYieldPct < 2;
+    const [showDivFairValue, setShowDivFairValue] = useState(false);
+    const [showDivFairValueBand, setShowDivFairValueBand] = useState(true);
+    const [showFairValueSpreadMeasure, setShowFairValueSpreadMeasure] = useState(true);
+    const [divFvWindowYears, setDivFvWindowYears] = useState<5 | 10>(10);
+    const [divFvRawData, setDivFvRawData] = useState<HistoricalDividendChartData | null>(null);
+    const [divFvLoading, setDivFvLoading] = useState(false);
+    const [divFvError, setDivFvError] = useState<string | null>(null);
+    const [divFvUnavailable, setDivFvUnavailable] = useState(false);
+
+    useEffect(() => {
+        setShowDivFairValue(false);
+        setShowDivFairValueBand(true);
+        setDivFvRawData(null);
+        setDivFvLoading(false);
+        setDivFvError(null);
+        setDivFvUnavailable(false);
+    }, [stockSymbol]);
+
+    useEffect(() => {
+        if (!showDivFairValue || !stockSymbol || isNonDividendInstrument) return;
+        if (divFvRawData && divFvRawData.symbol.toUpperCase() === stockSymbol.trim().toUpperCase()) return;
+
+        let cancelled = false;
+        setDivFvLoading(true);
+        setDivFvError(null);
+
+        fetchHistoricalDividendChartData(stockSymbol).then((res) => {
+            if (cancelled) return;
+            setDivFvLoading(false);
+            const testModel = buildDividendFairValueModel(res, { windowYears: 10, currentPrice });
+            if (!res || !testModel) {
+                setDivFvRawData(null);
+                setDivFvUnavailable(true);
+                setDivFvError('Keine Dividenden-Historie für diesen Titel verfügbar');
+                setShowDivFairValue(false);
+                return;
+            }
+            if (testModel.currentYieldPct < 2) {
+                setDivFvRawData(null);
+                setDivFvUnavailable(true);
+                setDivFvError(`Akt. Div.-Rendite ${testModel.currentYieldPct.toFixed(2)} % liegt unter 2 % – hier das Gewinn-Modell nutzen`);
+                setShowDivFairValue(false);
+                return;
+            }
+            setDivFvRawData(res);
+            setDivFvUnavailable(false);
+            // Bei extrem schwankenden Zyklikern (z. B. Öl-Sonderdividenden) das ±25 %-Band standardmässig ausblenden,
+            // damit die steilen Sprünge den Chart nicht unnötig unruhig machen
+            if (testModel.isVolatileDividend) {
+                setShowDivFairValueBand(false);
+            }
+        }).catch(() => {
+            if (cancelled) return;
+            setDivFvLoading(false);
+            setDivFvError('Dividenden-Historie konnte nicht geladen werden');
+            setShowDivFairValue(false);
+        });
+
+        return () => { cancelled = true; };
+    }, [showDivFairValue, stockSymbol, isNonDividendInstrument, divFvRawData, currentPrice]);
 
     // Chart Overlay Comparison State (Variante 1: 1-Chart Normalized % Overlay)
     const { stocks: portfolioStocks, positions: portfolioPositions } = usePortfolio();
@@ -623,6 +705,7 @@ export function PriceHistoryChart({
         setIsMeasureMode(false);
         setMeasurePoints([]);
         setShowFibonacci(false);
+        setShowDivFairValue(false);
         setSelectedExtremum(null);
     };
 
@@ -705,6 +788,8 @@ export function PriceHistoryChart({
     const { formatCurrency } = useCurrencyFormatter();
 
     const handleRangeChange = (range: TimeRange) => {
+        if (range === '5Y') setDivFvWindowYears(5);
+        else if (range === '10Y') setDivFvWindowYears(10);
         if (onRangeChange) onRangeChange(range);
     };
 
@@ -747,6 +832,7 @@ export function PriceHistoryChart({
             case '1Y': days = 365; intervalHours = 24; break;
             case '3Y': days = 365 * 3; intervalHours = 24 * 3; break;
             case '5Y': days = 365 * 5; intervalHours = 24 * 7; break; // Weekly
+            case '10Y': days = 365 * 10; intervalHours = 24 * 7; break; // Weekly
         }
 
         // Generate mock data backwards from today
@@ -974,6 +1060,26 @@ export function PriceHistoryChart({
         return targetDate.toLocaleDateString('de-CH', { day: '2-digit', month: '2-digit', year: '2-digit' });
     }, [stockDate, quoteDate, historyData, data, isMarketOpen]);
 
+    const divFairValueModel = useMemo(
+        () => buildDividendFairValueModel(divFvRawData, { windowYears: divFvWindowYears, currentPrice }),
+        [divFvRawData, divFvWindowYears, currentPrice]
+    );
+    const isDivFairValueActive = Boolean(
+        showDivFairValue &&
+        !compareTarget &&
+        divFairValueModel &&
+        !['1D', '1W', '1M'].includes(selectedRange)
+    );
+
+    // Pre-evaluate Dividend Fair Value curve points aligned to `data` so domain & displayData stay 100 % in sync
+    const divFairValuePoints = useMemo(() => {
+        if (!isDivFairValueActive || !divFairValueModel || data.length === 0) return null;
+        return data.map((pt) => {
+            const ms = new Date(pt.date).getTime();
+            return evaluateDividendFairValueAtDate(divFairValueModel, ms, pt.value, conversionRate);
+        });
+    }, [isDivFairValueActive, divFairValueModel, data, conversionRate]);
+
     // Calculate Min/Max for the current range
     const prices = data.map(d => d.value);
     const minPrice = prices.length > 0 ? Math.min(...prices) : 0;
@@ -982,6 +1088,39 @@ export function PriceHistoryChart({
     // Calculate Domain
     let calcMin = minPrice;
     let calcMax = maxPrice;
+
+    // Expand domain cleanly for the current Dividend Fair Value & normal curve range,
+    // without letting extreme historical windfall spikes (e.g. Petrobras 2022) crush the actual stock price chart
+    if (isDivFairValueActive && divFairValuePoints && maxPrice > 0) {
+        const currentDivFvDisplay = (divFairValueModel?.currentFairValue || 0) * conversionRate;
+        const capMax = Math.max(maxPrice * 1.45, currentDivFvDisplay * 1.35);
+        const capMin = Math.max(0, Math.min(minPrice, currentDivFvDisplay > 0 ? currentDivFvDisplay * 0.72 : minPrice) * 0.85);
+        for (const p of divFairValuePoints) {
+            if (p.divFairValue && p.divFairValue > 0) {
+                if (p.divFairValue >= capMin) {
+                    calcMin = Math.min(calcMin, p.divFairValue);
+                }
+                if (p.divFairValue <= capMax) {
+                    calcMax = Math.max(calcMax, p.divFairValue);
+                } else {
+                    calcMax = Math.max(calcMax, capMax);
+                }
+            }
+            if (showDivFairValueBand) {
+                if (p.divFairValueLow && p.divFairValueLow > 0 && p.divFairValueLow >= capMin) {
+                    calcMin = Math.min(calcMin, p.divFairValueLow);
+                }
+                if (p.divFairValueHigh && p.divFairValueHigh > 0 && p.divFairValueHigh <= capMax) {
+                    calcMax = Math.max(calcMax, p.divFairValueHigh);
+                }
+            }
+        }
+        // Always include the current right-edge Fair Value & optional ±25 % endpoints cleanly
+        if (currentDivFvDisplay > 0) {
+            calcMin = Math.min(calcMin, showDivFairValueBand ? currentDivFvDisplay * 0.75 : currentDivFvDisplay);
+            calcMax = Math.max(calcMax, showDivFairValueBand ? currentDivFvDisplay * 1.25 : currentDivFvDisplay);
+        }
+    }
 
     // Smart Scaling for 'Seit Kauf':
     // Only expand to show purchasePrice if it doesn't compress the data too much.
@@ -1004,11 +1143,11 @@ export function PriceHistoryChart({
     // On 1D (Tagesverlauf) and 1W (Wochenverlauf), keep the Y-axis tightly zoomed to the actual price range so short-term movements are clearly visible (like Yahoo Finance 1T / 5T).
     // On longer timeframes (1M+), expand domain to accommodate active strategy lines so they remain visible.
     if (selectedRange !== '1D' && selectedRange !== '1W') {
-        if (effectiveZone1Price && effectiveZone1Price > 0) {
+        if (!isDivFairValueActive && effectiveZone1Price && effectiveZone1Price > 0) {
             calcMin = Math.min(calcMin, effectiveZone1Price);
             calcMax = Math.max(calcMax, effectiveZone1Price);
         }
-        if (effectiveBuyLimit && effectiveBuyLimit > 0) {
+        if (!isDivFairValueActive && effectiveBuyLimit && effectiveBuyLimit > 0) {
             calcMin = Math.min(calcMin, effectiveBuyLimit);
             calcMax = Math.max(calcMax, effectiveBuyLimit);
         }
@@ -1018,7 +1157,7 @@ export function PriceHistoryChart({
                 calcMax = Math.max(calcMax, alert.effectivePrice);
             }
         }
-        if (effectiveModelBuyPrice && effectiveModelBuyPrice > 0) {
+        if (!isDivFairValueActive && effectiveModelBuyPrice && effectiveModelBuyPrice > 0) {
             calcMin = Math.min(calcMin, effectiveModelBuyPrice);
             calcMax = Math.max(calcMax, effectiveModelBuyPrice);
         }
@@ -1216,19 +1355,22 @@ export function PriceHistoryChart({
 
     // Filter display data based on selectedRange (Client-Side Slicing)
     const displayData = useMemo(() => {
-        let displayPoints = [...data];
-
-        // Merge SMA
-        if (sma200Data) {
-            const smaMap = new Map(sma200Data.map(s => [s.date, s.value]));
-            return displayPoints.map(p => ({
+        const smaMap = sma200Data ? new Map(sma200Data.map(s => [s.date, s.value])) : null;
+        return data.map((p, idx) => {
+            const dfv = divFairValuePoints?.[idx];
+            return {
                 ...p,
-                sma200: smaMap.has(p.date) ? (smaMap.get(p.date) ?? null) : null,
-                sma50: sma50Map && sma50Map.has(p.date) ? (sma50Map.get(p.date) ?? null) : null
-            }));
-        }
-        return displayPoints;
-    }, [data, selectedRange, sma200Data, sma50Map]);
+                sma200: smaMap && smaMap.has(p.date) ? (smaMap.get(p.date) ?? null) : (p.sma200 ?? null),
+                sma50: sma50Map && sma50Map.has(p.date) ? (sma50Map.get(p.date) ?? null) : (p.sma50 ?? null),
+                divFairValue: dfv?.divFairValue ?? null,
+                divFairValueLow: dfv?.divFairValueLow ?? null,
+                divFairValueHigh: dfv?.divFairValueHigh ?? null,
+                divYieldPct: dfv?.divYieldPct ?? null,
+                divGapPct: dfv?.divGapPct ?? null,
+                annualDiv: dfv?.annualDiv ?? null
+            };
+        });
+    }, [data, sma200Data, sma50Map, divFairValuePoints]);
 
     const hasPre = useMemo(() => (displayData || []).some(p => p.session === 'pre'), [displayData]);
     const hasPost = useMemo(() => (displayData || []).some(p => p.session === 'post'), [displayData]);
@@ -1301,12 +1443,29 @@ export function PriceHistoryChart({
         };
 
         pushIfVisible('purchase', effectivePurchasePrice);
-        pushIfVisible('buyLimit', effectiveBuyLimit);
-        if (effectiveModelBuyPrice && (!effectiveBuyLimit || Math.abs(effectiveModelBuyPrice - effectiveBuyLimit) > 0.05)) {
+        if (!isDivFairValueActive) {
+            pushIfVisible('buyLimit', effectiveBuyLimit);
+        }
+        if (!isDivFairValueActive && effectiveModelBuyPrice && (!effectiveBuyLimit || Math.abs(effectiveModelBuyPrice - effectiveBuyLimit) > 0.05)) {
             pushIfVisible('modelBuy', effectiveModelBuyPrice);
         }
-        pushIfVisible('zone1', zone1Shown);
+        if (!isDivFairValueActive) {
+            pushIfVisible('zone1', zone1Shown);
+        } else {
+            const lastDivEntry = [...displayData].reverse().find(p => typeof p.divFairValue === 'number' && p.divFairValue > 0);
+            if (lastDivEntry) {
+                pushIfVisible('divFv', lastDivEntry.divFairValue);
+                if (showDivFairValueBand) {
+                    pushIfVisible('divFvHigh', lastDivEntry.divFairValueHigh);
+                    pushIfVisible('divFvLow', lastDivEntry.divFairValueLow);
+                }
+            }
+        }
         pushIfVisible('fairValue', effectiveFairValue);
+        const lastLivePrice = displayData.length > 0 ? displayData[displayData.length - 1]?.value : undefined;
+        if (!compareTarget && typeof lastLivePrice === 'number' && lastLivePrice > 0) {
+            pushIfVisible('livePrice', lastLivePrice);
+        }
         if (selectedRange === '1D' && showPrePost && effectiveExtendedHours?.price) {
             pushIfVisible('extended', effectiveExtendedHours.price);
         }
@@ -1372,7 +1531,11 @@ export function PriceHistoryChart({
         showPrePost,
         effectiveExtendedHours,
         effectiveSellLimit,
-        effectivePriceAlerts
+        effectivePriceAlerts,
+        isDivFairValueActive,
+        showDivFairValueBand,
+        displayData,
+        compareTarget
     ]);
 
     const totalDurationDays = useMemo(() => {
@@ -1720,6 +1883,13 @@ export function PriceHistoryChart({
                             date: tp.date,
                             value: lastPrimaryItem.value,
                             sma200: null,
+                            sma50: null,
+                            divFairValue: null,
+                            divFairValueLow: null,
+                            divFairValueHigh: null,
+                            divYieldPct: null,
+                            divGapPct: null,
+                            annualDiv: null,
                             plotValue: null,
                             comparePlotValue,
                             compareRawValue: tp.value,
@@ -2077,7 +2247,11 @@ export function PriceHistoryChart({
         showPrePost,
         effectiveExtendedHours,
         effectiveSellLimit,
-        effectivePriceAlerts
+        effectivePriceAlerts,
+        isDivFairValueActive,
+        showDivFairValueBand,
+        displayData,
+        compareTarget
     ]);
 
     const measureBannerElement = isMeasureMode ? (
@@ -2945,7 +3119,7 @@ export function PriceHistoryChart({
                         <div className="flex flex-wrap items-center gap-2 gap-y-1.5 w-full">
                             {/* Group 1: Time range segmented bar ('Seit Kauf' als Platzhalter sichtbar, aber nur bei Bestands-Titeln anklickbar) */}
                             <div className="flex w-full sm:w-auto bg-muted/50 p-0.5 rounded-lg items-center gap-0.5 overflow-x-auto scroller-none shrink-0">
-                                {(['1D', '1W', '1M', '3M', '6M', '1Y', '3Y', '5Y', 'BUY'] as TimeRange[]).map((range) => {
+                                {(['1D', '1W', '1M', '3M', '6M', '1Y', '3Y', '5Y', '10Y', 'BUY'] as TimeRange[]).map((range) => {
                                     const isBuyDisabled = range === 'BUY' && !(positionShares && positionShares > 0);
                                     return (
                                         <button
@@ -3044,8 +3218,9 @@ export function PriceHistoryChart({
                                                 const next = !prev;
                                                 if (next) {
                                                     handleClearCompare();
+                                                    setShowDivFairValue(false);
                                                     if (!isFullscreen) handleToggleFullscreen();
-                                                    if (selectedRange !== '1Y' && selectedRange !== '3Y' && selectedRange !== '5Y') {
+                                                    if (selectedRange !== '1Y' && selectedRange !== '3Y' && selectedRange !== '5Y' && selectedRange !== '10Y') {
                                                         handleRangeChange('1Y');
                                                     }
                                                 }
@@ -3117,11 +3292,87 @@ export function PriceHistoryChart({
                                                         ? 'Risiko C'
                                                         : 'Manuell'}
                                         </span>
-                                        <span className="text-[10px] font-bold leading-none sm:hidden">
+                                        <span className="text-xs font-bold leading-normal sm:hidden">
                                             {valuationMode === 'conservative' ? 'A' : valuationMode === 'quality' ? 'B' : valuationMode === 'risk' ? 'C' : 'Manuell'}
                                         </span>
                                     </button>
                                 )}
+                                <div className="inline-flex items-center gap-1 shrink-0">
+                                    {(() => {
+                                        const isDivBtnDisabled = isNonDividendInstrument || isBelowMinDivYield || divFvUnavailable;
+                                        return (
+                                            <button
+                                                type="button"
+                                                disabled={isDivBtnDisabled}
+                                                onClick={() => {
+                                                    if (isDivBtnDisabled) return;
+                                                    setShowDivFairValue((prev) => {
+                                                        const next = !prev;
+                                                        if (next) {
+                                                            handleClearCompare();
+                                                            setShowFibonacci(false);
+                                                            setDivFvError(null);
+                                                            if (['1D', '1W', '1M', '3M', '6M'].includes(selectedRange)) {
+                                                                setDivFvWindowYears(10);
+                                                                handleRangeChange('10Y');
+                                                            } else if (selectedRange === '5Y') {
+                                                                setDivFvWindowYears(5);
+                                                            } else if (selectedRange === '10Y') {
+                                                                setDivFvWindowYears(10);
+                                                            }
+                                                        }
+                                                        return next;
+                                                    });
+                                                }}
+                                                className={cn(
+                                                    toolbarToggleClass,
+                                                    isDivBtnDisabled
+                                                        ? "bg-muted/30 text-muted-foreground/50 border-slate-300/60 dark:border-slate-700/60 opacity-50 cursor-not-allowed shadow-none"
+                                                        : showDivFairValue
+                                                            ? "bg-violet-500/20 dark:bg-violet-500/25 text-violet-700 dark:text-violet-300 border-violet-400 dark:border-violet-400/70 hover:bg-violet-500/30"
+                                                            : "bg-violet-50 dark:bg-violet-900/15 text-violet-600 dark:text-violet-400 border-violet-200 dark:border-violet-500/40 hover:bg-violet-100 dark:hover:bg-violet-900/25"
+                                                )}
+                                                title={
+                                                    isBelowMinDivYield
+                                                        ? 'Erst ab 2 % Dividendenrendite sinnvoll – hier das Gewinn-Modell nutzen'
+                                                        : isDivBtnDisabled
+                                                            ? 'Nur für Dividenden-Aktien und ausschüttende ETFs ab 2 % Rendite verfügbar'
+                                                            : showDivFairValue
+                                                                ? 'Historische Fairer-Wert-Kurve ausblenden'
+                                                                : 'Historische Fairer-Wert-Kurve auf Dividenden-Basis über 10 Jahre einblenden'
+                                                }
+                                            >
+                                                {divFvLoading ? (
+                                                    <Loader2 className="size-3.5 shrink-0 animate-spin" />
+                                                ) : (
+                                                    <TrendingUp className="size-3.5 shrink-0" />
+                                                )}
+                                                <span className="text-xs font-bold leading-normal">Fairer Wert</span>
+                                            </button>
+                                        );
+                                    })()}
+                                    <InfoHelp
+                                        title="Fairer Wert · Historische Dividenden-Kurve"
+                                        header={buildDividendFairValueGuideHeader({
+                                            stockName: stockName || stockSymbol,
+                                            currentPrice: effectiveCurrentPrice,
+                                            displayCurrency,
+                                            divFairValue: divFairValueModel ? divFairValueModel.currentFairValue * conversionRate : null,
+                                            epsFairValue: effectiveFairValue ?? null,
+                                            epsModeLabel: fvTheme.labelPrefix,
+                                            buyLimit: effectiveBuyLimit ?? null,
+                                            sellLimit: effectiveSellLimit ?? null,
+                                            divYieldPct: divFairValueModel?.currentYieldPct ?? null,
+                                            fairYieldPct: divFairValueModel?.fairYieldPct ?? null,
+                                            windowYears: divFvWindowYears,
+                                            isVolatileDividend: divFairValueModel?.isVolatileDividend,
+                                            formatCurrency
+                                        })}
+                                        items={DIVIDEND_FAIR_VALUE_RICH_GUIDE_ITEMS}
+                                        buttonClassName="h-7 w-7 inline-flex items-center justify-center rounded-lg border border-violet-300 dark:border-violet-500/40 bg-violet-50 dark:bg-violet-900/15 text-violet-600 dark:text-violet-400 hover:bg-violet-100 dark:hover:bg-violet-900/30 transition-all shadow-2xs cursor-pointer shrink-0"
+                                        trigger={<HelpCircle className="size-3.5 shrink-0" />}
+                                    />
+                                </div>
                                 <a
                                     href="https://de.tradingeconomics.com/commodities"
                                     target="_blank"
@@ -3384,13 +3635,329 @@ export function PriceHistoryChart({
                 </div>
             )}
 
+            {/* Compact Fairer Wert · Dividende Summary Strip (when active or error) */}
+            {(isDivFairValueActive || (showDivFairValue && divFvLoading) || divFvError) && !compareTarget && (
+                <div className="mb-1.5 px-2.5 py-1 rounded-lg border border-violet-300/80 dark:border-violet-500/40 bg-violet-50/70 dark:bg-violet-950/20 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    {divFvError ? (
+                        <div className="flex items-center gap-2 text-rose-700 dark:text-rose-300 font-semibold">
+                            <TriangleAlert className="size-3.5 shrink-0" />
+                            <span>{divFvError}</span>
+                        </div>
+                    ) : divFvLoading ? (
+                        <div className="flex items-center gap-2 text-violet-700 dark:text-violet-300 font-semibold">
+                            <Loader2 className="size-3.5 shrink-0 animate-spin" />
+                            <span>Lade 10J-Dividenden-Historie für Fairen Wert...</span>
+                        </div>
+                    ) : divFairValueModel ? (() => {
+                        const fvNow = divFairValueModel.currentFairValue * conversionRate;
+                        const gapPct = fvNow > 0 && effectiveCurrentPrice > 0
+                            ? ((effectiveCurrentPrice - fvNow) / fvNow) * 100
+                            : divFairValueModel.currentGapPct;
+                        const isUnder = gapPct <= -5;
+                        const isOver = gapPct >= 5;
+                        const statusLabel = isUnder
+                            ? 'unterbewertet'
+                            : isOver
+                                ? 'überbewertet'
+                                : 'fair bewertet';
+                        const fvSpread = evaluateFairValueSpread(fvNow, effectiveFairValue, { isVolatileDividend: divFairValueModel.isVolatileDividend });
+                        const entryScore = evaluateDividendEntryScore(effectiveCurrentPrice, fvNow, effectiveFairValue, { isVolatileDividend: divFairValueModel.isVolatileDividend });
+                        return (
+                            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                                <span className="inline-flex items-center gap-1.5 font-bold text-foreground">
+                                    <span className="size-2.5 rounded-full bg-violet-500 shrink-0" />
+                                    <span className="text-violet-700 dark:text-violet-300">Fairer Wert · Dividende</span>
+                                    <span className="font-mono tabular-nums text-violet-700 dark:text-violet-300">
+                                        {formatCurrency(fvNow, displayCurrency, false)}
+                                    </span>
+                                </span>
+                                <span className={cn(
+                                    "h-7 px-2.5 py-0 rounded-md border text-xs font-bold tabular-nums whitespace-nowrap inline-flex items-center leading-normal",
+                                    isUnder
+                                        ? "bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-500/40"
+                                        : isOver
+                                            ? "bg-rose-100 dark:bg-rose-500/15 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-500/40"
+                                            : "bg-amber-100 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-500/40"
+                                )}>
+                                    {gapPct > 0 ? '+' : ''}{gapPct.toFixed(1)} % · {statusLabel}
+                                </span>
+                                <span className="text-muted-foreground font-medium tabular-nums whitespace-nowrap">
+                                    Akt. Div.-Rendite <strong className="text-foreground">{divFairValueModel.currentYieldPct.toFixed(2)} %</strong>
+                                    {' '}·{' '}
+                                    <span className="font-bold text-violet-700 dark:text-violet-300">
+                                        Ø {Math.round(divFairValueModel.calibrationYears)}J {divFairValueModel.fairYieldPct.toFixed(2)} %
+                                    </span>
+                                </span>
+                                {entryScore && (
+                                    <div className="relative group/score inline-flex">
+                                        <span
+                                            className={cn(
+                                                "h-7 px-2.5 py-0 rounded-md border text-xs font-bold tabular-nums whitespace-nowrap inline-flex items-center leading-normal cursor-help",
+                                                entryScore.tone === 'green'
+                                                    ? "bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-500/40"
+                                                    : entryScore.tone === 'yellow'
+                                                        ? "bg-amber-100 dark:bg-amber-500/15 text-amber-900 dark:text-amber-300 border-amber-300 dark:border-amber-500/40"
+                                                        : entryScore.tone === 'red'
+                                                            ? "bg-rose-100 dark:bg-rose-500/15 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-500/40"
+                                                            : "bg-sky-100 dark:bg-sky-500/15 text-sky-800 dark:text-sky-300 border-sky-300 dark:border-sky-500/40"
+                                            )}
+                                        >
+                                            Score {entryScore.score} · {entryScore.label}
+                                        </span>
+                                        <div className="hidden group-hover/score:block pointer-events-none absolute left-0 top-full mt-1.5 z-50 w-[360px] rounded-xl border border-slate-300 dark:border-slate-700/90 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xl p-3 space-y-2.5 text-xs">
+                                            <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-700/70">
+                                                <span className="font-bold text-slate-900 dark:text-white whitespace-nowrap">Gesamt-Score</span>
+                                                <span
+                                                    className={cn(
+                                                        "font-mono font-bold tabular-nums whitespace-nowrap",
+                                                        entryScore.tone === 'green'
+                                                            ? "text-emerald-700 dark:text-emerald-400"
+                                                            : entryScore.tone === 'yellow'
+                                                                ? "text-amber-700 dark:text-amber-400"
+                                                                : entryScore.tone === 'red'
+                                                                    ? "text-rose-700 dark:text-rose-400"
+                                                                    : "text-sky-700 dark:text-sky-400"
+                                                    )}
+                                                >
+                                                    {entryScore.score} von 100 Pkt.
+                                                </span>
+                                            </div>
+                                            <div className="space-y-1">
+                                                <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">Zusammensetzung</div>
+                                                <div className="grid grid-cols-[1fr_62px_76px] items-center gap-x-2 tabular-nums">
+                                                    <span className="text-slate-700 dark:text-slate-300 whitespace-nowrap">Kurs unter Div. Fairer Wert</span>
+                                                    <span className="font-mono text-right whitespace-nowrap text-slate-500 dark:text-slate-400">max. 30</span>
+                                                    <span className="font-mono font-bold text-right whitespace-nowrap text-slate-900 dark:text-white">+{entryScore.divPoints} Pkt.</span>
+                                                </div>
+                                                <div className="grid grid-cols-[1fr_62px_76px] items-center gap-x-2 tabular-nums">
+                                                    <span className="text-slate-700 dark:text-slate-300 whitespace-nowrap">Kurs unter {fvTheme.labelPrefix}</span>
+                                                    <span className="font-mono text-right whitespace-nowrap text-slate-500 dark:text-slate-400">max. 30</span>
+                                                    <span className="font-mono font-bold text-right whitespace-nowrap text-slate-900 dark:text-white">+{entryScore.epsPoints} Pkt.</span>
+                                                </div>
+                                                <div className="grid grid-cols-[1fr_62px_76px] items-center gap-x-2 tabular-nums">
+                                                    <span className="text-slate-700 dark:text-slate-300 whitespace-nowrap">Einigkeit beider Modelle</span>
+                                                    <span className="font-mono text-right whitespace-nowrap text-slate-500 dark:text-slate-400">max. 40</span>
+                                                    <span className="font-mono font-bold text-right whitespace-nowrap text-slate-900 dark:text-white">+{entryScore.trustPoints} Pkt.</span>
+                                                </div>
+                                                <div className="grid grid-cols-[1fr_62px_76px] items-center gap-x-2 pt-1.5 mt-1 border-t border-slate-200 dark:border-slate-700/70 tabular-nums">
+                                                    <span className="font-bold text-slate-900 dark:text-white whitespace-nowrap">{entryScore.label}</span>
+                                                    <span className="font-mono text-right whitespace-nowrap text-slate-500 dark:text-slate-400">max. 100</span>
+                                                    <span
+                                                        className={cn(
+                                                            "font-mono font-bold text-right whitespace-nowrap",
+                                                            entryScore.tone === 'green'
+                                                                ? "text-emerald-700 dark:text-emerald-400"
+                                                                : entryScore.tone === 'yellow'
+                                                                    ? "text-amber-700 dark:text-amber-400"
+                                                                    : entryScore.tone === 'red'
+                                                                        ? "text-rose-700 dark:text-rose-400"
+                                                                        : "text-sky-700 dark:text-sky-400"
+                                                        )}
+                                                    >
+                                                        = {entryScore.score} Pkt.
+                                                    </span>
+                                                </div>
+                                            </div>
+                                            <div className="pt-2 border-t border-slate-200 dark:border-slate-700/70 space-y-1">
+                                                <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">Stufen 0 bis 100</div>
+                                                {[
+                                                    { range: '0 bis 24', text: 'Teuer · Kein Kauf', cls: 'text-rose-700 dark:text-rose-400', activeBg: 'bg-rose-500/15' },
+                                                    { range: '25 bis 49', text: 'Kein Schnäppchen', cls: 'text-amber-700 dark:text-amber-400', activeBg: 'bg-amber-500/15' },
+                                                    { range: '50 bis 74', text: 'Prüfen · Halten', cls: 'text-sky-700 dark:text-sky-400', activeBg: 'bg-sky-500/15' },
+                                                    { range: '75 bis 100', text: 'Stark · Top-Einstieg', cls: 'text-emerald-700 dark:text-emerald-400', activeBg: 'bg-emerald-500/15' }
+                                                ].map((row) => {
+                                                    const isCurrent = entryScore.rangeLabel === row.range;
+                                                    return (
+                                                        <div
+                                                            key={row.range}
+                                                            className={cn(
+                                                                "flex items-center justify-between gap-2 -mx-1.5 px-1.5 py-0.5 rounded tabular-nums",
+                                                                isCurrent && cn(row.activeBg, "font-bold")
+                                                            )}
+                                                        >
+                                                            <span className={cn(isCurrent ? "text-slate-900 dark:text-white font-bold" : "text-slate-600 dark:text-slate-400")}>
+                                                                {row.text}
+                                                            </span>
+                                                            <span className={cn("font-mono font-semibold text-right whitespace-nowrap", row.cls)}>{row.range} Pkt.</span>
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+                                {fvSpread && effectiveFairValue && (
+                                    <div className="relative group/gap inline-flex">
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowFairValueSpreadMeasure(prev => !prev)}
+                                            className={cn(
+                                                "h-7 px-2.5 py-0 rounded-md border text-xs font-bold tabular-nums whitespace-nowrap inline-flex items-center gap-1 leading-normal transition-all cursor-pointer",
+                                                fvSpread.tone === 'green'
+                                                    ? "bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-500/40 hover:bg-emerald-200/70 dark:hover:bg-emerald-500/25"
+                                                    : fvSpread.tone === 'yellow'
+                                                        ? "bg-amber-100 dark:bg-amber-500/15 text-amber-900 dark:text-amber-300 border-amber-300 dark:border-amber-500/40 hover:bg-amber-200/70 dark:hover:bg-amber-500/25"
+                                                        : fvSpread.tone === 'red'
+                                                            ? "bg-rose-100 dark:bg-rose-500/15 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-500/40 hover:bg-rose-200/70 dark:hover:bg-rose-500/25"
+                                                            : "bg-sky-100 dark:bg-sky-500/15 text-sky-800 dark:text-sky-300 border-sky-300 dark:border-sky-500/40 hover:bg-sky-200/70 dark:hover:bg-sky-500/25",
+                                                !showFairValueSpreadMeasure && "opacity-60"
+                                            )}
+                                        >
+                                            <span>↕ Modell-Gap {fvSpread.diffPct > 0 ? '+' : ''}{fvSpread.diffPct.toFixed(1)} % · {fvSpread.shortLabel}</span>
+                                        </button>
+                                        <div className="hidden group-hover/gap:block pointer-events-none absolute left-0 top-full mt-1.5 z-50 w-[360px] rounded-xl border border-slate-300 dark:border-slate-700/90 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xl p-3 space-y-2.5 text-xs">
+                                            <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-700/70">
+                                                <span className="font-bold text-slate-900 dark:text-white whitespace-nowrap">Modell-Gap</span>
+                                                <span
+                                                    className={cn(
+                                                        "font-mono font-bold tabular-nums whitespace-nowrap",
+                                                        fvSpread.tone === 'green'
+                                                            ? "text-emerald-700 dark:text-emerald-400"
+                                                            : fvSpread.tone === 'yellow'
+                                                                ? "text-amber-700 dark:text-amber-400"
+                                                                : fvSpread.tone === 'red'
+                                                                    ? "text-rose-700 dark:text-rose-400"
+                                                                    : "text-sky-700 dark:text-sky-400"
+                                                    )}
+                                                >
+                                                    {fvSpread.shortLabel} · {fvSpread.diffPct > 0 ? '+' : ''}{fvSpread.diffPct.toFixed(1)} %
+                                                </span>
+                                            </div>
+                                            <div className="space-y-1 tabular-nums">
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <span className="text-slate-600 dark:text-slate-400">Div. Fairer Wert</span>
+                                                    <span className="font-mono font-bold text-violet-700 dark:text-violet-300">{formatCurrency(fvNow, displayCurrency, false)}</span>
+                                                </div>
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <span className="text-slate-600 dark:text-slate-400">{fvTheme.labelPrefix}</span>
+                                                    <span className="font-mono font-bold text-sky-700 dark:text-sky-300">{formatCurrency(effectiveFairValue, displayCurrency, false)}</span>
+                                                </div>
+                                                <div className="flex items-center justify-between gap-2 pt-1 mt-1 border-t border-slate-200 dark:border-slate-700/70">
+                                                    <span className="font-bold text-slate-900 dark:text-white">Abstand</span>
+                                                    <span className="font-mono font-bold text-slate-900 dark:text-white">
+                                                        {fvSpread.diffAbs > 0 ? '+' : ''}{formatCurrency(fvSpread.diffAbs, displayCurrency, false)}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                            <div className="pt-2 border-t border-slate-200 dark:border-slate-700/70 space-y-1">
+                                                <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">Stufen Modell-Gap</div>
+                                                {[
+                                                    { key: 'green', range: '0 % bis 20 %', text: 'Stimmig · hohe Sicherheit', cls: 'text-emerald-700 dark:text-emerald-400', activeBg: 'bg-emerald-500/15' },
+                                                    { key: 'yellow', range: '21 % bis 45 %', text: 'Vorsicht · Gewinn prüfen', cls: 'text-amber-700 dark:text-amber-400', activeBg: 'bg-amber-500/15' },
+                                                    { key: 'red', range: 'ab 46 %', text: 'Risiko · grosse Schere', cls: 'text-rose-700 dark:text-rose-400', activeBg: 'bg-rose-500/15' },
+                                                    { key: 'blue', range: 'ab -21 %', text: 'Wachstum · höhere Gewinne', cls: 'text-sky-700 dark:text-sky-400', activeBg: 'bg-sky-500/15' }
+                                                ].map((row) => {
+                                                    const isCurrent = !divFairValueModel.isVolatileDividend && fvSpread.tone === row.key;
+                                                    return (
+                                                        <div
+                                                            key={row.key}
+                                                            className={cn(
+                                                                "flex items-center justify-between gap-2 -mx-1.5 px-1.5 py-0.5 rounded tabular-nums",
+                                                                isCurrent && cn(row.activeBg, "font-bold")
+                                                            )}
+                                                        >
+                                                            <span className={cn(isCurrent ? "text-slate-900 dark:text-white font-bold" : "text-slate-600 dark:text-slate-400")}>
+                                                                {row.text}
+                                                            </span>
+                                                            <span className={cn("font-mono font-semibold text-right whitespace-nowrap", row.cls)}>{row.range}</span>
+                                                        </div>
+                                                    );
+                                                })}
+                                                {divFairValueModel.isVolatileDividend && (
+                                                    <div className="flex items-center justify-between gap-2 -mx-1.5 px-1.5 py-0.5 rounded bg-amber-500/15 font-bold">
+                                                        <span className="text-slate-900 dark:text-white">Stark schwankende Dividende</span>
+                                                        <span className="font-mono font-semibold text-right whitespace-nowrap text-amber-700 dark:text-amber-400">Zyklisch</span>
+                                                    </div>
+                                                )}
+                                            </div>
+                                            <p className="text-slate-600 dark:text-slate-400 leading-relaxed pt-1 border-t border-slate-200 dark:border-slate-700/70">
+                                                Klick schaltet die Mess-Linie im Chart ein oder aus.
+                                            </p>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        );
+                    })() : null}
+
+                    <div className="flex items-center gap-1.5 ml-auto shrink-0">
+                        {isDivFairValueActive && (
+                            <>
+                                <div
+                                    className="h-7 inline-flex items-center p-0.5 rounded-md border border-slate-300 dark:border-slate-700/80 bg-background/80 shrink-0"
+                                    title="Berechnungsbasis der durchschnittlichen Dividendenrendite zwischen 5 Jahren und 10 Jahren umschalten"
+                                >
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setDivFvWindowYears(5);
+                                            if (selectedRange !== '5Y') handleRangeChange('5Y');
+                                        }}
+                                        className={cn(
+                                            "h-full inline-flex items-center justify-center px-2 py-0 rounded text-xs font-bold leading-normal transition-colors cursor-pointer whitespace-nowrap",
+                                            divFvWindowYears === 5
+                                                ? "bg-violet-500/20 text-violet-700 dark:text-violet-300 border border-violet-400/60"
+                                                : "text-muted-foreground hover:text-foreground border border-transparent"
+                                        )}
+                                    >
+                                        Ø 5J
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setDivFvWindowYears(10);
+                                            if (selectedRange !== '10Y') handleRangeChange('10Y');
+                                        }}
+                                        className={cn(
+                                            "h-full inline-flex items-center justify-center px-2 py-0 rounded text-xs font-bold leading-normal transition-colors cursor-pointer whitespace-nowrap",
+                                            divFvWindowYears === 10
+                                                ? "bg-violet-500/20 text-violet-700 dark:text-violet-300 border border-violet-400/60"
+                                                : "text-muted-foreground hover:text-foreground border border-transparent"
+                                        )}
+                                    >
+                                        Ø 10J
+                                    </button>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setShowDivFairValueBand(prev => !prev)}
+                                    className={cn(
+                                        "h-7 inline-flex items-center justify-center gap-1 px-2.5 py-0 rounded-md border text-xs font-bold leading-normal transition-colors cursor-pointer whitespace-nowrap",
+                                        showDivFairValueBand
+                                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-400/60 hover:bg-emerald-500/25"
+                                            : "bg-background/80 text-muted-foreground border-slate-300 dark:border-slate-700/80 hover:text-foreground"
+                                    )}
+                                    title="Unterbewertungs- und Überbewertungs-Korridor um ±25 % ein- oder ausblenden"
+                                >
+                                    <span>±25 %-Band</span>
+                                </button>
+                            </>
+                        )}
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setShowDivFairValue(false);
+                                setDivFvError(null);
+                            }}
+                            className="h-7 inline-flex items-center justify-center gap-1 px-2 py-0 rounded-md border border-slate-300 dark:border-slate-700/80 bg-background/80 hover:bg-rose-500/15 hover:text-rose-500 hover:border-rose-500/40 text-xs font-semibold leading-normal text-muted-foreground transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                            title="Fairer Wert ausblenden"
+                        >
+                            <X className="size-3.5 shrink-0" />
+                            <span className="hidden sm:inline">Schliessen</span>
+                        </button>
+                    </div>
+                </div>
+            )}
+
             <div
                 ref={chartBoxRef}
                 className={cn(
                     "relative w-full min-w-0",
                     isFullscreen
                         ? "flex-1 w-full min-h-0 min-w-0"
-                        : "h-[320px] sm:h-[380px] md:h-[440px] lg:h-[clamp(340px,calc(100dvh_-_305px),740px)] xl:h-[clamp(360px,calc(100dvh_-_255px),880px)] [@media(max-height:520px)]:h-[190px] min-h-[180px]"
+                        : ((isCompareActive && compareTarget) || isDivFairValueActive || (showDivFairValue && divFvLoading) || divFvError)
+                            ? "h-[285px] sm:h-[340px] md:h-[395px] lg:h-[clamp(290px,calc(100dvh_-_356px),690px)] xl:h-[clamp(305px,calc(100dvh_-_308px),828px)] [@media(max-height:520px)]:h-[170px] min-h-[170px]"
+                            : "h-[320px] sm:h-[380px] md:h-[440px] lg:h-[clamp(340px,calc(100dvh_-_305px),740px)] xl:h-[clamp(360px,calc(100dvh_-_255px),880px)] [@media(max-height:520px)]:h-[190px] min-h-[180px]"
                 )}
             >
                 {/* Desktop Dynamic Hover Overlay (Fixed position inside chart - zero layout shift / zero flicker) */}
@@ -3499,7 +4066,16 @@ export function PriceHistoryChart({
                                             {formatCurrency(hoveredData.value, displayCurrency, false)}
                                         </span>
                                     </div>
-                                    <span className="text-xs font-semibold text-muted-foreground">
+                                    <span className={cn(
+                                        "text-xs font-bold",
+                                        hoveredData.session === 'pre'
+                                            ? "text-amber-500"
+                                            : hoveredData.session === 'post'
+                                                ? "text-indigo-400"
+                                                : isPositive
+                                                    ? "text-green-500"
+                                                    : "text-red-500"
+                                    )}>
                                         {hoveredData.session === 'pre'
                                             ? 'Kurs · Vorbörse'
                                             : hoveredData.session === 'post'
@@ -3507,6 +4083,33 @@ export function PriceHistoryChart({
                                                 : 'Kurs'}
                                     </span>
                                 </div>
+                                {isDivFairValueActive && hoveredData.divFairValue && hoveredData.divFairValue > 0 && (
+                                    <>
+                                        <div className="h-7 w-px bg-border" />
+                                        <div className="flex flex-col items-start leading-tight">
+                                            <div className="flex items-center gap-1.5">
+                                                <div className="size-2 rounded-full bg-violet-500 shadow-sm shrink-0" />
+                                                <span className="font-bold text-sm tabular-nums text-foreground whitespace-nowrap">
+                                                    {formatCurrency(hoveredData.divFairValue, displayCurrency, false)}
+                                                </span>
+                                                {typeof hoveredData.divGapPct === 'number' && Number.isFinite(hoveredData.divGapPct) && (
+                                                    <span className={cn(
+                                                        "font-bold text-sm tabular-nums whitespace-nowrap",
+                                                        hoveredData.divGapPct <= 0 ? "text-emerald-500" : "text-rose-500"
+                                                    )}>
+                                                        {hoveredData.divGapPct > 0 ? '+' : ''}{hoveredData.divGapPct.toFixed(1)} %
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <span className="text-xs text-violet-500 dark:text-violet-400 font-bold whitespace-nowrap">
+                                                Fairer Wert
+                                                {typeof hoveredData.divYieldPct === 'number' && hoveredData.divYieldPct > 0
+                                                    ? ` · Rendite ${hoveredData.divYieldPct.toFixed(2)} %`
+                                                    : ''}
+                                            </span>
+                                        </div>
+                                    </>
+                                )}
                                 {hoveredData.sma200 && (
                                     <>
                                         <div className="h-7 w-px bg-border" />
@@ -3652,7 +4255,7 @@ export function PriceHistoryChart({
                                         // Show weekday + date (e.g. "Fr 06.02" or "Di 17.11")
                                         const dayMonth = `${date.getDate().toString().padStart(2, '0')}.${(date.getMonth() + 1).toString().padStart(2, '0')}`;
                                         return `${weekdayShort} ${dayMonth}`;
-                                    } else if (selectedRange === '1Y' || selectedRange === '3Y' || selectedRange === '5Y' || selectedRange === 'BUY') {
+                                    } else if (selectedRange === '1Y' || selectedRange === '3Y' || selectedRange === '5Y' || selectedRange === '10Y' || selectedRange === 'BUY') {
                                         // For yearly views, just show month/year (e.g. "02.25") - no weekday
                                         return `${(date.getMonth() + 1).toString().padStart(2, '0')}.${date.getFullYear().toString().slice(-2)}`;
                                     }
@@ -3805,8 +4408,8 @@ export function PriceHistoryChart({
                                         return ensureLastPoint(ticks, 5);
                                     }
 
-                                    // 1Y / 5Y / BUY: Monthly first-trading-day points
-                                    if (['1Y', '3Y', '5Y', 'BUY'].includes(selectedRange)) {
+                                    // 1Y / 3Y / 5Y / 10Y / BUY: Monthly first-trading-day points
+                                    if (['1Y', '3Y', '5Y', '10Y', 'BUY'].includes(selectedRange)) {
                                         const monthlyFirstPoints: string[] = [];
                                         let currentMonth = -1;
                                         for (const point of displayData) {
@@ -3820,11 +4423,11 @@ export function PriceHistoryChart({
 
                                         if (selectedRange === '1Y' && !isNarrowPortrait) return ensureLastPoint(monthlyFirstPoints, 12);
 
-                                        // For 3Y/5Y/BUY: Every 3rd month (or 4th for 5Y desktop), backtracking from the end
+                                        // For 3Y/5Y/10Y/BUY: Clean monthly/yearly stride, backtracking from the end
                                         const result: string[] = [];
                                         const gap = isNarrowPortrait
                                             ? Math.max(2, Math.ceil(monthlyFirstPoints.length / 5))
-                                            : (selectedRange === '5Y' ? 4 : 3);
+                                            : (selectedRange === '10Y' ? 12 : selectedRange === '5Y' ? 4 : 3);
                                         for (let i = monthlyFirstPoints.length - 1; i >= 0; i -= gap) {
                                             result.unshift(monthlyFirstPoints[i]);
                                         }
@@ -3833,11 +4436,12 @@ export function PriceHistoryChart({
 
                                     return undefined;
                                 })()}
-                                minTickGap={['1W', '1M', '3M', '6M', '1Y', '3Y', '5Y', 'BUY'].includes(selectedRange) || (selectedRange === '1D' && isCompareActive && Boolean(compareOverlay.summary?.primaryCloseDate)) ? 0 : 30}
-                                interval={['1W', '1M', '3M', '6M', '1Y', '3Y', '5Y', 'BUY'].includes(selectedRange) || (selectedRange === '1D' && isCompareActive && Boolean(compareOverlay.summary?.primaryCloseDate)) ? 0 : 'preserveStartEnd'}
+                                minTickGap={['1W', '1M', '3M', '6M', '1Y', '3Y', '5Y', '10Y', 'BUY'].includes(selectedRange) || (selectedRange === '1D' && isCompareActive && Boolean(compareOverlay.summary?.primaryCloseDate)) ? 0 : 30}
+                                interval={['1W', '1M', '3M', '6M', '1Y', '3Y', '5Y', '10Y', 'BUY'].includes(selectedRange) || (selectedRange === '1D' && isCompareActive && Boolean(compareOverlay.summary?.primaryCloseDate)) ? 0 : 'preserveStartEnd'}
                             />
                             <YAxis
                                 domain={[activeDomainMin, activeDomainMax]}
+                                allowDataOverflow={isDivFairValueActive}
                                 ticks={activeYAxisInfo.ticks}
                                 hide={false}
                                 orientation="right"
@@ -4071,8 +4675,8 @@ export function PriceHistoryChart({
                                 );
                             })()}
 
-                            {/* 2. Kauflimit (Buy Limit) - Passt sich dynamisch der gewählten Sichtweise an */}
-                            {effectiveBuyLimit && effectiveBuyLimit >= domainMin && effectiveBuyLimit <= domainMax && (() => {
+                            {/* 2. Kauflimit (Buy Limit) - ausgeblendet während die Dividenden-Fair-Value-Kurve aktiv ist, damit stattdessen Fairer Wert A/B/C im Direktvergleich sichtbar bleibt */}
+                            {!isDivFairValueActive && effectiveBuyLimit && effectiveBuyLimit >= domainMin && effectiveBuyLimit <= domainMax && (() => {
                                 const splitRight = isStrategySplitRight(effectiveBuyLimit);
                                 return (
                                 <ReferenceLine
@@ -4121,8 +4725,8 @@ export function PriceHistoryChart({
                                 );
                             })()}
 
-                            {/* 3. Modell-Kaufpreis (z. B. Kaufpreis Sicherheit A) - Passt sich dynamisch an, wenn ein manuelles Kauflimit aktiv ist */}
-                            {effectiveModelBuyPrice && effectiveModelBuyPrice >= domainMin && effectiveModelBuyPrice <= domainMax && (!effectiveBuyLimit || Math.abs(effectiveModelBuyPrice - effectiveBuyLimit) > 0.05) && (() => {
+                            {/* 3. Modell-Kaufpreis (z. B. Kaufpreis Sicherheit A) - ausgeblendet während Div-Fair-Value aktiv ist */}
+                            {!isDivFairValueActive && effectiveModelBuyPrice && effectiveModelBuyPrice >= domainMin && effectiveModelBuyPrice <= domainMax && (!effectiveBuyLimit || Math.abs(effectiveModelBuyPrice - effectiveBuyLimit) > 0.05) && (() => {
                                 const splitRight = isStrategySplitRight(effectiveModelBuyPrice);
                                 return (
                                 <ReferenceLine
@@ -4171,8 +4775,8 @@ export function PriceHistoryChart({
                                 );
                             })()}
 
-                            {/* 5. Zone 1 · 1. Tranche (Mitte der ersten Kaufzone) */}
-                            {effectiveZone1Price && effectiveZone1Price >= domainMin && effectiveZone1Price <= domainMax
+                            {/* 5. Zone 1 · 1. Tranche (Mitte der ersten Kaufzone) - ausgeblendet während Div-Fair-Value aktiv ist */}
+                            {!isDivFairValueActive && effectiveZone1Price && effectiveZone1Price >= domainMin && effectiveZone1Price <= domainMax
                                 && (!effectiveBuyLimit || Math.abs(effectiveZone1Price - effectiveBuyLimit) > 0.05) && (() => {
                                 const splitRight = isStrategySplitRight(effectiveZone1Price);
                                 return (
@@ -4222,7 +4826,7 @@ export function PriceHistoryChart({
                                 );
                             })()}
 
-                            {/* 4. Fairer Wert (Fair Value) - Passt sich dynamisch der gewählten Sichtweise an */}
+                            {/* 4. Fairer Wert (Fair Value) - bleibt auch bei aktiver Dividenden-Kurve als direkter Gewinn-Vergleich sichtbar */}
                             {effectiveFairValue && effectiveFairValue >= domainMin && effectiveFairValue <= domainMax && (() => {
                                 const splitRight = isStrategySplitRight(effectiveFairValue);
                                 return (
@@ -4658,6 +5262,252 @@ export function PriceHistoryChart({
                                     activeDot={{ r: 4, fill: '#fbbf24' }}
                                 />
                             )}
+                            {/* Historische Fairer-Wert-Kurve auf Dividenden-Basis (Violett) + optionales ±25 %-Band */}
+                            {isDivFairValueActive && showDivFairValueBand && (
+                                <>
+                                    <Area
+                                        type="monotone"
+                                        dataKey="divFairValueHigh"
+                                        stroke="#fb7185"
+                                        strokeWidth={1.35}
+                                        strokeDasharray="4 4"
+                                        strokeOpacity={0.78}
+                                        fill="none"
+                                        dot={false}
+                                        connectNulls
+                                        isAnimationActive={false}
+                                        activeDot={false}
+                                    />
+                                    <Area
+                                        type="monotone"
+                                        dataKey="divFairValueLow"
+                                        stroke="#10b981"
+                                        strokeWidth={1.35}
+                                        strokeDasharray="4 4"
+                                        strokeOpacity={0.85}
+                                        fill="none"
+                                        dot={false}
+                                        connectNulls
+                                        isAnimationActive={false}
+                                        activeDot={false}
+                                    />
+                                </>
+                            )}
+                            {isDivFairValueActive && (
+                                <Area
+                                    type="monotone"
+                                    dataKey="divFairValue"
+                                    stroke="#a855f7"
+                                    strokeWidth={1.75}
+                                    fill="none"
+                                    dot={false}
+                                    connectNulls
+                                    isAnimationActive={false}
+                                    activeDot={{ r: 4.5, fill: '#a855f7', stroke: '#ffffff', strokeWidth: 1.5 }}
+                                />
+                            )}
+                            {/* End-Point Marker + Labels für Fairer Wert sowie ±25 %-Band */}
+                            {isDivFairValueActive && chartDisplayData.length > 0 && (() => {
+                                let lastDivPt: any = null;
+                                for (let i = chartDisplayData.length - 1; i >= 0; i--) {
+                                    const pt: any = chartDisplayData[i];
+                                    if (typeof pt?.divFairValue === 'number' && Number.isFinite(pt.divFairValue) && pt.divFairValue > 0) {
+                                        lastDivPt = pt;
+                                        break;
+                                    }
+                                }
+                                if (!lastDivPt) return null;
+                                const fvVal = lastDivPt.divFairValue as number;
+                                const highVal = typeof lastDivPt.divFairValueHigh === 'number' ? lastDivPt.divFairValueHigh : null;
+                                const lowVal = typeof lastDivPt.divFairValueLow === 'number' ? lastDivPt.divFairValueLow : null;
+                                return (
+                                    <>
+                                        {fvVal >= activeDomainMin && fvVal <= activeDomainMax && (
+                                            <ReferenceDot
+                                                key={`div-fv-endpoint-${lastDivPt.date}`}
+                                                x={lastDivPt.date}
+                                                y={fvVal}
+                                                r={4.5}
+                                                shape={(props: any) => {
+                                                    const { cx, cy } = props;
+                                                    if (typeof cx !== 'number' || typeof cy !== 'number') return <g />;
+                                                    const yOff = rightLabelYOffsets.get('divFv') ?? -7;
+                                                    return (
+                                                        <g className="select-none pointer-events-none">
+                                                            <circle cx={cx} cy={cy} r={4.5} fill="#a855f7" stroke="#ffffff" strokeWidth={1.5} />
+                                                            <text
+                                                                x={cx - 8}
+                                                                y={cy + yOff}
+                                                                textAnchor="end"
+                                                                fill="#c084fc"
+                                                                stroke="#080d1a"
+                                                                strokeWidth={3.2}
+                                                                paintOrder="stroke fill"
+                                                                fontSize={12}
+                                                                fontWeight={700}
+                                                            >
+                                                                Div. Fairer Wert · {formatCurrency(fvVal, displayCurrency, false)}
+                                                            </text>
+                                                        </g>
+                                                    );
+                                                }}
+                                            />
+                                        )}
+                                        {showDivFairValueBand && highVal && highVal >= activeDomainMin && highVal <= activeDomainMax && (
+                                            <ReferenceDot
+                                                key={`div-fv-high-${lastDivPt.date}`}
+                                                x={lastDivPt.date}
+                                                y={highVal}
+                                                r={3}
+                                                shape={(props: any) => {
+                                                    const { cx, cy } = props;
+                                                    if (typeof cx !== 'number' || typeof cy !== 'number') return <g />;
+                                                    const yOff = rightLabelYOffsets.get('divFvHigh') ?? -6;
+                                                    return (
+                                                        <g className="select-none pointer-events-none">
+                                                            <text
+                                                                x={cx - 6}
+                                                                y={cy + yOff}
+                                                                textAnchor="end"
+                                                                fill="#fb7185"
+                                                                stroke="#080d1a"
+                                                                strokeWidth={3}
+                                                                paintOrder="stroke fill"
+                                                                fontSize={12}
+                                                                fontWeight={700}
+                                                            >
+                                                                +25 % · {formatCurrency(highVal, displayCurrency, false)}
+                                                            </text>
+                                                        </g>
+                                                    );
+                                                }}
+                                            />
+                                        )}
+                                        {showDivFairValueBand && lowVal && lowVal >= activeDomainMin && lowVal <= activeDomainMax && (
+                                            <ReferenceDot
+                                                key={`div-fv-low-${lastDivPt.date}`}
+                                                x={lastDivPt.date}
+                                                y={lowVal}
+                                                r={3}
+                                                shape={(props: any) => {
+                                                    const { cx, cy } = props;
+                                                    if (typeof cx !== 'number' || typeof cy !== 'number') return <g />;
+                                                    const yOff = rightLabelYOffsets.get('divFvLow') ?? -6;
+                                                    return (
+                                                        <g className="select-none pointer-events-none">
+                                                            <text
+                                                                x={cx - 6}
+                                                                y={cy + yOff}
+                                                                textAnchor="end"
+                                                                fill="#34d399"
+                                                                stroke="#080d1a"
+                                                                strokeWidth={3}
+                                                                paintOrder="stroke fill"
+                                                                fontSize={12}
+                                                                fontWeight={700}
+                                                            >
+                                                                -25 % · {formatCurrency(lowVal, displayCurrency, false)}
+                                                            </text>
+                                                        </g>
+                                                    );
+                                                }}
+                                            />
+                                        )}
+                                        {/* Vertikale Mess-Linie + Abstand-Label zwischen Div. Fairer Wert und Fairer Wert A / B / C */}
+                                        {showFairValueSpreadMeasure && effectiveFairValue && effectiveFairValue >= activeDomainMin && effectiveFairValue <= activeDomainMax && fvVal >= activeDomainMin && fvVal <= activeDomainMax && (() => {
+                                            const spread = evaluateFairValueSpread(fvVal, effectiveFairValue, { isVolatileDividend: divFairValueModel?.isVolatileDividend });
+                                            const domainSpan = activeDomainMax - activeDomainMin;
+                                            if (!spread || domainSpan <= 0) return null;
+                                            const spreadStroke = spread.tone === 'green'
+                                                ? '#10b981'
+                                                : spread.tone === 'yellow'
+                                                    ? '#f59e0b'
+                                                    : spread.tone === 'red'
+                                                        ? '#f43f5e'
+                                                        : '#38bdf8';
+                                            const spreadTextFill = spread.tone === 'green'
+                                                ? '#6ee7b7'
+                                                : spread.tone === 'yellow'
+                                                    ? '#fcd34d'
+                                                    : spread.tone === 'red'
+                                                        ? '#fda4af'
+                                                        : '#7dd3fc';
+                                            const relHeight = Math.abs(fvVal - effectiveFairValue) / domainSpan;
+                                            // Wähle aus 50 %, 68 %, 32 % der Strecke die Position mit dem grössten Abstand zu allen anderen rechten Linien inkl. Kursalarme
+                                            const avoidVals = [
+                                                effectivePurchasePrice,
+                                                effectiveSellLimit,
+                                                lowVal,
+                                                highVal,
+                                                lastDivPt.value,
+                                                ...effectivePriceAlerts.map(a => a.effectivePrice)
+                                            ].filter(
+                                                (v): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0
+                                            );
+                                            const candidates = [0.5, 0.7, 0.3];
+                                            let bestY = effectiveFairValue + (fvVal - effectiveFairValue) * 0.5;
+                                            let bestClearance = -1;
+                                            for (const frac of candidates) {
+                                                const cyVal = effectiveFairValue + (fvVal - effectiveFairValue) * frac;
+                                                const clearance = avoidVals.length > 0
+                                                    ? Math.min(...avoidVals.map(av => Math.abs(cyVal - av)))
+                                                    : Number.POSITIVE_INFINITY;
+                                                if (clearance > bestClearance) {
+                                                    bestClearance = clearance;
+                                                    bestY = cyVal;
+                                                }
+                                            }
+                                            const hasEnoughSpace = relHeight >= 0.08 && bestClearance >= domainSpan * 0.048;
+                                            const signPct = spread.diffPct > 0 ? '+' : '';
+                                            const signAbs = spread.diffAbs > 0 ? '+' : '';
+                                            const badgeText = `↕ Modell-Gap ${signPct}${spread.diffPct.toFixed(1)} % · ${signAbs}${formatCurrency(spread.diffAbs, displayCurrency, false)}`;
+                                            return (
+                                                <>
+                                                    <ReferenceLine
+                                                        segment={[
+                                                            { x: lastDivPt.date, y: effectiveFairValue },
+                                                            { x: lastDivPt.date, y: fvVal }
+                                                        ]}
+                                                        stroke={spreadStroke}
+                                                        strokeWidth={2}
+                                                        strokeDasharray="3 3"
+                                                        strokeOpacity={0.95}
+                                                    />
+                                                    {hasEnoughSpace && (
+                                                        <ReferenceDot
+                                                            key={`div-fv-spread-${lastDivPt.date}`}
+                                                            x={lastDivPt.date}
+                                                            y={bestY}
+                                                            r={0}
+                                                            shape={(props: any) => {
+                                                                const { cx, cy } = props;
+                                                                if (typeof cx !== 'number' || typeof cy !== 'number') return <g />;
+                                                                return (
+                                                                    <g className="select-none pointer-events-none">
+                                                                        <text
+                                                                            x={cx - 10}
+                                                                            y={cy + 4}
+                                                                            textAnchor="end"
+                                                                            fill={spreadTextFill}
+                                                                            stroke="#080d1a"
+                                                                            strokeWidth={3.5}
+                                                                            paintOrder="stroke fill"
+                                                                            fontSize={12}
+                                                                            fontWeight={700}
+                                                                        >
+                                                                            {badgeText}
+                                                                        </text>
+                                                                    </g>
+                                                                );
+                                                            }}
+                                                        />
+                                                    )}
+                                                </>
+                                            );
+                                        })()}
+                                    </>
+                                );
+                            })()}
                             {/* Live End-Point Dot on current price (like Yahoo Finance) */}
                             {chartDisplayData.length > 0 && (() => {
                                 if (isCompareActive && compareOverlay.summary?.primaryLastPoint) {
@@ -4684,6 +5534,7 @@ export function PriceHistoryChart({
                                 }
                                 const lastPoint = chartDisplayData[chartDisplayData.length - 1];
                                 const liveDotColor = lastPoint.session === 'post' ? '#818cf8' : lastPoint.session === 'pre' ? '#f59e0b' : (!isMarketOpen ? '#ef4444' : (isPositive ? '#22c55e' : '#ef4444'));
+                                const liveLabelColor = lastPoint.session === 'post' ? '#a5b4fc' : lastPoint.session === 'pre' ? '#fbbf24' : (liveDotColor === '#22c55e' ? '#4ade80' : '#f87171');
                                 return (
                                     <ReferenceDot
                                         key={`live-endpoint-${lastPoint.date}-px`}
@@ -4693,10 +5544,25 @@ export function PriceHistoryChart({
                                         shape={(props: any) => {
                                             const { cx, cy } = props;
                                             if (typeof cx !== 'number' || typeof cy !== 'number') return <g />;
+                                            const rawOff = rightLabelYOffsets.get('livePrice');
+                                            const labelY = rawOff !== undefined ? cy + rawOff : (cy < 26 ? cy + 16 : cy - 9);
                                             return (
                                                 <g className="pointer-events-none select-none" style={{ outline: 'none' }} tabIndex={-1}>
                                                     <circle cx={cx} cy={cy} r={8} fill={liveDotColor} fillOpacity={0.25} />
                                                     <circle cx={cx} cy={cy} r={4} fill={liveDotColor} stroke="#ffffff" strokeWidth={1.5} />
+                                                    <text
+                                                        x={cx - 10}
+                                                        y={labelY}
+                                                        textAnchor="end"
+                                                        fill={liveLabelColor}
+                                                        stroke="#080d1a"
+                                                        strokeWidth={3.2}
+                                                        paintOrder="stroke fill"
+                                                        fontSize={12}
+                                                        fontWeight={700}
+                                                    >
+                                                        Kurs · {formatCurrency(lastPoint.value, displayCurrency, false)}
+                                                    </text>
                                                 </g>
                                             );
                                         }}

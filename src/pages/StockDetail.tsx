@@ -1666,7 +1666,7 @@ export function StockDetail() {
                             const stockDateStr = effectiveStockDate.toLocaleDateString('de-CH', { day: '2-digit', month: '2-digit', year: '2-digit' });
 
                             const effectiveRange = (timeRange === 'BUY' && !hasOwnedPosition) ? '1Y' : timeRange;
-                            const rangeFormatted = effectiveRange === '1Y' ? '1J' : effectiveRange === '3Y' ? '3J' : effectiveRange === '5Y' ? '5J' : effectiveRange;
+                            const rangeFormatted = effectiveRange === '1Y' ? '1J' : effectiveRange === '3Y' ? '3J' : effectiveRange === '5Y' ? '5J' : effectiveRange === '10Y' ? '10J' : effectiveRange;
                             const perfLabel = effectiveRange === 'BUY'
                                 ? 'Performance Seit Kauf'
                                 : effectiveRange === '1D'
@@ -1794,7 +1794,7 @@ export function StockDetail() {
                         <span className="hidden lg:inline text-xs text-muted-foreground whitespace-nowrap truncate ml-1">
                             · Performance {(() => {
                                 const r = (timeRange === 'BUY' && !hasOwnedPosition) ? '1Y' : timeRange;
-                                return r === '1Y' ? '1J' : r === '3Y' ? '3J' : r === '5Y' ? '5J' : r === 'BUY' ? 'Seit Kauf' : r;
+                                return r === '1Y' ? '1J' : r === '3Y' ? '3J' : r === '5Y' ? '5J' : r === '10Y' ? '10J' : r === 'BUY' ? 'Seit Kauf' : r;
                             })()}
                             <span className="italic"> · {chartData && chartData.length > 0 ? 'Marktdaten Yahoo Finance' : 'Demo-Modus'}</span>
                         </span>
@@ -1868,6 +1868,16 @@ export function StockDetail() {
                         onToggleValuationMode={handleToggleValuationMode}
                         stockName={stock.name}
                         stockSymbol={stock.symbol}
+                        knownDividendYieldPct={(() => {
+                            if (!stockFromContext) return undefined;
+                            const freqMap: Record<string, number> = { monthly: 12, quarterly: 4, 'semi-annually': 2, annually: 1, none: 0 };
+                            const freqFactor = stock.dividendFrequency ? (freqMap[stock.dividendFrequency] ?? 4) : 4;
+                            const calcFromAmt = (stock.dividendAmount && stock.dividendAmount > 0 && stock.currentPrice > 0 && freqFactor > 0)
+                                ? ((stock.dividendAmount * freqFactor) / stock.currentPrice) * 100
+                                : 0;
+                            const rawYield = typeof stock.dividendYield === 'number' && Number.isFinite(stock.dividendYield) ? stock.dividendYield : 0;
+                            return Math.max(rawYield, calcFromAmt);
+                        })()}
                         stockLogoUrl={stock.logoUrl}
                         stockDate={stockDateStr}
                         onRefresh={loadData}

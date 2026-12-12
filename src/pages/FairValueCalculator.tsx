@@ -3998,35 +3998,37 @@ export function FairValueCalculator() {
                                                         <div className="pt-2 border-t border-border/50 space-y-1.5">
                                                             <div className="flex items-center justify-between gap-1 text-xs flex-wrap">
                                                                 {(() => {
-                                                                    const activeLimit = (currentStock?.targetPrice && currentStock.targetPrice > 0)
-                                                                        ? currentStock.targetPrice
-                                                                        : calculation.buyPrice;
-                                                                    const isMatchingBuyPrice = Math.abs(activeLimit - calculation.buyPrice) <= 0.05;
-                                                                    const isMatchingFairValue = Math.abs(activeLimit - calculation.fairValue) <= 0.05;
+                                                                    const hasSavedBuyLimit = Boolean(currentStock?.targetPrice && currentStock.targetPrice > 0);
+                                                                    let iconAndLabelColor = kaufpreisTextColor;
+                                                                    if (hasSavedBuyLimit && currentStock?.targetPrice) {
+                                                                        const activeLimit = currentStock.targetPrice;
+                                                                        const isMatchingBuyPrice = Math.abs(activeLimit - calculation.buyPrice) <= 0.05;
+                                                                        const isMatchingFairValue = Math.abs(activeLimit - calculation.fairValue) <= 0.05;
 
-                                                                    const savedType = currentStock?.targetPriceType;
-                                                                    let effectiveLimitType: 'conservative' | 'quality' | 'risk' | 'fairValue' | 'manual' = 'manual';
-                                                                    if (savedType) {
-                                                                        effectiveLimitType = savedType;
-                                                                    } else if (isMatchingBuyPrice) {
-                                                                        effectiveLimitType = valuationProfile;
-                                                                    } else if (isMatchingFairValue) {
-                                                                        effectiveLimitType = 'fairValue';
-                                                                    } else {
-                                                                        effectiveLimitType = 'manual';
-                                                                    }
+                                                                        const savedType = currentStock.targetPriceType;
+                                                                        let effectiveLimitType: 'conservative' | 'quality' | 'risk' | 'fairValue' | 'manual' = 'manual';
+                                                                        if (savedType) {
+                                                                            effectiveLimitType = savedType;
+                                                                        } else if (isMatchingBuyPrice) {
+                                                                            effectiveLimitType = isSavedForStock ? 'manual' : valuationProfile;
+                                                                        } else if (isMatchingFairValue) {
+                                                                            effectiveLimitType = 'fairValue';
+                                                                        } else {
+                                                                            effectiveLimitType = 'manual';
+                                                                        }
 
-                                                                    if (effectiveLimitType === 'fairValue') {
-                                                                        effectiveLimitType = valuationProfile === 'risk' ? 'risk' : valuationProfile === 'quality' ? 'quality' : 'conservative';
+                                                                        if (effectiveLimitType === 'fairValue') {
+                                                                            effectiveLimitType = isSavedForStock ? 'manual' : valuationProfile === 'risk' ? 'risk' : valuationProfile === 'quality' ? 'quality' : 'conservative';
+                                                                        }
+                                                                        const isCustom = effectiveLimitType === 'manual';
+                                                                        iconAndLabelColor = isCustom
+                                                                            ? "text-pink-400"
+                                                                            : effectiveLimitType === 'risk'
+                                                                                ? "text-amber-400"
+                                                                                : effectiveLimitType === 'quality'
+                                                                                    ? "text-purple-400"
+                                                                                    : "text-blue-400";
                                                                     }
-                                                                    const isCustom = effectiveLimitType === 'manual';
-                                                                    const iconAndLabelColor = isCustom
-                                                                        ? "text-pink-400"
-                                                                        : effectiveLimitType === 'risk'
-                                                                            ? "text-amber-400"
-                                                                            : effectiveLimitType === 'quality'
-                                                                                ? "text-purple-400"
-                                                                                : "text-blue-400";
 
                                                                     return (
                                                                         <span className={cn("font-semibold flex items-center gap-1", iconAndLabelColor)}>
@@ -4049,12 +4051,12 @@ export function FairValueCalculator() {
                                                                                 : "text-blue-400 bg-blue-500/10 border-blue-500/30";
 
                                                                     return (
-                                                                        <span className={cn("text-xs font-bold px-1.5 py-0.5 rounded border inline-flex items-center gap-1 animate-pulse leading-none", toastColor)}>
+                                                                        <span className={cn("text-xs font-bold px-1.5 py-0.5 rounded border inline-flex items-center gap-1 animate-pulse leading-normal", toastColor)}>
                                                                             <Check className="size-3" />
                                                                             <span>Gespeichert</span>
                                                                         </span>
                                                                     );
-                                                                })() : currentStock?.targetPrice ? (() => {
+                                                                })() : currentStock?.targetPrice && currentStock.targetPrice > 0 ? (() => {
                                                                     const savedType = currentStock?.targetPriceType;
                                                                     const isMatchingBuyPrice = Math.abs(currentStock.targetPrice - calculation.buyPrice) <= 0.05;
                                                                     const isMatchingFairValue = Math.abs(currentStock.targetPrice - calculation.fairValue) <= 0.05;
@@ -4063,7 +4065,7 @@ export function FairValueCalculator() {
                                                                     if (savedType) {
                                                                         effectiveLimitType = savedType;
                                                                     } else if (isMatchingBuyPrice) {
-                                                                        effectiveLimitType = valuationProfile;
+                                                                        effectiveLimitType = isSavedForStock ? 'manual' : valuationProfile;
                                                                     } else if (isMatchingFairValue) {
                                                                         effectiveLimitType = 'fairValue';
                                                                     } else {
@@ -4093,32 +4095,43 @@ export function FairValueCalculator() {
                                                                             <span className="truncate">{badgeLabel}</span>
                                                                         </span>
                                                                     );
-                                                                })() : null}
+                                                                })() : (
+                                                                    <span className="text-xs font-semibold text-muted-foreground">
+                                                                        Nicht gesetzt
+                                                                    </span>
+                                                                )}
                                                             </div>
 
                                                             <div className="flex items-center gap-1.5">
                                                                 {(() => {
-                                                                    const numInput = parseFloat(buyLimitInput.replace(/['\s]/g, '').replace(',', '.')) || (currentStock?.targetPrice || 0);
-                                                                    const isMatchingActiveStock = Boolean(currentStock?.targetPrice && Math.abs(numInput - currentStock.targetPrice) < 0.01);
-                                                                    const isMatchingBuyPrice = Math.abs(numInput - calculation.buyPrice) < 0.01;
-                                                                    const isMatchingFairValue = Math.abs(numInput - calculation.fairValue) < 0.01;
+                                                                    const hasSavedBuyLimit = Boolean(currentStock?.targetPrice && currentStock.targetPrice > 0);
+                                                                    const hasInputText = buyLimitInput.trim() !== '';
+                                                                    const parsedInput = parseFloat(buyLimitInput.replace(/['\s]/g, '').replace(',', '.'));
+                                                                    const isLimitDirty = !isNaN(parsedInput) && parsedInput > 0
+                                                                        ? !(hasSavedBuyLimit && Math.abs(parsedInput - (currentStock?.targetPrice || 0)) < 0.01)
+                                                                        : Boolean(hasSavedBuyLimit && !hasInputText);
 
-                                                                    let inputColorType: 'conservative' | 'quality' | 'risk' | 'fairValue' | 'manual' = 'manual';
-                                                                    if (isMatchingActiveStock && currentStock?.targetPriceType) {
-                                                                        inputColorType = currentStock.targetPriceType;
-                                                                    } else if (isMatchingBuyPrice) {
-                                                                        inputColorType = valuationProfile;
-                                                                    } else if (isMatchingFairValue) {
-                                                                        inputColorType = 'fairValue';
-                                                                    } else {
-                                                                        inputColorType = 'manual';
+                                                                    let inputColorType: 'conservative' | 'quality' | 'risk' | 'fairValue' | 'manual' = isSavedForStock ? 'manual' : valuationProfile;
+                                                                    if (hasInputText || hasSavedBuyLimit) {
+                                                                        const numInput = (!isNaN(parsedInput) && parsedInput > 0) ? parsedInput : (currentStock?.targetPrice || 0);
+                                                                        const isMatchingActiveStock = Boolean(hasSavedBuyLimit && currentStock?.targetPrice && Math.abs(numInput - currentStock.targetPrice) < 0.01);
+                                                                        const isMatchingBuyPrice = numInput > 0 && Math.abs(numInput - calculation.buyPrice) < 0.01;
+                                                                        const isMatchingFairValue = numInput > 0 && Math.abs(numInput - calculation.fairValue) < 0.01;
+
+                                                                        if (isMatchingActiveStock && currentStock?.targetPriceType) {
+                                                                            inputColorType = currentStock.targetPriceType;
+                                                                        } else if (isMatchingBuyPrice) {
+                                                                            inputColorType = isSavedForStock ? 'manual' : valuationProfile;
+                                                                        } else if (isMatchingFairValue) {
+                                                                            inputColorType = 'fairValue';
+                                                                        } else if (numInput > 0) {
+                                                                            inputColorType = 'manual';
+                                                                        }
                                                                     }
 
                                                                     if (inputColorType === 'fairValue') {
-                                                                        inputColorType = valuationProfile === 'risk' ? 'risk' : valuationProfile === 'quality' ? 'quality' : 'conservative';
+                                                                        inputColorType = isSavedForStock ? 'manual' : valuationProfile === 'risk' ? 'risk' : valuationProfile === 'quality' ? 'quality' : 'conservative';
                                                                     }
-                                                                    const parsedInput = parseFloat(buyLimitInput.replace(/['\s]/g, '').replace(',', '.'));
-                                                                    const isLimitDirty = !isNaN(parsedInput) && parsedInput > 0 && !(currentStock?.targetPrice && Math.abs(parsedInput - currentStock.targetPrice) < 0.01);
 
                                                                     const inputTextColor = inputColorType === 'manual'
                                                                         ? "text-pink-400 font-bold"
@@ -4165,29 +4178,56 @@ export function FairValueCalculator() {
                                                                                             handleSaveBuyLimit(buyLimitInput);
                                                                                         }
                                                                                     }}
-                                                                                    placeholder={calculation.buyPrice > 0 ? calculation.buyPrice.toFixed(2) : "Optional"}
-                                                                                    className={cn("w-full px-2.5 py-0 rounded-lg border bg-background text-xs sm:text-sm font-mono pr-11 focus:ring-1 h-7 transition-colors", inputBorderColor, inputTextColor)}
+                                                                                    placeholder="Kein Kauflimit"
+                                                                                    className={cn(
+                                                                                        "w-full px-2.5 py-0 rounded-lg border bg-background text-xs sm:text-sm font-mono focus:ring-1 h-7 transition-colors placeholder:font-sans placeholder:text-xs placeholder:font-normal placeholder:text-muted-foreground/75",
+                                                                                        hasInputText ? "pr-11" : "pr-2.5",
+                                                                                        inputBorderColor,
+                                                                                        inputTextColor
+                                                                                    )}
                                                                                 />
-                                                                                <span className={cn("absolute right-2 top-1/2 -translate-y-1/2 text-xs font-mono pointer-events-none transition-colors", inputCurrencyColor)}>
-                                                                                    {dispCurr}
-                                                                                </span>
+                                                                                {hasInputText && (
+                                                                                    <span className={cn("absolute right-2 top-1/2 -translate-y-1/2 text-xs font-mono pointer-events-none transition-colors", inputCurrencyColor)}>
+                                                                                        {dispCurr}
+                                                                                    </span>
+                                                                                )}
                                                                             </div>
 
                                                                             {isLimitDirty ? (
                                                                                 <button
                                                                                     type="button"
-                                                                                    onClick={() => handleSaveBuyLimit(buyLimitInput || (calculation.buyPrice > 0 ? calculation.buyPrice.toFixed(2) : ''))}
-                                                                                    className={cn("h-7 px-2.5 py-0 text-white text-xs font-semibold rounded-lg shadow-sm transition-all inline-flex items-center justify-center gap-1 leading-none shrink-0 active:scale-95 cursor-pointer", effectiveSaveBtnColor)}
-                                                                                    title="In Kursdaten als Kauflimit speichern"
+                                                                                    onClick={() => handleSaveBuyLimit(buyLimitInput)}
+                                                                                    className={cn("h-7 px-2.5 py-0 text-white text-xs font-semibold rounded-lg shadow-sm transition-all inline-flex items-center justify-center gap-1 leading-normal shrink-0 active:scale-95 cursor-pointer", effectiveSaveBtnColor)}
+                                                                                    title={hasInputText ? "In Kursdaten als Kauflimit speichern" : "Kauflimit entfernen"}
                                                                                 >
                                                                                     <Check className="size-3.5" />
-                                                                                    <span>Speichern</span>
+                                                                                    <span>{hasInputText ? 'Speichern' : 'Entfernen'}</span>
                                                                                 </button>
-                                                                            ) : (
-                                                                                <span className={cn("h-7 px-2 py-0 text-xs font-semibold rounded-lg inline-flex items-center justify-center gap-1 leading-none shrink-0 select-none", inputTextColor)} title="Kauflimit ist aktiv und gespeichert">
+                                                                            ) : hasSavedBuyLimit ? (
+                                                                                <span className={cn("h-7 px-2 py-0 text-xs font-semibold rounded-lg inline-flex items-center justify-center gap-1 leading-normal shrink-0 select-none", inputTextColor)} title="Kauflimit ist aktiv und gespeichert">
                                                                                     <Check className="size-3.5" />
                                                                                     <span>Aktiv</span>
                                                                                 </span>
+                                                                            ) : (
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={() => {
+                                                                                        const val = calculation.buyPrice > 0 ? calculation.buyPrice.toFixed(2) : '';
+                                                                                        if (val) {
+                                                                                            setBuyLimitInput(val);
+                                                                                            handleSaveBuyLimit(val, isSavedForStock ? 'manual' : valuationProfile);
+                                                                                        }
+                                                                                    }}
+                                                                                    disabled={!(calculation.buyPrice > 0)}
+                                                                                    className={cn(
+                                                                                        "h-7 px-2.5 py-0 rounded-lg border text-xs font-semibold inline-flex items-center justify-center gap-1 leading-normal shrink-0 transition-colors cursor-pointer disabled:opacity-40",
+                                                                                        kaufpreisQuickBtnColor
+                                                                                    )}
+                                                                                    title="Berechnetes Kauflimit aktivieren"
+                                                                                >
+                                                                                    <Check className="size-3.5" />
+                                                                                    <span>Setzen</span>
+                                                                                </button>
                                                                             )}
                                                                         </>
                                                                     );

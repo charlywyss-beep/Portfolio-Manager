@@ -13,10 +13,10 @@ export interface ChartDataPoint {
     sma50?: number | null;
 }
 
-export type TimeRange = '1D' | '1W' | '1M' | '3M' | '6M' | '1Y' | '3Y' | '5Y' | 'BUY';
+export type TimeRange = '1D' | '1W' | '1M' | '3M' | '6M' | '1Y' | '3Y' | '5Y' | '10Y' | 'BUY';
 
 // Helper to get period and interval for Yahoo Finance
-// For longer ranges (6M, 1Y, 3Y, 5Y), fetch extended history so the 200-day moving average (SMA 200)
+// For longer ranges (6M, 1Y, 3Y, 5Y, 10Y), fetch extended history so the 200-day moving average (SMA 200)
 // can be calculated across the entire visible chart window.
 const getYahooParams = (range: TimeRange): { period: string; interval: string } => {
     switch (range) {
@@ -28,6 +28,7 @@ const getYahooParams = (range: TimeRange): { period: string; interval: string } 
         case '1Y': return { period: '2y', interval: '1d' };
         case '3Y': return { period: '5y', interval: '1d' };
         case '5Y': return { period: '10y', interval: '1wk' };
+        case '10Y': return { period: 'max', interval: '1wk' };
         case 'BUY': return { period: '10y', interval: '1wk' };
     }
 };
@@ -159,6 +160,15 @@ export async function fetchStockHistory(
 
         let result = data.chart?.result?.[0];
         let slicedFromMultiDay = false;
+
+        // Fallback for 10Y if range=max returns sparse/empty weekly data on a symbol
+        if (range === '10Y' && countValidCandles(result) < 20) {
+            const fallback10y = await fetchChartJson(symbol, '10y', '1wk', '');
+            const fb10yResult = fallback10y?.chart?.result?.[0];
+            if (countValidCandles(fb10yResult) >= countValidCandles(result)) {
+                result = fb10yResult;
+            }
+        }
 
         // Weekend / between-session fallback for 1D (especially CME futures like ES=F, NQ=F):
         // Yahoo often returns empty timestamps on range=1d over weekends. Fetch 5d intraday and slice the last trading day.
@@ -342,7 +352,7 @@ export async function fetchStockHistory(
 
         // Slice points to the exact requested range window (discarding the extra pre-history used for SMA 200)
         let finalPoints = points;
-        if (points.length > 0 && ['3M', '6M', '1Y', '3Y', '5Y'].includes(range)) {
+        if (points.length > 0 && ['3M', '6M', '1Y', '3Y', '5Y', '10Y'].includes(range)) {
             const lastTime = new Date(points[points.length - 1].date).getTime();
             let cutoffTime = 0;
             if (range === '3M') {
@@ -355,6 +365,8 @@ export async function fetchStockHistory(
                 cutoffTime = lastTime - 3 * 365.25 * 24 * 3600 * 1000;
             } else if (range === '5Y') {
                 cutoffTime = lastTime - 5 * 365.25 * 24 * 3600 * 1000;
+            } else if (range === '10Y') {
+                cutoffTime = lastTime - 10 * 365.25 * 24 * 3600 * 1000;
             }
             if (cutoffTime > 0) {
                 const filtered = points.filter(p => new Date(p.date).getTime() >= cutoffTime);
@@ -2485,4 +2497,148 @@ export async function fetchEtfTopHoldings(stock: {
     ETF_HOLDINGS_CACHE.set(cacheKey, { fetchedAt: Date.now(), result: null });
     return null;
 }
+
+export interface HistoricalDividendEvent {
+    date: string;
+    ms: number;
+    amount: number;
+}
+
+export interface HistoricalWeeklyPrice {
+    date: string;
+    ms: number;
+    close: number;
+}
+
+export interface HistoricalDividendChartData {
+    symbol: string;
+    currency: string;
+    prices: HistoricalWeeklyPrice[];
+    dividends: HistoricalDividendEvent[];
+}
+
+const DIV_FAIR_VALUE_CACHE = new Map<string, { fetchedAt: number; data: HistoricalDividendChartData | null }>();
+const DIV_FAIR_VALUE_CACHE_TTL_MS = 30 * 60 * 1000;
+
+/**
+ * Fetches long-term weekly prices + dividend events (10y+ via max with 10y fallback)
+ * for calculating the historical Fair-Value-Dividende curve.
+ */
+export async function fetchHistoricalDividendChartData(
+    symbol: string
+): Promise<HistoricalDividendChartData | null> {
+    const cleanSym = (symbol || '').trim();
+    if (!cleanSym) return null;
+    const cacheKey = cleanSym.toUpperCase();
+    const cached = DIV_FAIR_VALUE_CACHE.get(cacheKey);
+    if (cached && Date.now() - cached.fetchedAt < DIV_FAIR_VALUE_CACHE_TTL_MS) {
+        return cached.data;
+    }
+
+    const fetchRawChart = async (reqRange: 'max' | '10y'): Promise<any> => {
+        const encoded = encodeURIComponent(cleanSym);
+        let json: any = null;
+        try {
+            const res = await fetch(`/api/yahoo-finance?symbol=${encoded}&period=${reqRange}&interval=1wk&events=div&_=${Date.now()}`);
+            if (res.ok) json = await res.json();
+        } catch {
+            // Static hosting fallback below
+        }
+
+        if (!json || !json.chart?.result?.[0]) {
+            try {
+                const targetUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${encoded}?range=${reqRange}&interval=1wk&events=div&_=${Date.now()}`;
+                const proxyUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}`;
+                const fbRes = await fetch(proxyUrl);
+                if (fbRes.ok) json = await fbRes.json();
+            } catch {
+                // Ignore
+            }
+        }
+        return json?.chart?.result?.[0] || null;
+    };
+
+    try {
+        let result = await fetchRawChart('max');
+        const maxCount = Array.isArray(result?.timestamp) ? result.timestamp.length : 0;
+        if (maxCount < 40) {
+            const fb10y = await fetchRawChart('10y');
+            const fbCount = Array.isArray(fb10y?.timestamp) ? fb10y.timestamp.length : 0;
+            if (fbCount >= maxCount) {
+                result = fb10y;
+            }
+        }
+
+        if (!result || !Array.isArray(result.timestamp) || result.timestamp.length === 0) {
+            DIV_FAIR_VALUE_CACHE.set(cacheKey, { fetchedAt: Date.now(), data: null });
+            return null;
+        }
+
+        const rawCurrency: string = result.meta?.currency || 'USD';
+        const displayCurrency = rawCurrency === 'GBp' || rawCurrency === 'GBX' ? 'GBP' : rawCurrency;
+        const timestamps: number[] = result.timestamp;
+        const closes: (number | null)[] = result.indicators?.quote?.[0]?.close || [];
+
+        const prices: HistoricalWeeklyPrice[] = [];
+        for (let i = 0; i < timestamps.length; i++) {
+            const rawClose = closes[i];
+            if (typeof rawClose === 'number' && Number.isFinite(rawClose) && rawClose > 0) {
+                const ms = timestamps[i] * 1000;
+                prices.push({
+                    date: new Date(ms).toISOString(),
+                    ms,
+                    close: normalizeYahooPrice(rawClose, rawCurrency, cleanSym)
+                });
+            }
+        }
+
+        const rawDivs = result.events?.dividends;
+        const parsedDivs: HistoricalDividendEvent[] = [];
+        if (rawDivs && typeof rawDivs === 'object') {
+            const sorted = Object.values(rawDivs)
+                .map((d: any) => {
+                    const sec = typeof d?.date === 'number' ? d.date : Number(d?.date);
+                    const amount = typeof d?.amount === 'number' ? d.amount : Number(d?.amount) || 0;
+                    if (!Number.isFinite(sec) || sec <= 0 || !Number.isFinite(amount) || amount <= 0) return null;
+                    const ms = sec * 1000;
+                    return { date: new Date(ms).toISOString(), ms, amount };
+                })
+                .filter((x): x is HistoricalDividendEvent => Boolean(x))
+                .sort((a, b) => a.ms - b.ms);
+
+            // Cluster nearby payouts (<= 12 days apart, e.g. split regular + supplementary on same ex-date)
+            for (const ev of sorted) {
+                const last = parsedDivs[parsedDivs.length - 1];
+                if (last && Math.abs(ev.ms - last.ms) <= 12 * 86400 * 1000) {
+                    last.amount += ev.amount;
+                } else {
+                    parsedDivs.push({ ...ev });
+                }
+            }
+        }
+
+        // Normalize UK pence dividends if raw dividend amounts are in pence while prices were normalized to GBP
+        if (parsedDivs.length > 0 && prices.length > 0 && (rawCurrency === 'GBp' || rawCurrency === 'GBX' || cleanSym.toUpperCase().endsWith('.L'))) {
+            const latestPrice = prices[prices.length - 1].close;
+            const latestDiv = parsedDivs[parsedDivs.length - 1].amount;
+            if (latestPrice > 0 && (latestDiv / latestPrice) > 0.35) {
+                for (const d of parsedDivs) {
+                    d.amount = d.amount / 100;
+                }
+            }
+        }
+
+        const payload: HistoricalDividendChartData = {
+            symbol: cleanSym,
+            currency: displayCurrency,
+            prices,
+            dividends: parsedDivs
+        };
+        DIV_FAIR_VALUE_CACHE.set(cacheKey, { fetchedAt: Date.now(), data: payload });
+        return payload;
+    } catch {
+        return null;
+    }
+}
+
 

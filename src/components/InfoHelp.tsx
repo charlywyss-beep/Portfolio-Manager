@@ -1,6 +1,6 @@
-import { useState, useEffect, useRef, type ReactNode } from 'react';
+import { useState, useEffect, useRef, type ReactNode, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { Info } from 'lucide-react';
+import { Info, GripHorizontal } from 'lucide-react';
 
 export interface InfoHelpItem {
     id?: string;
@@ -79,7 +79,12 @@ interface InfoHelpProps {
 export function InfoHelp({ title, items, header, footer, trigger, buttonClassName }: InfoHelpProps) {
     const [open, setOpen] = useState(false);
     const [highlightedId, setHighlightedId] = useState<string | null>(null);
+    const [offset, setOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+    const [hasMoved, setHasMoved] = useState(false);
+    const [isDragging, setIsDragging] = useState(false);
+    const [isCompactWidth, setIsCompactWidth] = useState(false);
     const modalRef = useRef<HTMLDivElement | null>(null);
+    const dialogRef = useRef<HTMLDivElement | null>(null);
     const highlightTimerRef = useRef<number | null>(null);
 
     const scrollToItem = (id: string) => {
@@ -108,6 +113,10 @@ export function InfoHelp({ title, items, header, footer, trigger, buttonClassNam
     useEffect(() => {
         if (!open) {
             setHighlightedId(null);
+            setOffset({ x: 0, y: 0 });
+            setHasMoved(false);
+            setIsDragging(false);
+            setIsCompactWidth(false);
             return;
         }
         const handleKeyDown = (e: KeyboardEvent) => {
@@ -119,6 +128,56 @@ export function InfoHelp({ title, items, header, footer, trigger, buttonClassNam
         window.addEventListener('keydown', handleKeyDown, true);
         return () => window.removeEventListener('keydown', handleKeyDown, true);
     }, [open]);
+
+    const handleHeaderPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+        if (e.button !== 0) return;
+        const targetEl = e.target as HTMLElement | null;
+        if (targetEl?.closest('button, a, input, select, textarea')) return;
+
+        e.preventDefault();
+        const startX = e.clientX;
+        const startY = e.clientY;
+        const origX = offset.x;
+        const origY = offset.y;
+        const rect = dialogRef.current?.getBoundingClientRect();
+        const dialogW = rect?.width || 640;
+        const dialogH = rect?.height || 420;
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const minX = 120 - (vw + dialogW) / 2;
+        const maxX = (vw + dialogW) / 2 - 120;
+        const minY = 8 - (vh - dialogH) / 2;
+        const maxY = (vh - 56) - (vh - dialogH) / 2;
+
+        setIsDragging(true);
+
+        const handleMove = (ev: PointerEvent) => {
+            const dx = ev.clientX - startX;
+            const dy = ev.clientY - startY;
+            if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
+                setHasMoved(true);
+            }
+            const nextX = Math.min(maxX, Math.max(minX, origX + dx));
+            const nextY = Math.min(maxY, Math.max(minY, origY + dy));
+            setOffset({ x: nextX, y: nextY });
+        };
+
+        const handleUp = () => {
+            setIsDragging(false);
+            window.removeEventListener('pointermove', handleMove);
+            window.removeEventListener('pointerup', handleUp);
+            window.removeEventListener('pointercancel', handleUp);
+        };
+
+        window.addEventListener('pointermove', handleMove);
+        window.addEventListener('pointerup', handleUp);
+        window.addEventListener('pointercancel', handleUp);
+    };
+
+    const handleResetPosition = () => {
+        setOffset({ x: 0, y: 0 });
+        setHasMoved(false);
+    };
 
     const scrollToTop = () => {
         modalRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
@@ -140,25 +199,63 @@ export function InfoHelp({ title, items, header, footer, trigger, buttonClassNam
             </button>
             {open && createPortal(
                 <div
-                    className="fixed inset-0 z-[100000] flex items-center justify-center bg-black/60 p-2 sm:p-3"
-                    onClick={(ev) => { ev.stopPropagation(); setOpen(false); }}
+                    className={
+                        hasMoved
+                            ? "fixed inset-0 z-[100000] flex items-center justify-center bg-transparent pointer-events-none p-2 sm:p-3 transition-colors"
+                            : "fixed inset-0 z-[100000] flex items-center justify-center bg-black/60 p-2 sm:p-3 transition-colors"
+                    }
+                    onClick={hasMoved ? undefined : (ev) => { ev.stopPropagation(); setOpen(false); }}
                 >
                     <div
-                        className="bg-card text-foreground border border-slate-300 dark:border-slate-700/80 rounded-xl shadow-2xl w-full max-w-[calc(100vw-1rem)] sm:max-w-2xl md:max-w-3xl lg:max-w-4xl max-h-[94dvh] flex flex-col overflow-hidden cursor-default break-words"
+                        ref={dialogRef}
+                        style={{ transform: `translate3d(${offset.x}px, ${offset.y}px, 0)` }}
+                        className={`pointer-events-auto bg-card text-foreground border border-slate-300 dark:border-slate-700/80 rounded-xl shadow-2xl w-full max-w-[calc(100vw-1rem)] ${
+                            isCompactWidth ? 'sm:max-w-md' : 'sm:max-w-2xl md:max-w-3xl lg:max-w-4xl'
+                        } max-h-[94dvh] flex flex-col overflow-hidden cursor-default break-words ${
+                            hasMoved ? 'ring-1 ring-slate-400/40 dark:ring-slate-600/60' : ''
+                        }`}
                         onClick={(ev) => ev.stopPropagation()}
                     >
-                        <div className="flex items-center justify-between gap-2.5 px-4 sm:px-5 py-3 border-b border-slate-200 dark:border-slate-700/70 shrink-0 bg-card">
+                        <div
+                            onPointerDown={handleHeaderPointerDown}
+                            onDoubleClick={handleResetPosition}
+                            title="Kopfzeile mit Maus ziehen zum Verschieben · Doppelklick zentriert"
+                            className={`flex items-center justify-between gap-2.5 px-4 sm:px-5 py-3 border-b border-slate-200 dark:border-slate-700/70 shrink-0 bg-card select-none touch-none ${
+                                isDragging ? 'cursor-grabbing' : 'cursor-grab'
+                            }`}
+                        >
                             <h4 className="font-bold text-base sm:text-lg flex items-center gap-2 leading-snug min-w-0 break-words">
+                                <GripHorizontal className="size-4 text-muted-foreground/70 shrink-0 hidden sm:block" />
                                 <Info className="size-5 text-blue-500 shrink-0" />
                                 <span className="min-w-0 break-words">Erklärung: {title}</span>
                             </h4>
-                            <button
-                                type="button"
-                                onClick={() => setOpen(false)}
-                                className="h-7 px-3 py-0 inline-flex items-center justify-center leading-normal rounded-lg border border-slate-300 dark:border-slate-700/80 text-xs font-semibold bg-slate-100 hover:bg-slate-200/80 dark:bg-muted dark:hover:bg-muted/70 text-foreground shrink-0 cursor-pointer transition-colors"
-                            >
-                                Schliessen
-                            </button>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                                <button
+                                    type="button"
+                                    onClick={() => setIsCompactWidth((prev) => !prev)}
+                                    className="hidden sm:inline-flex h-7 px-2.5 py-0 items-center justify-center leading-normal rounded-lg border border-slate-300 dark:border-slate-700/80 text-xs font-semibold bg-slate-100 hover:bg-slate-200/80 dark:bg-muted dark:hover:bg-muted/70 text-foreground shrink-0 cursor-pointer transition-colors whitespace-nowrap"
+                                    title={isCompactWidth ? 'Auf volle Breite umschalten' : 'Schmaler stellen, um den Chart daneben frei zu sehen'}
+                                >
+                                    {isCompactWidth ? 'Breit' : 'Schmal'}
+                                </button>
+                                {hasMoved && (
+                                    <button
+                                        type="button"
+                                        onClick={handleResetPosition}
+                                        className="h-7 px-2.5 py-0 inline-flex items-center justify-center leading-normal rounded-lg border border-slate-300 dark:border-slate-700/80 text-xs font-semibold bg-slate-100 hover:bg-slate-200/80 dark:bg-muted dark:hover:bg-muted/70 text-foreground shrink-0 cursor-pointer transition-colors whitespace-nowrap"
+                                        title="Fenster wieder mittig zentrieren"
+                                    >
+                                        Zentrieren
+                                    </button>
+                                )}
+                                <button
+                                    type="button"
+                                    onClick={() => setOpen(false)}
+                                    className="h-7 px-3 py-0 inline-flex items-center justify-center leading-normal rounded-lg border border-slate-300 dark:border-slate-700/80 text-xs font-semibold bg-slate-100 hover:bg-slate-200/80 dark:bg-muted dark:hover:bg-muted/70 text-foreground shrink-0 cursor-pointer transition-colors whitespace-nowrap"
+                                >
+                                    Schliessen
+                                </button>
+                            </div>
                         </div>
                         <div
                             ref={modalRef}

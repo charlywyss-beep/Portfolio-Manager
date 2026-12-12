@@ -44,5 +44,10 @@
 - **Moderne, 100 % einheitliche Anleitungen & Karten-Symmetrie:** In Info-Fenstern niemals lose ungerahmte Absätze mit gerahmten Karten mischen – alle Schritte einheitlich in derselben Karten-Komponente (`GuideCard`), Aufzählungen immer mit echtem Hänge-Einzug (`flex items-start` statt rohem `•`-Text), und 1-zu-1-Symmetrie bei Farbstreifen, Badges und Zeilen der Entscheidungshilfe über alle Stufen hinweg.
 - **TypeScript-Prüfung korrekt ausführen:** Da die Root-`tsconfig.json` nur Projekt-Referenzen enthält, Typprüfungen immer mit `npx tsc -p tsconfig.app.json --noEmit` (oder `npm run build`) ausführen.
 
+## 10. Erst prüfen, dann schreiben – keine vermeidbaren Korrektur-Runden bei UI & Infokarten
+- **Vor jedem UI-Edit Breite, Zeilenumbrüche und Spalten durchrechnen:** Feste Grid-Spalten (`grid-cols-[...]`) und Popover- / Tooltip-Breiten (`w-[...]`) immer auf den längsten realen Wert auslegen – etwa `= 100 Pkt.`, `max. 100` oder `75 bis 100 Pkt.` – und jede Spalte mit `whitespace-nowrap` schützen, damit Zahlen niemals in zwei Zeilen zerbrechen.
+- **Linke Fluchtlinie & Einheiten konsequent ganz rechts:** In Hover-Karten, Tabellen und Infoboxen stehen alle Beschriftungen exakt auf derselben linken Linie – bei markierten Zeilen `-mx-1.5 px-1.5` nutzen, damit nichts eingerückt wirkt. Alle Hauptwerte und Einheiten wie `Pkt.`, `%`, `CHF`, `GBP` oder `USD` stehen auf jeder Zeile bündig ganz rechts untereinander; Zusatzinfos wie `max. 30` oder `max. 100` stehen dezent davor.
+- **Menschliche, aufsteigende Skalen & aktive Statusfarbe:** Stufen und Skalen immer logisch bei `0` aufsteigend beginnen – etwa `0 bis 24 Pkt.` bis `75 bis 100 Pkt.` sowie `0 % bis 20 %`, `21 % bis 45 %`, `ab 46 %`, `ab -21 %` – und niemals Schreibweisen mischen. Massgebende Kopfzeilen- und Ergebniswerte tragen direkt die aktive Statusfarbe Grün, Gelb, Rot oder Blau.
+
 
 
