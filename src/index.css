@@ -614,19 +614,37 @@
     display: none !important;
   }
 
+  .iphone-landscape-portfolio-header-wrap .calculator-header-content {
+    padding-left: 1.25rem !important;
+  }
+
   .iphone-landscape-portfolio-header-wrap .iphone-landscape-portfolio-title-group > button.calculator-radar-btn {
     height: 1.65rem !important;
     min-height: 1.65rem !important;
     max-height: 1.65rem !important;
-    padding: 0 0.5rem !important;
+    padding: 0 0.45rem !important;
     border-radius: 0.5rem !important;
     font-size: 0.72rem !important;
-    gap: 0.3rem !important;
+    gap: 0.25rem !important;
     flex-shrink: 0 !important;
   }
 
+  .iphone-landscape-portfolio-header-wrap .iphone-landscape-portfolio-title-group > button.calculator-radar-btn .radar-full-label,
   .iphone-landscape-portfolio-header-wrap .iphone-landscape-portfolio-title-group > button.calculator-radar-btn .radar-count-word {
     display: none !important;
+  }
+
+  .iphone-landscape-portfolio-header-wrap .iphone-landscape-portfolio-title-group > button.calculator-radar-btn .radar-short-label {
+    display: inline !important;
+  }
+
+  .iphone-landscape-portfolio-header-wrap .calculator-header-actions .calc-action-label {
+    display: none !important;
+  }
+
+  .iphone-landscape-portfolio-header-wrap .calculator-header-actions button.calc-icon-action {
+    padding: 0 0.42rem !important;
+    min-width: 1.65rem !important;
   }
 
   .iphone-landscape-portfolio-header-wrap .iphone-landscape-portfolio-title-group > button svg {
@@ -1393,6 +1411,10 @@
   .iphone-landscape-portfolio-header-wrap .iphone-landscape-portfolio-title-group > button.calculator-radar-btn .radar-full-label,
   .iphone-landscape-portfolio-header-wrap .iphone-landscape-portfolio-title-group > button.calculator-radar-btn .radar-count-word {
     display: none !important;
+  }
+
+  .iphone-landscape-portfolio-header-wrap .iphone-landscape-portfolio-title-group > button.calculator-radar-btn .radar-short-label {
+    display: inline !important;
   }
 
   .iphone-landscape-portfolio-header-wrap .iphone-landscape-portfolio-icon {

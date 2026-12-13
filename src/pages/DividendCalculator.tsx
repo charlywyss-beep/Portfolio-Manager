@@ -2661,7 +2661,7 @@ export function DividendCalculator() {
             {/* Sticky Header - Consistent Design */}
             <div className="sticky top-0 z-50 bg-background pb-4 -mt-3 -mx-3 px-3 sm:-mt-4 sm:-mx-4 sm:px-4 md:-mt-6 md:-mx-6 md:px-6 iphone-landscape-portfolio-header-wrap">
                 <div className="border-b bg-card rounded-t-xl -mx-3 sm:-mx-4 md:-mx-6">
-                    <div className="w-full pl-14 pr-4 py-4 md:px-6 md:pl-14 xl:pl-6 iphone-landscape-portfolio-header-content">
+                    <div className="w-full pl-14 pr-4 py-4 md:px-6 md:pl-14 xl:pl-6 iphone-landscape-portfolio-header-content calculator-header-content">
                         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 iphone-landscape-portfolio-header-row">
                             <div className="flex items-center gap-3 sm:gap-4 w-full sm:w-auto iphone-landscape-portfolio-title-group">
                                 <LandscapeBackButton onClick={handleBack} />
@@ -2689,13 +2689,14 @@ export function DividendCalculator() {
                                 >
                                     <Radar className="size-4 shrink-0" />
                                     <span className="radar-full-label">{mode === 'buy' ? 'Kauf-Radar' : 'Verkaufs-Radar'}</span>
+                                    <span className="radar-short-label hidden">Radar</span>
                                     <span className="h-5 px-2 inline-flex items-center justify-center rounded-full bg-white/20 text-white text-xs font-extrabold leading-none tabular-nums">
                                         {mode === 'buy' ? buyRadarSignalCount : sellRadarSignalCount}<span className="radar-count-word">&nbsp;Signale</span>
                                     </span>
                                 </button>
                             </div>
 
-                            <div className="flex items-center gap-2 ml-auto w-full sm:w-auto justify-end iphone-landscape-portfolio-actions">
+                            <div className="flex items-center gap-2 ml-auto w-full sm:w-auto justify-end iphone-landscape-portfolio-actions calculator-header-actions">
                                 {/* Buy/Sell Switch */}
                                 <div className="h-8 inline-flex items-center bg-muted rounded-lg p-0.5 border border-border/50 iphone-landscape-segmented">
                                     <button
@@ -2725,7 +2726,7 @@ export function DividendCalculator() {
                                             disabled={!canSaveToWatchlist}
                                             title={canSaveToWatchlist ? "Direkt in eine Watchlist speichern" : "Zuerst Aktie / ETF wählen oder Name & Symbol laden"}
                                             className={cn(
-                                                "h-8 px-3 py-0 rounded-lg border text-xs font-semibold inline-flex items-center justify-center gap-1.5 leading-none transition-all shadow-xs active:scale-95 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap",
+                                                "calc-icon-action h-8 px-3 py-0 rounded-lg border text-xs font-semibold inline-flex items-center justify-center gap-1.5 leading-none transition-all shadow-xs active:scale-95 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap",
                                                 watchlistFeedback?.type === 'added'
                                                     ? "bg-emerald-600 text-white border-emerald-500"
                                                     : showWatchlistPicker
@@ -2734,7 +2735,7 @@ export function DividendCalculator() {
                                             )}
                                         >
                                             {watchlistFeedback?.type === 'added' ? <Check size={14} className="shrink-0" /> : <Eye size={14} className="shrink-0" />}
-                                            <span className="hidden sm:inline">{watchlistFeedback?.type === 'added' ? 'Gespeichert' : 'In Watchlist'}</span>
+                                            <span className="hidden sm:inline calc-action-label">{watchlistFeedback?.type === 'added' ? 'Gespeichert' : 'In Watchlist'}</span>
                                         </button>
                                         {showWatchlistPicker && (
                                             <div className="absolute right-0 top-full mt-1.5 w-72 sm:w-80 bg-card border border-border rounded-xl shadow-2xl z-50 p-3 space-y-2 animate-in fade-in slide-in-from-top-1 duration-150">
@@ -2781,18 +2782,18 @@ export function DividendCalculator() {
                                 <button
                                     onClick={() => handleExportPDF()}
                                     title="Als PDF speichern"
-                                    className="h-8 px-3 py-0 text-xs inline-flex items-center justify-center gap-1 leading-none border border-border rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground transition-colors font-medium bg-background cursor-pointer"
+                                    className="calc-icon-action h-8 px-3 py-0 text-xs inline-flex items-center justify-center gap-1 leading-none border border-border rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground transition-colors font-medium bg-background cursor-pointer"
                                 >
                                     <FileText size={14} />
-                                    <span className="hidden sm:inline">PDF</span>
+                                    <span className="hidden sm:inline calc-action-label">PDF</span>
                                 </button>
                                 <button
                                     onClick={() => setShowArchive(true)}
                                     title="Simulations-Archiv öffnen"
-                                    className="h-8 px-3 py-0 text-xs inline-flex items-center justify-center gap-1.5 leading-none border border-border rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground transition-colors font-medium bg-background relative shadow-xs active:scale-95 cursor-pointer"
+                                    className="calc-icon-action h-8 px-3 py-0 text-xs inline-flex items-center justify-center gap-1.5 leading-none border border-border rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground transition-colors font-medium bg-background relative shadow-xs active:scale-95 cursor-pointer"
                                 >
                                     <FolderArchive size={14} className="text-amber-500" />
-                                    <span className="hidden sm:inline">Archiv</span>
+                                    <span className="hidden sm:inline calc-action-label">Archiv</span>
                                     {simulations && simulations.length > 0 && (
                                         <span className="inline-flex items-center justify-center px-1.5 h-4 text-xs font-bold rounded-full bg-amber-500/20 text-amber-400 leading-none">
                                             {simulations.length}
@@ -2802,28 +2803,28 @@ export function DividendCalculator() {
                                 <button
                                     onClick={() => setShowOrderBook(true)}
                                     title="Auftragsbuch öffnen"
-                                    className="h-8 px-3 py-0 text-xs inline-flex items-center justify-center gap-1.5 leading-none border border-border rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground transition-colors font-medium bg-background relative shadow-xs active:scale-95 cursor-pointer"
+                                    className="calc-icon-action h-8 px-3 py-0 text-xs inline-flex items-center justify-center gap-1.5 leading-none border border-border rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground transition-colors font-medium bg-background relative shadow-xs active:scale-95 cursor-pointer"
                                 >
                                     <ClipboardList size={14} className="text-blue-400" />
-                                    <span className="hidden sm:inline">Auftragsbuch</span>
+                                    <span className="hidden sm:inline calc-action-label">Auftragsbuch</span>
                                 </button>
                                 <button
                                     onClick={() => updateSimulatorState({ fees: { ...fees, showAdvanced: !fees.showAdvanced } })}
-                                    className={`h-8 px-3 py-0 text-xs inline-flex items-center justify-center gap-1 leading-none border rounded-lg transition-colors font-medium cursor-pointer ${fees.showAdvanced
+                                    className={`calc-icon-action h-8 px-3 py-0 text-xs inline-flex items-center justify-center gap-1 leading-none border rounded-lg transition-colors font-medium cursor-pointer ${fees.showAdvanced
                                         ? 'bg-primary/10 border-primary text-primary'
                                         : 'border-border text-muted-foreground hover:bg-muted hover:text-foreground bg-background'
                                         }`}
                                 >
                                     <Settings2 size={14} />
-                                    <span className="hidden sm:inline">Gebühren</span>
+                                    <span className="hidden sm:inline calc-action-label">Gebühren</span>
                                 </button>
                                 <button
                                     onClick={() => setShowGuide(true)}
                                     title="Praxis-Anleitung & Steuerregeln"
-                                    className="h-8 px-3 py-0 text-xs inline-flex items-center justify-center gap-1.5 leading-none border border-border rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground transition-colors font-medium bg-background shadow-xs active:scale-95 cursor-pointer"
+                                    className="calc-icon-action h-8 px-3 py-0 text-xs inline-flex items-center justify-center gap-1.5 leading-none border border-border rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground transition-colors font-medium bg-background shadow-xs active:scale-95 cursor-pointer"
                                 >
                                     <HelpCircle size={14} className="text-blue-500" />
-                                    <span className="hidden sm:inline">Anleitung</span>
+                                    <span className="hidden sm:inline calc-action-label">Anleitung</span>
                                 </button>
                             </div>
                         </div>
