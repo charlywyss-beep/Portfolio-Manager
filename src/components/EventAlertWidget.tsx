@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import { Bell, BellRing, Calendar, FileText, Plus, RefreshCw, Trash2, X } from 'lucide-react';
+import { Bell, BellRing, Calendar, ChevronDown, ChevronUp, FileText, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { usePortfolio } from '../context/PortfolioContext';
 import { fetchEarningsDates } from '../services/yahoo-finance';
 import { isEtfAsset } from '../utils/fairValue';
@@ -106,6 +106,7 @@ export function EventAlertWidget({ onNavigate }: EventAlertWidgetProps) {
     const navigate = useNavigate();
 
     const [isOpen, setIsOpen] = useState(false);
+    const [isAddFormOpen, setIsAddFormOpen] = useState(false);
     const [activeFilter, setActiveFilter] = useState<EventFilterTab>('all');
     const [selectedStockId, setSelectedStockId] = useState('');
     const [newDate, setNewDate] = useState('');
@@ -114,6 +115,12 @@ export function EventAlertWidget({ onNavigate }: EventAlertWidgetProps) {
     const [isLoadingYahoo, setIsLoadingYahoo] = useState(false);
     const [yahooProgress, setYahooProgress] = useState<{ done: number; total: number } | null>(null);
     const [yahooStatus, setYahooStatus] = useState<string | null>(null);
+
+    useEffect(() => {
+        if (isOpen) {
+            setIsAddFormOpen(false);
+        }
+    }, [isOpen]);
 
     // Aktualisiere Tagesabstand automatisch um Mitternacht / alle 10 Minuten
     const [dayTick, setDayTick] = useState(0);
@@ -431,44 +438,49 @@ export function EventAlertWidget({ onNavigate }: EventAlertWidgetProps) {
 
             {isOpen && typeof document !== 'undefined' && createPortal(
                 <div
-                    className="fixed inset-0 z-[99999] bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-5"
+                    className="fixed inset-0 z-[99999] bg-black/65 backdrop-blur-[2px] flex items-center justify-center pt-[max(env(safe-area-inset-top,0px),3.5rem)] pb-[max(env(safe-area-inset-bottom,0px),0.75rem)] pl-[max(env(safe-area-inset-left,0px),0.375rem)] pr-[max(env(safe-area-inset-right,0px),0.375rem)] max-lg:landscape:pt-2 max-lg:landscape:pb-[max(env(safe-area-inset-bottom,0px),0.5rem)] max-lg:landscape:pl-[max(calc(env(safe-area-inset-left,0px)+0.5rem),3.75rem)] max-lg:landscape:pr-[max(calc(env(safe-area-inset-right,0px)+0.5rem),3.75rem)] lg:p-6 overflow-hidden overscroll-none"
                     onClick={() => setIsOpen(false)}
                 >
                     <div
-                        className="w-full max-w-2xl max-h-[88vh] bg-card border border-border rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+                        className="w-full max-w-2xl h-full lg:h-[88vh] lg:max-h-[900px] bg-card border border-border rounded-2xl shadow-2xl flex flex-col overflow-hidden"
                         onClick={(e) => e.stopPropagation()}
                     >
                         {/* Modal Header */}
-                        <div className="px-5 py-4 border-b border-border flex items-center justify-between gap-3 shrink-0">
-                            <div className="flex items-center gap-3 min-w-0">
+                        <div className="px-3.5 sm:px-5 py-2.5 sm:py-4 max-lg:landscape:px-3 max-lg:landscape:py-1.5 border-b border-border flex items-center justify-between gap-2 sm:gap-3 shrink-0">
+                            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
                                 <div className={cn(
-                                    "size-9 rounded-xl flex items-center justify-center shrink-0",
+                                    "size-8 sm:size-9 max-lg:landscape:size-7 rounded-xl max-lg:landscape:rounded-lg flex items-center justify-center shrink-0",
                                     isUrgent
                                         ? "bg-red-500/20 text-red-500 border border-red-500/40"
                                         : "bg-blue-500/15 text-blue-500 border border-blue-500/30"
                                 )}>
-                                    {isUrgent ? <BellRing className="size-5" /> : <Calendar className="size-5" />}
+                                    {isUrgent ? <BellRing className="size-4 sm:size-5" /> : <Calendar className="size-4 sm:size-5" />}
                                 </div>
                                 <div className="min-w-0">
-                                    <h2 className="text-base font-bold text-foreground truncate">Termin-Warnmelder</h2>
-                                    <p className="text-xs text-muted-foreground truncate">
+                                    <h2 className="text-base max-lg:landscape:text-sm font-bold text-foreground truncate">Termin-Warnmelder</h2>
+                                    <p className="hidden sm:block max-lg:landscape:hidden text-xs text-muted-foreground truncate">
                                         {yahooStatus || 'Rot blinkend: ab 3 Tagen vorher · Orange: HV & Quartalszahlen 4–7 Tage vorher'}
                                     </p>
                                 </div>
                             </div>
-                            <div className="flex items-center gap-2 shrink-0">
+                            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                                 <button
                                     type="button"
                                     onClick={handleLoadAllYahooEarnings}
                                     disabled={isLoadingYahoo}
-                                    className="h-8 px-3 py-0 inline-flex items-center justify-center gap-1.5 leading-none rounded-lg border border-blue-500/40 bg-blue-500/15 hover:bg-blue-500/25 disabled:opacity-65 text-blue-600 dark:text-blue-400 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                                    className="h-8 max-lg:landscape:h-7 px-2.5 sm:px-3 py-0 inline-flex items-center justify-center gap-1.5 leading-normal rounded-lg border border-blue-500/40 bg-blue-500/15 hover:bg-blue-500/25 disabled:opacity-65 text-blue-600 dark:text-blue-400 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
                                     title="Quartalszahlen-Termine für alle Einzelaktien automatisch abrufen"
                                 >
                                     <RefreshCw className={cn("size-3.5 shrink-0", isLoadingYahoo && "animate-spin")} />
                                     <span className="tabular-nums">
                                         {isLoadingYahoo && yahooProgress
-                                            ? `Lade ${yahooProgress.done} / ${yahooProgress.total}`
-                                            : 'Termine laden'}
+                                            ? `${yahooProgress.done} / ${yahooProgress.total}`
+                                            : (
+                                                <>
+                                                    <span className="sm:hidden">Laden</span>
+                                                    <span className="hidden sm:inline">Termine laden</span>
+                                                </>
+                                            )}
                                     </span>
                                 </button>
                                 <button
@@ -482,76 +494,94 @@ export function EventAlertWidget({ onNavigate }: EventAlertWidgetProps) {
                             </div>
                         </div>
 
-                        {/* Quick-Add Form */}
-                        <div className="px-5 py-3.5 border-b border-border/70 bg-muted/20 space-y-2.5 shrink-0">
-                            <div className="flex items-center justify-between gap-2 flex-wrap">
-                                <span className="text-xs font-semibold text-foreground">Neuen Termin eintragen</span>
-                                <div className="flex items-center gap-1.5 flex-wrap">
-                                    {EVENT_TITLE_PRESETS.map(preset => (
+                        {/* Einklappbares Eingabe-Formular (beim Öffnen eingeklappt) */}
+                        <div className="border-b border-border/70 bg-muted/20 shrink-0">
+                            <button
+                                type="button"
+                                onClick={() => setIsAddFormOpen(prev => !prev)}
+                                className="w-full px-3.5 sm:px-5 py-2.5 max-lg:landscape:px-3 max-lg:landscape:py-1.5 flex items-center justify-between gap-2 text-left hover:bg-muted/40 transition-colors cursor-pointer"
+                            >
+                                <span className="inline-flex items-center gap-2 text-xs font-semibold text-foreground">
+                                    <span className="h-6 w-6 rounded-md bg-blue-500/15 border border-blue-500/35 text-blue-600 dark:text-blue-400 inline-flex items-center justify-center shrink-0">
+                                        <Plus className="size-3.5" />
+                                    </span>
+                                    <span>Neuen Termin eintragen</span>
+                                </span>
+                                <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground shrink-0">
+                                    <span>{isAddFormOpen ? 'Einklappen' : 'Öffnen'}</span>
+                                    {isAddFormOpen ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
+                                </span>
+                            </button>
+
+                            {isAddFormOpen && (
+                                <div className="px-3.5 sm:px-5 pb-3.5 pt-1 space-y-2.5">
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                        {EVENT_TITLE_PRESETS.map(preset => (
+                                            <button
+                                                key={preset}
+                                                type="button"
+                                                onClick={() => setNewTitle(preset)}
+                                                className={cn(
+                                                    "h-7 px-2.5 py-0 inline-flex items-center justify-center leading-normal rounded-md border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap",
+                                                    newTitle === preset
+                                                        ? "bg-primary/15 border-primary/50 text-primary"
+                                                        : "bg-background/80 border-border text-muted-foreground hover:text-foreground"
+                                                )}
+                                            >
+                                                {preset}
+                                            </button>
+                                        ))}
+                                    </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                                        <div className="sm:col-span-5">
+                                            <StockPickerSelect
+                                                value={selectedStockId}
+                                                onChange={setSelectedStockId}
+                                                items={pickerItems}
+                                                placeholder="Aktie / ETF wählen"
+                                                ariaLabel="Aktie oder ETF für Termin wählen"
+                                                className="w-full"
+                                            />
+                                        </div>
+                                        <input
+                                            type="date"
+                                            value={newDate}
+                                            onChange={(e) => setNewDate(e.target.value)}
+                                            className="sm:col-span-3 h-8 px-2.5 py-0 rounded-lg border border-input bg-background text-foreground text-xs font-mono"
+                                            aria-label="Termin-Datum"
+                                        />
+                                        <input
+                                            type="text"
+                                            value={newTitle}
+                                            onChange={(e) => setNewTitle(e.target.value)}
+                                            placeholder="z. B. Quartalszahlen"
+                                            className="sm:col-span-2 h-8 px-2.5 py-0 rounded-lg border border-input bg-background text-foreground text-xs"
+                                            aria-label="Termin-Bezeichnung"
+                                        />
                                         <button
-                                            key={preset}
                                             type="button"
-                                            onClick={() => setNewTitle(preset)}
-                                            className={cn(
-                                                "h-7 px-2.5 py-0 inline-flex items-center justify-center leading-none rounded-md border text-xs font-medium transition-colors cursor-pointer",
-                                                newTitle === preset
-                                                    ? "bg-primary/15 border-primary/50 text-primary"
-                                                    : "bg-background/80 border-border text-muted-foreground hover:text-foreground"
-                                            )}
+                                            onClick={handleAddEvent}
+                                            disabled={!selectedStockId || !newDate}
+                                            className="sm:col-span-2 h-8 px-3 py-0 inline-flex items-center justify-center gap-1 leading-normal rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-45 disabled:cursor-not-allowed text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
                                         >
-                                            {preset}
+                                            <Plus className="size-3.5 shrink-0" />
+                                            <span>Speichern</span>
                                         </button>
-                                    ))}
-                                </div>
-                            </div>
-                            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
-                                <div className="sm:col-span-5">
-                                    <StockPickerSelect
-                                        value={selectedStockId}
-                                        onChange={setSelectedStockId}
-                                        items={pickerItems}
-                                        placeholder="Aktie / ETF wählen"
-                                        ariaLabel="Aktie oder ETF für Termin wählen"
-                                        className="w-full"
+                                    </div>
+                                    <input
+                                        type="text"
+                                        value={newNote}
+                                        onChange={(e) => setNewNote(e.target.value)}
+                                        placeholder="Optionale Notiz zum Termin..."
+                                        className="w-full h-8 px-2.5 py-0 rounded-lg border border-input bg-background text-foreground text-xs"
+                                        aria-label="Optionale Notiz zum Termin"
                                     />
                                 </div>
-                                <input
-                                    type="date"
-                                    value={newDate}
-                                    onChange={(e) => setNewDate(e.target.value)}
-                                    className="sm:col-span-3 h-8 px-2.5 py-0 rounded-lg border border-input bg-background text-foreground text-xs font-mono"
-                                    aria-label="Termin-Datum"
-                                />
-                                <input
-                                    type="text"
-                                    value={newTitle}
-                                    onChange={(e) => setNewTitle(e.target.value)}
-                                    placeholder="z. B. Quartalszahlen"
-                                    className="sm:col-span-2 h-8 px-2.5 py-0 rounded-lg border border-input bg-background text-foreground text-xs"
-                                    aria-label="Termin-Bezeichnung"
-                                />
-                                <button
-                                    type="button"
-                                    onClick={handleAddEvent}
-                                    disabled={!selectedStockId || !newDate}
-                                    className="sm:col-span-2 h-8 px-3 py-0 inline-flex items-center justify-center gap-1 leading-none rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-45 disabled:cursor-not-allowed text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
-                                >
-                                    <Plus className="size-3.5 shrink-0" />
-                                    <span>Speichern</span>
-                                </button>
-                            </div>
-                            <input
-                                type="text"
-                                value={newNote}
-                                onChange={(e) => setNewNote(e.target.value)}
-                                placeholder="Optionale Notiz zum Termin..."
-                                className="w-full h-8 px-2.5 py-0 rounded-lg border border-input bg-background text-foreground text-xs"
-                                aria-label="Optionale Notiz zum Termin"
-                            />
+                            )}
                         </div>
 
-                        {/* Filter-Leiste */}
-                        <div className="px-5 py-2.5 border-b border-border/70 flex items-center gap-1.5 flex-wrap shrink-0">
+                        {/* Filter-Leiste: 2x2 Grid auf iPhone, einzeilig ab sm */}
+                        <div className="px-3.5 sm:px-5 py-2 sm:py-2.5 max-lg:landscape:px-3 max-lg:landscape:py-1.5 border-b border-border/70 grid grid-cols-2 sm:flex sm:items-center gap-1.5 shrink-0">
                             {([
                                 { id: 'all', label: 'Alle', count: filterCounts.all },
                                 { id: 'earnings', label: 'Quartalszahlen', count: filterCounts.earnings },
@@ -563,7 +593,7 @@ export function EventAlertWidget({ onNavigate }: EventAlertWidgetProps) {
                                     type="button"
                                     onClick={() => setActiveFilter(tab.id)}
                                     className={cn(
-                                        "h-7 px-2.5 py-0 inline-flex items-center justify-center gap-1.5 leading-none rounded-md border text-xs font-medium transition-colors cursor-pointer",
+                                        "h-7 px-2.5 py-0 inline-flex items-center justify-center gap-1.5 leading-normal rounded-md border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap",
                                         activeFilter === tab.id
                                             ? "bg-primary text-primary-foreground border-primary"
                                             : "bg-muted/30 border-border text-muted-foreground hover:text-foreground hover:bg-muted/60"
@@ -581,13 +611,13 @@ export function EventAlertWidget({ onNavigate }: EventAlertWidgetProps) {
                         </div>
 
                         {/* Event List */}
-                        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+                        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y px-3 sm:px-5 py-3 sm:py-4 max-lg:landscape:p-2.5 space-y-2">
                             {filteredUpcomingEvents.length === 0 ? (
                                 <div className="py-8 text-center space-y-1.5">
                                     <Calendar className="size-8 mx-auto text-muted-foreground/50" />
                                     <p className="text-sm font-medium text-foreground">Keine anstehenden Termine</p>
                                     <p className="text-xs text-muted-foreground">
-                                        Trage oben oder direkt bei einer Aktie unter „Dividenden &amp; Termine“ einen Termin ein.
+                                        Tippe oben auf „Neuen Termin eintragen“ oder lade Termine über „Termine laden“.
                                     </p>
                                 </div>
                             ) : (
@@ -601,12 +631,12 @@ export function EventAlertWidget({ onNavigate }: EventAlertWidgetProps) {
                                                 key={`${stock.id}-${event.id}`}
                                                 onClick={() => handleOpenStock(stock.id)}
                                                 className={cn(
-                                                    "p-3 rounded-xl border flex items-center justify-between gap-3 transition-colors cursor-pointer",
+                                                    "w-full min-w-0 overflow-hidden p-3 rounded-xl border flex items-center justify-between gap-2.5 transition-colors cursor-pointer",
                                                     urgent
                                                         ? "bg-red-500/12 border-red-500/50 hover:bg-red-500/20"
                                                         : soon
                                                             ? "bg-amber-500/8 border-amber-500/35 hover:bg-amber-500/15"
-                                                            : "bg-muted/25 border-border/70 hover:bg-muted/50"
+                                                            : "bg-muted/25 border-slate-300/80 dark:border-slate-700/80 hover:bg-muted/50"
                                                 )}
                                             >
                                                 <div className="flex items-center gap-3 min-w-0">

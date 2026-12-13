@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import { Bell, BellRing, Check, Pencil, Plus, Trash2, TrendingDown, TrendingUp, X } from 'lucide-react';
+import { Bell, BellRing, Check, ChevronDown, ChevronUp, Pencil, Plus, Trash2, TrendingDown, TrendingUp, X } from 'lucide-react';
 import { usePortfolio } from '../context/PortfolioContext';
 import { useExchangeRates } from '../context/ExchangeRateContext';
 import { fetchStockQuotes } from '../services/yahoo-finance';
@@ -456,6 +456,7 @@ export function PriceAlertWidget({ onNavigate }: PriceAlertWidgetProps) {
     const navigate = useNavigate();
 
     const [isOpen, setIsOpen] = useState(false);
+    const [isAddFormOpen, setIsAddFormOpen] = useState(false);
     const [activeFilter, setActiveFilter] = useState<AlertFilterTab>('all');
     const [sortMode, setSortMode] = useState<AlertSortMode>('grouped');
     const [selectedStockId, setSelectedStockId] = useState('');
@@ -476,6 +477,12 @@ export function PriceAlertWidget({ onNavigate }: PriceAlertWidgetProps) {
         window.addEventListener(MARKET_PRICE_ALERTS_EVENT, sync);
         return () => window.removeEventListener(MARKET_PRICE_ALERTS_EVENT, sync);
     }, []);
+
+    useEffect(() => {
+        if (isOpen) {
+            setIsAddFormOpen(false);
+        }
+    }, [isOpen]);
 
     const hasAnyMarketAlerts = useMemo(
         () => Object.values(marketAlertsMap).some(list => list.length > 0),
@@ -886,27 +893,27 @@ export function PriceAlertWidget({ onNavigate }: PriceAlertWidgetProps) {
 
             {isOpen && typeof document !== 'undefined' && createPortal(
                 <div
-                    className="fixed inset-0 z-[99999] bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-2.5 sm:p-4"
+                    className="fixed inset-0 z-[99999] bg-black/65 backdrop-blur-[2px] flex items-center justify-center pt-[max(env(safe-area-inset-top,0px),3.5rem)] pb-[max(env(safe-area-inset-bottom,0px),0.75rem)] pl-[max(env(safe-area-inset-left,0px),0.375rem)] pr-[max(env(safe-area-inset-right,0px),0.375rem)] max-lg:landscape:pt-2 max-lg:landscape:pb-[max(env(safe-area-inset-bottom,0px),0.5rem)] max-lg:landscape:pl-[max(calc(env(safe-area-inset-left,0px)+0.5rem),3.75rem)] max-lg:landscape:pr-[max(calc(env(safe-area-inset-right,0px)+0.5rem),3.75rem)] lg:p-6 overflow-hidden overscroll-none"
                     onClick={() => setIsOpen(false)}
                 >
                     <div
-                        className="w-full max-w-[calc(100vw-1.25rem)] sm:max-w-3xl lg:max-w-4xl h-[90dvh] sm:h-[92dvh] max-h-[960px] bg-card border border-border rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+                        className="w-full max-w-3xl lg:max-w-4xl h-full lg:h-[90dvh] lg:max-h-[960px] bg-card border border-border rounded-2xl shadow-2xl flex flex-col overflow-hidden"
                         onClick={(e) => e.stopPropagation()}
                     >
                         {/* Modal Header */}
-                        <div className="px-4 sm:px-5 py-4 border-b border-border flex items-center justify-between gap-3 shrink-0">
-                            <div className="flex items-center gap-3 min-w-0">
+                        <div className="px-3.5 sm:px-5 py-2.5 sm:py-4 max-lg:landscape:px-3 max-lg:landscape:py-1.5 border-b border-border flex items-center justify-between gap-2 sm:gap-3 shrink-0">
+                            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
                                 <div className={cn(
-                                    "size-9 rounded-xl flex items-center justify-center shrink-0 border",
+                                    "size-8 sm:size-9 max-lg:landscape:size-7 rounded-xl max-lg:landscape:rounded-lg flex items-center justify-center shrink-0 border",
                                     hasTriggered
                                         ? "bg-rose-500/20 text-rose-500 border-rose-500/50"
                                         : "bg-sky-500/15 text-sky-500 border-sky-500/35"
                                 )}>
-                                    {hasTriggered ? <BellRing className="size-5" /> : <Bell className="size-5" />}
+                                    {hasTriggered ? <BellRing className="size-4 sm:size-5" /> : <Bell className="size-4 sm:size-5" />}
                                 </div>
                                 <div className="min-w-0">
-                                    <h2 className="text-base font-bold text-foreground truncate">Kursalarm-Warnmelder</h2>
-                                    <p className="text-xs text-muted-foreground truncate">
+                                    <h2 className="text-base max-lg:landscape:text-sm font-bold text-foreground truncate">Kursalarm-Warnmelder</h2>
+                                    <p className="hidden sm:block max-lg:landscape:hidden text-xs text-muted-foreground truncate">
                                         Aktien, ETFs, Krypto, Gold &amp; Silber – unabhängig vom Kauflimit, direkt im Chart
                                     </p>
                                 </div>
@@ -921,94 +928,114 @@ export function PriceAlertWidget({ onNavigate }: PriceAlertWidgetProps) {
                             </button>
                         </div>
 
-                        {/* Quick-Add Form */}
-                        <form onSubmit={handleAddAlert} className="px-4 sm:px-5 py-3.5 border-b border-border/70 bg-muted/20 space-y-2.5 shrink-0">
-                            <div className="flex items-center justify-between gap-2 flex-wrap">
-                                <span className="text-xs font-semibold text-foreground">Neuen Kursalarm setzen</span>
-                                <div className="inline-flex items-center gap-1 bg-background/80 p-0.5 rounded-lg border border-border">
-                                    <button
-                                        type="button"
-                                        onClick={() => setDirection('below')}
-                                        className={cn(
-                                            "h-7 px-2.5 py-0 inline-flex items-center justify-center gap-1 leading-none rounded-md text-xs font-semibold transition-colors cursor-pointer",
-                                            direction === 'below'
-                                                ? "bg-rose-500 text-white"
-                                                : "text-muted-foreground hover:text-foreground"
-                                        )}
-                                    >
-                                        <TrendingDown className="size-3.5 shrink-0" />
-                                        <span>Fällt unter ≤</span>
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => setDirection('above')}
-                                        className={cn(
-                                            "h-7 px-2.5 py-0 inline-flex items-center justify-center gap-1 leading-none rounded-md text-xs font-semibold transition-colors cursor-pointer",
-                                            direction === 'above'
-                                                ? "bg-emerald-600 text-white"
-                                                : "text-muted-foreground hover:text-foreground"
-                                        )}
-                                    >
-                                        <TrendingUp className="size-3.5 shrink-0" />
-                                        <span>Steigt über ≥</span>
-                                    </button>
-                                </div>
-                            </div>
-                            {/* Zeile 1: Volle Breite für den Titel-Picker (alle 4 Filter-Tabs in einer Zeile & volle Scroll-Höhe) */}
-                            <div className="w-full">
-                                <StockPickerSelect
-                                    value={selectedStockId}
-                                    onChange={setSelectedStockId}
-                                    items={pickerItems}
-                                    placeholder="Aktie / ETF / Krypto / Metall wählen"
-                                    ariaLabel="Titel für Kursalarm wählen"
-                                    className="w-full"
-                                />
-                            </div>
-                            {/* Zeile 2: Zielkurs + Setzen */}
-                            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
-                                <div className="sm:col-span-9 relative">
-                                    <input
-                                        type="text"
-                                        inputMode="decimal"
-                                        value={priceInput}
-                                        onChange={(e) => setPriceInput(e.target.value)}
-                                        placeholder={
-                                            activeSelectedDisplayStock && activeSelectedDisplayStock.currentPrice > 0
-                                                ? `Zielkurs · Aktuell ${activeSelectedDisplayStock.currentPrice.toFixed(activeSelectedDisplayStock.currentPrice >= 1000 ? 0 : 2)}`
-                                                : 'Zielkurs eingeben'
-                                        }
-                                        className="w-full h-9 pl-3 pr-14 rounded-lg border border-input bg-background text-foreground text-xs font-mono font-semibold tabular-nums text-right"
-                                        aria-label="Zielkurs"
-                                    />
-                                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-muted-foreground pointer-events-none">
-                                        {activeSelectedDisplayStock
-                                            ? (activeSelectedDisplayStock.currency === 'GBp' ? 'GBP' : activeSelectedDisplayStock.currency)
-                                            : ''}
+                        {/* Einklappbares Eingabe-Formular (beim Öffnen eingeklappt) */}
+                        <div className="border-b border-border/70 bg-muted/20 shrink-0">
+                            <button
+                                type="button"
+                                onClick={() => setIsAddFormOpen(prev => !prev)}
+                                className="w-full px-3.5 sm:px-5 py-2.5 max-lg:landscape:px-3 max-lg:landscape:py-1.5 flex items-center justify-between gap-2 text-left hover:bg-muted/40 transition-colors cursor-pointer"
+                            >
+                                <span className="inline-flex items-center gap-2 text-xs font-semibold text-foreground">
+                                    <span className="h-6 w-6 rounded-md bg-sky-500/15 border border-sky-500/35 text-sky-600 dark:text-sky-400 inline-flex items-center justify-center shrink-0">
+                                        <Plus className="size-3.5" />
                                     </span>
-                                </div>
-                                <button
-                                    type="submit"
-                                    disabled={!hasValidPrice}
-                                    className="sm:col-span-3 h-9 px-3 py-0 inline-flex items-center justify-center gap-1 leading-none rounded-lg bg-sky-600 text-white hover:bg-sky-500 disabled:opacity-45 disabled:cursor-not-allowed text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
-                                >
-                                    <Plus className="size-3.5 shrink-0" />
-                                    <span>Alarm setzen</span>
-                                </button>
-                            </div>
-                            {/* Zeile 3: Zweizeilige Notiz */}
-                            <textarea
-                                rows={2}
-                                value={note}
-                                onChange={(e) => setNote(e.target.value)}
-                                placeholder="Optionale Notiz (2 Zeilen, z. B. Zone 2 Nachkauf oder 3J-Goldener Schnitt prüfen)..."
-                                className="w-full px-3 py-1.5 rounded-lg border border-input bg-background text-foreground text-xs leading-snug resize-none"
-                                aria-label="Optionale Notiz zum Kursalarm"
-                            />
-                        </form>
+                                    <span>Neuen Kursalarm setzen</span>
+                                </span>
+                                <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground shrink-0">
+                                    <span>{isAddFormOpen ? 'Einklappen' : 'Öffnen'}</span>
+                                    {isAddFormOpen ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
+                                </span>
+                            </button>
+
+                            {isAddFormOpen && (
+                                <form onSubmit={handleAddAlert} className="px-3.5 sm:px-5 pb-3.5 pt-1 space-y-2.5">
+                                    <div className="flex items-center justify-end gap-2 flex-wrap">
+                                        <div className="inline-flex items-center gap-1 bg-background/80 p-0.5 rounded-lg border border-border">
+                                            <button
+                                                type="button"
+                                                onClick={() => setDirection('below')}
+                                                className={cn(
+                                                    "h-7 px-2.5 py-0 inline-flex items-center justify-center gap-1 leading-normal rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap",
+                                                    direction === 'below'
+                                                        ? "bg-rose-500 text-white"
+                                                        : "text-muted-foreground hover:text-foreground"
+                                                )}
+                                            >
+                                                <TrendingDown className="size-3.5 shrink-0" />
+                                                <span>Fällt unter ≤</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setDirection('above')}
+                                                className={cn(
+                                                    "h-7 px-2.5 py-0 inline-flex items-center justify-center gap-1 leading-normal rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap",
+                                                    direction === 'above'
+                                                        ? "bg-emerald-600 text-white"
+                                                        : "text-muted-foreground hover:text-foreground"
+                                                )}
+                                            >
+                                                <TrendingUp className="size-3.5 shrink-0" />
+                                                <span>Steigt über ≥</span>
+                                            </button>
+                                        </div>
+                                    </div>
+                                    {/* Zeile 1: Volle Breite für den Titel-Picker */}
+                                    <div className="w-full">
+                                        <StockPickerSelect
+                                            value={selectedStockId}
+                                            onChange={setSelectedStockId}
+                                            items={pickerItems}
+                                            placeholder="Aktie / ETF / Krypto / Metall wählen"
+                                            ariaLabel="Titel für Kursalarm wählen"
+                                            className="w-full"
+                                        />
+                                    </div>
+                                    {/* Zeile 2: Zielkurs + Setzen */}
+                                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                                        <div className="sm:col-span-9 relative">
+                                            <input
+                                                type="text"
+                                                inputMode="decimal"
+                                                value={priceInput}
+                                                onChange={(e) => setPriceInput(e.target.value)}
+                                                placeholder={
+                                                    activeSelectedDisplayStock && activeSelectedDisplayStock.currentPrice > 0
+                                                        ? `Zielkurs · Aktuell ${activeSelectedDisplayStock.currentPrice.toFixed(activeSelectedDisplayStock.currentPrice >= 1000 ? 0 : 2)}`
+                                                        : 'Zielkurs eingeben'
+                                                }
+                                                className="w-full h-9 pl-3 pr-14 rounded-lg border border-input bg-background text-foreground text-xs font-mono font-semibold tabular-nums text-right"
+                                                aria-label="Zielkurs"
+                                            />
+                                            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-muted-foreground pointer-events-none">
+                                                {activeSelectedDisplayStock
+                                                    ? (activeSelectedDisplayStock.currency === 'GBp' ? 'GBP' : activeSelectedDisplayStock.currency)
+                                                    : ''}
+                                            </span>
+                                        </div>
+                                        <button
+                                            type="submit"
+                                            disabled={!hasValidPrice}
+                                            className="sm:col-span-3 h-9 px-3 py-0 inline-flex items-center justify-center gap-1 leading-normal rounded-lg bg-sky-600 text-white hover:bg-sky-500 disabled:opacity-45 disabled:cursor-not-allowed text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
+                                        >
+                                            <Plus className="size-3.5 shrink-0" />
+                                            <span>Alarm setzen</span>
+                                        </button>
+                                    </div>
+                                    {/* Zeile 3: Zweizeilige Notiz */}
+                                    <textarea
+                                        rows={2}
+                                        value={note}
+                                        onChange={(e) => setNote(e.target.value)}
+                                        placeholder="Optionale Notiz – z. B. Zone 2 Nachkauf oder 3J-Goldener Schnitt prüfen..."
+                                        className="w-full px-3 py-1.5 rounded-lg border border-input bg-background text-foreground text-xs leading-snug resize-none"
+                                        aria-label="Optionale Notiz zum Kursalarm"
+                                    />
+                                </form>
+                            )}
+                        </div>
 
                         {/* Filter- & Sortier-Leiste (einheitliche Höhe h-7) */}
-                        <div className="px-4 sm:px-5 py-2.5 border-b border-border/70 flex items-center justify-between gap-2 flex-wrap shrink-0">
+                        <div className="px-3.5 sm:px-5 py-2 sm:py-2.5 max-lg:landscape:px-3 max-lg:landscape:py-1.5 border-b border-border/70 flex items-center justify-between gap-2 flex-wrap shrink-0">
                             <div className="flex items-center gap-1.5 flex-wrap">
                                 {([
                                     { id: 'all', label: 'Alle', count: allAlerts.length },
@@ -1020,7 +1047,7 @@ export function PriceAlertWidget({ onNavigate }: PriceAlertWidgetProps) {
                                         type="button"
                                         onClick={() => setActiveFilter(tab.id)}
                                         className={cn(
-                                            "h-7 px-2.5 py-0 inline-flex items-center justify-center gap-1.5 leading-none rounded-md border text-xs font-medium transition-colors cursor-pointer",
+                                            "h-7 px-2.5 py-0 inline-flex items-center justify-center gap-1.5 leading-normal rounded-md border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap",
                                             activeFilter === tab.id
                                                 ? "bg-primary text-primary-foreground border-primary"
                                                 : "bg-muted/30 border-border text-muted-foreground hover:text-foreground hover:bg-muted/60"
@@ -1033,7 +1060,7 @@ export function PriceAlertWidget({ onNavigate }: PriceAlertWidgetProps) {
                             </div>
                             <div className="flex items-center gap-1 flex-wrap">
                                 {([
-                                    { id: 'grouped', label: 'Pro Titel', title: 'Alle Alarme eines Titels direkt untereinander (nach kleinstem Abstand)' },
+                                    { id: 'grouped', label: 'Pro Titel', title: 'Alle Alarme eines Titels direkt untereinander nach kleinstem Abstand' },
                                     { id: 'distance', label: 'Abstand %', title: 'Streng nach kleinstem Prozent-Abstand zum Zielkurs' },
                                     { id: 'name', label: 'A–Z', title: 'Alphabetisch nach Titel gruppiert' }
                                 ] as const).map(opt => (
@@ -1043,7 +1070,7 @@ export function PriceAlertWidget({ onNavigate }: PriceAlertWidgetProps) {
                                         onClick={() => setSortMode(opt.id)}
                                         title={opt.title}
                                         className={cn(
-                                            "h-7 px-2.5 py-0 inline-flex items-center justify-center leading-none rounded-md border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap",
+                                            "h-7 px-2.5 py-0 inline-flex items-center justify-center leading-normal rounded-md border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap",
                                             sortMode === opt.id
                                                 ? "bg-sky-500/20 text-sky-600 dark:text-sky-400 border-sky-500/45 font-semibold"
                                                 : "bg-muted/20 border-border/80 text-muted-foreground hover:text-foreground hover:bg-muted/50"
@@ -1056,11 +1083,11 @@ export function PriceAlertWidget({ onNavigate }: PriceAlertWidgetProps) {
                         </div>
 
                         {/* Alert List */}
-                        <div className="p-4 sm:p-5 overflow-y-auto flex-1 min-h-0 space-y-2">
+                        <div className="p-3 sm:p-5 max-lg:landscape:p-2.5 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y flex-1 min-h-0 space-y-2">
                             {visibleAlerts.length === 0 ? (
                                 <div className="py-10 text-center text-sm text-muted-foreground">
                                     {allAlerts.length === 0
-                                        ? 'Noch keine Kursalarme aktiv. Oben Aktie, ETF, Krypto, Gold oder Silber wählen und Zielkurs setzen.'
+                                        ? 'Noch keine Kursalarme aktiv. Oben auf „Neuen Kursalarm setzen“ tippen.'
                                         : 'Keine Kursalarme in dieser Ansicht.'}
                                 </div>
                             ) : (
@@ -1072,150 +1099,158 @@ export function PriceAlertWidget({ onNavigate }: PriceAlertWidgetProps) {
                                             key={rowKey}
                                             onClick={() => { if (!isEditing) handleOpenStock(item); }}
                                             className={cn(
-                                                "p-3 rounded-xl border flex items-start justify-between gap-3 transition-colors",
+                                                "w-full min-w-0 overflow-hidden p-3 rounded-xl border transition-colors space-y-2",
                                                 !isEditing && "cursor-pointer",
                                                 item.triggered
                                                     ? (item.alert.direction === 'above'
                                                         ? "bg-emerald-500/15 border-emerald-500/60 hover:bg-emerald-500/20"
                                                         : "bg-rose-500/15 border-rose-500/60 hover:bg-rose-500/20")
-                                                    : "bg-muted/20 border-border/80 hover:bg-muted/45"
+                                                    : "bg-muted/20 border-slate-300/80 dark:border-slate-700/80 hover:bg-muted/45"
                                             )}
                                         >
-                                            <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                                                <Logo
-                                                    url={item.stock.logoUrl}
-                                                    alt={item.stock.name}
-                                                    fallback={item.stock.symbol.slice(0, 2)}
-                                                    size="size-8"
-                                                />
-                                                <div className="min-w-0 flex-1">
-                                                    <div className="flex items-center gap-2 flex-wrap">
-                                                        <span className="font-bold text-sm text-foreground truncate">
+                                            {/* Zeile 1: Logo + Titel/Symbol links · Zielkurs rechts */}
+                                            <div className="flex items-center justify-between gap-2.5 min-w-0">
+                                                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                                    <Logo
+                                                        url={item.stock.logoUrl}
+                                                        alt={item.stock.name}
+                                                        fallback={item.stock.symbol.slice(0, 2)}
+                                                        size="size-8"
+                                                        className="shrink-0"
+                                                    />
+                                                    <div className="min-w-0 flex-1">
+                                                        <div className="font-bold text-sm text-foreground truncate leading-tight">
                                                             <StockName name={item.stock.name} />
-                                                        </span>
-                                                        <span className="text-xs font-mono text-muted-foreground uppercase">
-                                                            {item.stock.symbol}
-                                                        </span>
-                                                    </div>
-                                                    <div className="flex items-center gap-2 flex-wrap mt-0.5 text-xs">
-                                                        <span className={cn(
-                                                            "px-1.5 py-0.5 rounded border font-bold leading-none",
-                                                            item.triggered
-                                                                ? (item.alert.direction === 'above'
-                                                                    ? "bg-emerald-500 text-white border-emerald-500"
-                                                                    : "bg-rose-500 text-white border-rose-500")
-                                                                : item.alert.direction === 'below'
-                                                                    ? "bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/35"
-                                                                    : "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/35"
-                                                        )}>
-                                                            {item.triggered
-                                                                ? 'Alarm erreicht'
-                                                                : item.alert.direction === 'below'
-                                                                    ? 'Fällt unter ≤'
-                                                                    : 'Steigt über ≥'}
-                                                        </span>
-                                                        <span className="text-muted-foreground tabular-nums">
-                                                            Kurs {item.stock.currentPrice > 0 ? formatCurrency(item.stock.currentPrice, item.stock.currency, false) : '–'}
-                                                        </span>
-                                                        {!item.triggered && item.distancePct !== null && (
-                                                            <span className={cn(
-                                                                "font-mono font-semibold tabular-nums",
-                                                                item.alert.direction === 'above'
-                                                                    ? "text-emerald-600 dark:text-emerald-400"
-                                                                    : "text-rose-600 dark:text-rose-400"
-                                                            )}>
-                                                                Noch {item.distancePct > 0 ? '+' : ''}{item.distancePct.toFixed(1)} %
-                                                            </span>
-                                                        )}
-                                                    </div>
-                                                    {isEditing ? (
-                                                        <div
-                                                            className="mt-2 space-y-2"
-                                                            onClick={(e) => e.stopPropagation()}
-                                                        >
-                                                            <div className="flex items-center gap-2">
-                                                                <input
-                                                                    type="text"
-                                                                    inputMode="decimal"
-                                                                    value={editPrice}
-                                                                    onChange={(e) => setEditPrice(e.target.value)}
-                                                                    className="w-32 h-7 px-2 rounded-md border border-input bg-background text-foreground text-xs font-mono font-semibold tabular-nums text-right"
-                                                                    aria-label="Zielkurs bearbeiten"
-                                                                />
-                                                                <span className="text-xs font-bold text-muted-foreground">
-                                                                    {item.stock.currency === 'GBp' ? 'GBP' : item.stock.currency}
-                                                                </span>
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => handleSaveEdit(item)}
-                                                                    className="h-7 px-2.5 py-0 inline-flex items-center justify-center gap-1 leading-none rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer"
-                                                                >
-                                                                    <Check className="size-3.5 shrink-0" />
-                                                                    <span>OK</span>
-                                                                </button>
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => setEditingKey(null)}
-                                                                    className="h-7 px-2 py-0 inline-flex items-center justify-center leading-none rounded-md border border-border bg-muted/40 hover:bg-muted text-xs text-muted-foreground cursor-pointer"
-                                                                >
-                                                                    Abbrechen
-                                                                </button>
-                                                            </div>
-                                                            <textarea
-                                                                rows={2}
-                                                                value={editNote}
-                                                                onChange={(e) => setEditNote(e.target.value)}
-                                                                placeholder="Notiz bearbeiten (2 Zeilen)..."
-                                                                className="w-full px-2.5 py-1.5 rounded-md border border-input bg-background text-foreground text-xs leading-snug resize-none"
-                                                                aria-label="Notiz bearbeiten"
-                                                            />
                                                         </div>
-                                                    ) : item.alert.note ? (
-                                                        <p
-                                                            className="text-xs text-muted-foreground mt-1.5 leading-snug line-clamp-2 break-words"
-                                                            title={item.alert.note}
-                                                        >
-                                                            {item.alert.note}
-                                                        </p>
-                                                    ) : null}
+                                                        <div className="text-xs font-mono text-muted-foreground uppercase truncate">
+                                                            {item.stock.symbol}
+                                                        </div>
+                                                    </div>
                                                 </div>
-                                            </div>
-                                            <div className="flex items-center gap-1.5 shrink-0">
-                                                <div className="text-right mr-1">
-                                                    <div className="text-xs text-muted-foreground">Ziel</div>
+                                                <div className="text-right shrink-0">
+                                                    <div className="text-xs text-muted-foreground leading-none mb-0.5">Ziel</div>
                                                     <div className="font-mono font-bold text-sm text-foreground tabular-nums whitespace-nowrap">
                                                         {formatCurrency(item.alert.targetPrice, item.stock.currency, false)}
                                                     </div>
                                                 </div>
-                                                <button
-                                                    type="button"
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        if (isEditing) {
-                                                            setEditingKey(null);
-                                                        } else {
-                                                            handleStartEdit(item);
-                                                        }
-                                                    }}
-                                                    className="h-8 w-8 inline-flex items-center justify-center rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors cursor-pointer"
-                                                    title="Zielkurs & Notiz bearbeiten"
-                                                    aria-label="Zielkurs und Notiz bearbeiten"
-                                                >
-                                                    <Pencil className="size-3.5" />
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        handleDeleteAlert(item);
-                                                    }}
-                                                    className="h-8 w-8 inline-flex items-center justify-center rounded-lg text-muted-foreground hover:text-red-500 hover:bg-red-500/10 transition-colors cursor-pointer"
-                                                    title="Alarm löschen"
-                                                    aria-label="Alarm löschen"
-                                                >
-                                                    <Trash2 className="size-4" />
-                                                </button>
                                             </div>
+
+                                            {/* Zeile 2: Status-Pill, Kurs & Abstand links · Bearbeiten & Löschen rechts */}
+                                            <div className="flex items-center justify-between gap-2 flex-wrap pt-1.5 border-t border-border/40 text-xs">
+                                                <div className="flex items-center gap-2 flex-wrap min-w-0">
+                                                    <span className={cn(
+                                                        "h-6 px-2 py-0 inline-flex items-center justify-center rounded border font-bold leading-normal whitespace-nowrap",
+                                                        item.triggered
+                                                            ? (item.alert.direction === 'above'
+                                                                ? "bg-emerald-500 text-white border-emerald-500"
+                                                                : "bg-rose-500 text-white border-rose-500")
+                                                            : item.alert.direction === 'below'
+                                                                ? "bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/35"
+                                                                : "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/35"
+                                                    )}>
+                                                        {item.triggered
+                                                            ? 'Alarm erreicht'
+                                                            : item.alert.direction === 'below'
+                                                                ? 'Fällt unter ≤'
+                                                                : 'Steigt über ≥'}
+                                                    </span>
+                                                    <span className="text-muted-foreground font-mono tabular-nums whitespace-nowrap">
+                                                        Kurs {item.stock.currentPrice > 0 ? formatCurrency(item.stock.currentPrice, item.stock.currency, false) : '–'}
+                                                    </span>
+                                                    {!item.triggered && item.distancePct !== null && (
+                                                        <span className={cn(
+                                                            "font-mono font-semibold tabular-nums whitespace-nowrap",
+                                                            item.alert.direction === 'above'
+                                                                ? "text-emerald-600 dark:text-emerald-400"
+                                                                : "text-rose-600 dark:text-rose-400"
+                                                        )}>
+                                                            Noch {item.distancePct > 0 ? '+' : ''}{item.distancePct.toFixed(1)} %
+                                                        </span>
+                                                    )}
+                                                </div>
+
+                                                <div className="flex items-center gap-1 shrink-0 ml-auto">
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            if (isEditing) {
+                                                                setEditingKey(null);
+                                                            } else {
+                                                                handleStartEdit(item);
+                                                            }
+                                                        }}
+                                                        className="h-7 w-7 inline-flex items-center justify-center rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors cursor-pointer"
+                                                        title="Zielkurs & Notiz bearbeiten"
+                                                        aria-label="Zielkurs und Notiz bearbeiten"
+                                                    >
+                                                        <Pencil className="size-3.5" />
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            handleDeleteAlert(item);
+                                                        }}
+                                                        className="h-7 w-7 inline-flex items-center justify-center rounded-lg text-muted-foreground hover:text-red-500 hover:bg-red-500/10 transition-colors cursor-pointer"
+                                                        title="Alarm löschen"
+                                                        aria-label="Alarm löschen"
+                                                    >
+                                                        <Trash2 className="size-4" />
+                                                    </button>
+                                                </div>
+                                            </div>
+
+                                            {isEditing ? (
+                                                <div
+                                                    className="pt-2 border-t border-border/40 space-y-2"
+                                                    onClick={(e) => e.stopPropagation()}
+                                                >
+                                                    <div className="flex items-center gap-2 flex-wrap">
+                                                        <input
+                                                            type="text"
+                                                            inputMode="decimal"
+                                                            value={editPrice}
+                                                            onChange={(e) => setEditPrice(e.target.value)}
+                                                            className="w-32 h-7 px-2 rounded-md border border-input bg-background text-foreground text-xs font-mono font-semibold tabular-nums text-right"
+                                                            aria-label="Zielkurs bearbeiten"
+                                                        />
+                                                        <span className="text-xs font-bold text-muted-foreground">
+                                                            {item.stock.currency === 'GBp' ? 'GBP' : item.stock.currency}
+                                                        </span>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleSaveEdit(item)}
+                                                            className="h-7 px-2.5 py-0 inline-flex items-center justify-center gap-1 leading-normal rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer"
+                                                        >
+                                                            <Check className="size-3.5 shrink-0" />
+                                                            <span>OK</span>
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setEditingKey(null)}
+                                                            className="h-7 px-2 py-0 inline-flex items-center justify-center leading-normal rounded-md border border-border bg-muted/40 hover:bg-muted text-xs text-muted-foreground cursor-pointer"
+                                                        >
+                                                            Abbrechen
+                                                        </button>
+                                                    </div>
+                                                    <textarea
+                                                        rows={2}
+                                                        value={editNote}
+                                                        onChange={(e) => setEditNote(e.target.value)}
+                                                        placeholder="Notiz bearbeiten..."
+                                                        className="w-full px-2.5 py-1.5 rounded-md border border-input bg-background text-foreground text-xs leading-snug resize-none"
+                                                        aria-label="Notiz bearbeiten"
+                                                    />
+                                                </div>
+                                            ) : item.alert.note ? (
+                                                <p
+                                                    className="text-xs text-muted-foreground leading-snug line-clamp-2 break-words"
+                                                    title={item.alert.note}
+                                                >
+                                                    {item.alert.note}
+                                                </p>
+                                            ) : null}
                                         </div>
                                     );
                                 })
