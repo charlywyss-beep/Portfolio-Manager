@@ -16,7 +16,9 @@ import {
     GripVertical,
     Zap,
     ChevronDown,
-    ChevronUp
+    ChevronUp,
+    Layers,
+    ArrowUpRight
 } from 'lucide-react';
 import { usePortfolio } from '../context/PortfolioContext';
 import { usePortfolioData } from '../hooks/usePortfolioData';
@@ -1680,7 +1682,7 @@ export function MarketOverviewPage() {
                                 key={tab.id}
                                 onClick={() => handleTabChange(tab.id as any)}
                                 className={cn(
-                                    "px-2.5 sm:px-3 py-1 sm:py-1.5 text-[13px] sm:text-xs font-semibold rounded-lg transition-all whitespace-nowrap shrink-0",
+                                    "h-7 px-2.5 sm:px-3 py-0 inline-flex items-center justify-center leading-normal text-xs font-semibold rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer",
                                     activeFilter === tab.id
                                         ? "bg-primary text-white shadow-xs font-bold"
                                         : "text-foreground hover:text-foreground hover:bg-background/40"
@@ -1689,6 +1691,17 @@ export function MarketOverviewPage() {
                                 {tab.label}
                             </button>
                         ))}
+                        <a
+                            href="https://de.tradingeconomics.com/commodities"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title="Rohstoffe, Krypto, Indizes & Währungen auf Trading Economics öffnen"
+                            className="h-7 px-2.5 sm:px-3 py-0 inline-flex items-center justify-center gap-1.5 leading-normal text-xs font-semibold rounded-lg border border-amber-500/35 bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 transition-colors whitespace-nowrap shrink-0"
+                        >
+                            <Layers className="size-3.5 shrink-0 text-amber-500 dark:text-amber-400" />
+                            <span>Märkte Heatmap</span>
+                            <ArrowUpRight className="size-3.5 shrink-0 opacity-75" />
+                        </a>
                     </div>
                 </div>
 
