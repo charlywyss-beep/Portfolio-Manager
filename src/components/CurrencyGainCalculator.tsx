@@ -1194,7 +1194,7 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
 
     return (
         <div className={cn("bg-card rounded-xl border border-border p-5 shadow-sm flex flex-col", className)}>
-            <div className="flex items-center justify-between gap-2 h-[42px] mb-3 shrink-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 min-h-[42px] mb-3 shrink-0">
                 <div className="flex items-center gap-2.5 min-w-0">
                     <div className="p-2 rounded-lg bg-primary/10 text-primary shrink-0">
                         <Calculator className="size-4" />
@@ -1704,7 +1704,7 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                 )}
 
                 {mode === 'target' ? (
-                    <div className="flex items-center gap-2">
+                    <div className="grid grid-cols-2 sm:flex sm:items-center gap-2">
                         <button
                             type="button"
                             disabled={!canSimulateBuyTarget}
@@ -1713,7 +1713,7 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                                 ? `Zurück zu Kauf / Verkauf im Kauf-Modus mit ${targetSharesNum} Stk. ${targetAssetForSim.symbol} zu ${formatNumber(targetBuyPriceNum)} ${activeTargetCurrency}`
                                 : 'Titel, Stückzahl und Kaufkurs eingeben'}
                             className={cn(
-                                "h-9 px-2.5 py-0 flex-1 inline-flex items-center justify-center leading-normal gap-1 rounded-lg border text-xs font-semibold transition-all whitespace-nowrap",
+                                "h-9 px-2.5 py-0 sm:flex-1 inline-flex items-center justify-center leading-normal gap-1 rounded-lg border text-xs font-semibold transition-all whitespace-nowrap",
                                 canSimulateBuyTarget
                                     ? "border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 cursor-pointer active:scale-[0.99]"
                                     : "border-slate-300/60 dark:border-slate-700/60 bg-muted/20 text-muted-foreground/50 cursor-not-allowed"
@@ -1731,7 +1731,7 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                                 ? `Verkauf von ${targetSharesNum} Stk. ${targetAssetForSim.symbol} zu ${formatNumber(simulatedSellPrice)} ${activeTargetCurrency} in Kauf / Verkauf prüfen`
                                 : 'Titel, Stückzahl, Kaufkurs und Zielrendite eingeben'}
                             className={cn(
-                                "h-9 px-2.5 py-0 flex-1 inline-flex items-center justify-center leading-normal gap-1 rounded-lg border text-xs font-semibold transition-all whitespace-nowrap",
+                                "h-9 px-2.5 py-0 sm:flex-1 inline-flex items-center justify-center leading-normal gap-1 rounded-lg border text-xs font-semibold transition-all whitespace-nowrap",
                                 canSimulateSell
                                     ? "border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 cursor-pointer active:scale-[0.99]"
                                     : "border-slate-300/60 dark:border-slate-700/60 bg-muted/20 text-muted-foreground/50 cursor-not-allowed"
@@ -1749,7 +1749,7 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                                 ? 'Kauf- und Verkaufsauftrag gleichzeitig oder einzeln direkt ins Auftragsbuch eintragen'
                                 : 'Titel, Stückzahl, Kaufkurs und Zielrendite eingeben'}
                             className={cn(
-                                "h-9 px-3 py-0 flex-[1.35] inline-flex items-center justify-center leading-normal gap-1.5 rounded-lg border text-xs font-semibold transition-all whitespace-nowrap",
+                                "h-9 px-3 py-0 col-span-2 sm:col-span-1 sm:flex-[1.35] inline-flex items-center justify-center leading-normal gap-1.5 rounded-lg border text-xs font-semibold transition-all whitespace-nowrap",
                                 orderBookSavedLabel
                                     ? "border-emerald-500/50 bg-emerald-500/20 text-emerald-600 dark:text-emerald-400"
                                     : canSimulateSell
