@@ -2657,22 +2657,20 @@ export function DividendCalculator() {
     };
 
     return (
-        <div className="p-4 md:p-6 space-y-6 bg-gradient-to-br from-background via-background to-muted/20 animate-in fade-in duration-500 iphone-landscape-page-root">
+        <div className="p-3 sm:p-4 md:p-6 space-y-4 sm:space-y-6 bg-gradient-to-br from-background via-background to-muted/20 animate-in fade-in duration-500 overflow-x-hidden iphone-landscape-page-root">
             {/* Sticky Header - Consistent Design */}
-            <div className="sticky top-0 z-50 bg-background pb-4 -mt-4 -mx-4 px-4 md:-mt-6 md:-mx-6 md:px-6 iphone-landscape-portfolio-header-wrap">
-                <div className="border-b bg-card rounded-t-xl -mx-4 md:-mx-6">
+            <div className="sticky top-0 z-50 bg-background pb-4 -mt-3 -mx-3 px-3 sm:-mt-4 sm:-mx-4 sm:px-4 md:-mt-6 md:-mx-6 md:px-6 iphone-landscape-portfolio-header-wrap">
+                <div className="border-b bg-card rounded-t-xl -mx-3 sm:-mx-4 md:-mx-6">
                     <div className="w-full pl-14 pr-4 py-4 md:px-6 md:pl-14 xl:pl-6 iphone-landscape-portfolio-header-content">
                         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 iphone-landscape-portfolio-header-row">
-                            <div className="flex items-center gap-3 sm:gap-4 flex-wrap w-full sm:w-auto iphone-landscape-portfolio-title-group">
-                                <div className="flex items-center gap-3">
-                                    <LandscapeBackButton onClick={handleBack} />
-                                    <div className="p-3 rounded-xl bg-gradient-to-br from-blue-500/20 to-indigo-500/20 text-blue-600 dark:text-blue-400 iphone-landscape-portfolio-icon">
-                                        <Coins className="size-6" />
-                                    </div>
-                                    <div>
-                                        <h1 className="text-3xl font-bold tracking-tight whitespace-nowrap iphone-landscape-portfolio-title">Kauf / Verkauf</h1>
-                                        <p className="text-muted-foreground hidden md:block iphone-landscape-portfolio-subtitle">Investment Simulator</p>
-                                    </div>
+                            <div className="flex items-center gap-3 sm:gap-4 w-full sm:w-auto iphone-landscape-portfolio-title-group">
+                                <LandscapeBackButton onClick={handleBack} />
+                                <div className="p-3 rounded-xl bg-gradient-to-br from-blue-500/20 to-indigo-500/20 text-blue-600 dark:text-blue-400 iphone-landscape-portfolio-icon shrink-0">
+                                    <Coins className="size-6" />
+                                </div>
+                                <div className="min-w-0">
+                                    <h1 className="text-3xl font-bold tracking-tight whitespace-nowrap iphone-landscape-portfolio-title">Kauf / Verkauf</h1>
+                                    <p className="text-muted-foreground hidden md:block iphone-landscape-portfolio-subtitle">Investment Simulator</p>
                                 </div>
 
                                 {/* Prominenter Haupt-Button: Kauf-Radar / Verkaufs-Radar direkt neben dem Titel */}
@@ -2680,19 +2678,19 @@ export function DividendCalculator() {
                                     type="button"
                                     onClick={() => openTradeRadar('all_assets')}
                                     title={mode === 'buy'
-                                        ? 'Kauf-Radar öffnen (Kauflimiten & Kaufzonen 1–3 für Bestand & alle Watchlists)'
-                                        : 'Verkaufs-Radar öffnen (Verkaufslimiten & Verkaufszonen für Bestand)'}
+                                        ? 'Kauf-Radar öffnen · Kauflimiten & Kaufzonen 1 bis 3 für Bestand & alle Watchlists'
+                                        : 'Verkaufs-Radar öffnen · Verkaufslimiten & Verkaufszonen für Bestand'}
                                     className={cn(
-                                        "h-10 px-4 py-0 text-sm inline-flex items-center justify-center gap-2 leading-none border rounded-xl transition-all font-bold shadow-md active:scale-95 cursor-pointer whitespace-nowrap shrink-0",
+                                        "calculator-radar-btn h-10 px-4 py-0 text-sm inline-flex items-center justify-center gap-2 leading-normal border rounded-xl transition-all font-bold shadow-md active:scale-95 cursor-pointer whitespace-nowrap shrink-0 ml-auto sm:ml-2",
                                         mode === 'buy'
                                             ? "bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-400/60 shadow-emerald-900/30"
                                             : "bg-orange-600 hover:bg-orange-500 text-white border-orange-400/60 shadow-orange-900/30"
                                     )}
                                 >
                                     <Radar className="size-4 shrink-0" />
-                                    <span>{mode === 'buy' ? 'Kauf-Radar' : 'Verkaufs-Radar'}</span>
+                                    <span className="radar-full-label">{mode === 'buy' ? 'Kauf-Radar' : 'Verkaufs-Radar'}</span>
                                     <span className="h-5 px-2 inline-flex items-center justify-center rounded-full bg-white/20 text-white text-xs font-extrabold leading-none tabular-nums">
-                                        {mode === 'buy' ? buyRadarSignalCount : sellRadarSignalCount} Signale
+                                        {mode === 'buy' ? buyRadarSignalCount : sellRadarSignalCount}<span className="radar-count-word">&nbsp;Signale</span>
                                     </span>
                                 </button>
                             </div>
@@ -2838,9 +2836,9 @@ export function DividendCalculator() {
 
                 {/* Integrated Investment Simulator (Full Width) */}
                 <div className="w-full space-y-4">
-                    <div className="p-5 rounded-xl bg-card border border-border shadow-sm">
+                    <div className="p-3 sm:p-5 rounded-xl bg-card border border-border shadow-sm">
 
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 lg:gap-8">
                             <div className="space-y-4">
                                 {/* Tabs Selection - Exact Match with AddPositionModal */}
                                 <div className="flex border-b border-border">
@@ -2968,14 +2966,14 @@ export function DividendCalculator() {
                                                     </div>
                                                 </>
                                             ) : (
-                                                <div className="p-4 border border-border rounded-lg bg-muted/30 grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-center gap-3 animate-in fade-in zoom-in-95">
+                                                <div className="relative p-3 sm:p-4 border border-border rounded-lg bg-muted/30 grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-center gap-2.5 sm:gap-3 animate-in fade-in zoom-in-95">
                                                     <div
-                                                        className="flex items-center gap-3 min-w-0 cursor-pointer hover:opacity-80 transition-opacity"
+                                                        className="flex items-center gap-3 min-w-0 pr-8 sm:pr-0 cursor-pointer hover:opacity-80 transition-opacity"
                                                         onClick={() => navigate(`/stock/${selectedStockId}`)}
                                                         title="Zu Aktien-Details"
                                                     >
                                                         {selectedStock?.logoUrl ? (
-                                                            <div className="size-12 rounded-lg p-1 bg-white border border-border flex items-center justify-center overflow-hidden shrink-0">
+                                                            <div className="size-11 sm:size-12 rounded-lg p-1 bg-white border border-border flex items-center justify-center overflow-hidden shrink-0">
                                                                 <img
                                                                     src={selectedStock.logoUrl}
                                                                     alt="Logo"
@@ -2983,13 +2981,13 @@ export function DividendCalculator() {
                                                                 />
                                                             </div>
                                                         ) : (
-                                                            <div className="size-12 rounded-lg bg-primary/10 flex items-center justify-center text-primary font-bold border border-primary/20 shrink-0">
+                                                            <div className="size-11 sm:size-12 rounded-lg bg-primary/10 flex items-center justify-center text-primary font-bold border border-primary/20 shrink-0">
                                                                 {selectedStock?.symbol.slice(0, 2)}
                                                             </div>
                                                         )}
                                                          <div className="flex-1 min-w-0">
                                                              <div className="font-semibold truncate">{selectedStock?.name}</div>
-                                                             <div className="text-sm text-muted-foreground">
+                                                             <div className="text-xs sm:text-sm text-muted-foreground font-mono">
                                                                  {selectedStock?.symbol}
                                                              </div>
                                                          </div>
@@ -3020,12 +3018,12 @@ export function DividendCalculator() {
                                                                      });
                                                                  }}
                                                                  title="Aktueller Marktkurs · Klick übernimmt diesen Kurs ins Eingabefeld"
-                                                                 className="px-4 py-1.5 rounded-xl bg-background/85 border border-border/80 hover:border-primary/60 shadow-2xs flex flex-col items-center justify-center text-center transition-colors cursor-pointer shrink-0 justify-self-center"
+                                                                 className="w-full sm:w-auto px-4 py-1.5 rounded-xl bg-background/85 border border-border/80 hover:border-primary/60 shadow-2xs flex flex-col items-center justify-center text-center transition-colors cursor-pointer shrink-0 justify-self-center"
                                                              >
                                                                  <span className="text-xs uppercase tracking-wider font-semibold text-muted-foreground leading-none">
                                                                      Aktueller Kurs
                                                                  </span>
-                                                                 <span className="text-2xl font-black font-mono tabular-nums text-foreground leading-tight mt-0.5 whitespace-nowrap">
+                                                                 <span className="text-xl sm:text-2xl font-black font-mono tabular-nums text-foreground leading-tight mt-0.5 whitespace-nowrap">
                                                                      {liveNorm.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {liveCurr}
                                                                  </span>
                                                                  {(dayPct !== null || depotPct !== null) && (
@@ -3049,7 +3047,7 @@ export function DividendCalculator() {
                                                          );
                                                      })()}
 
-                                                     <div className="flex items-center justify-end gap-2 min-w-0">
+                                                     <div className="absolute top-2.5 right-2.5 sm:static flex items-center justify-end gap-2 min-w-0">
                                                          <button
                                                              onClick={() => updateSimulatorState({ selectedStockId: '' })}
                                                              className="text-muted-foreground hover:text-foreground p-1 shrink-0 cursor-pointer"
@@ -3440,20 +3438,20 @@ export function DividendCalculator() {
                                     const centerCurr = simCurrency === 'GBp' ? 'GBP' : (simCurrency || 'CHF');
 
                                     return (
-                                        <div className="grid grid-cols-3 items-center p-4 bg-muted/30 rounded-lg border border-border/50 mb-6 gap-2">
+                                        <div className="grid grid-cols-3 items-start p-2.5 sm:p-4 bg-muted/30 rounded-lg border border-border/50 mb-4 sm:mb-6 gap-1.5 sm:gap-2">
                                             {/* Shares */}
-                                            <div className="flex flex-col items-center gap-1 text-center">
-                                                <span className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">Bestand</span>
-                                                <span className="text-xl font-medium tabular-nums">{currentPos ? `${currentPos.shares} Stk.` : '0 Stk.'}</span>
+                                            <div className="flex flex-col items-center gap-0.5 sm:gap-1 text-center min-w-0">
+                                                <span className="text-xs text-muted-foreground uppercase tracking-wide font-semibold">Bestand</span>
+                                                <span className="text-sm sm:text-xl font-bold sm:font-medium tabular-nums whitespace-nowrap">{currentPos ? `${currentPos.shares} Stk.` : '0 Stk.'}</span>
                                             </div>
 
                                             {/* Avg Entry Price (exact center aligned directly below Aktueller Kurs!) */}
-                                            <div className="flex flex-col items-center gap-1 text-center border-x border-border/50 px-2">
-                                                <span className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">
+                                            <div className="flex flex-col items-center gap-0.5 sm:gap-1 text-center border-x border-border/50 px-1.5 sm:px-2 min-w-0">
+                                                <span className="text-xs text-muted-foreground uppercase tracking-wide font-semibold whitespace-nowrap">
                                                     {currentPos ? 'Ø Einstieg' : fvCenterNorm > 0 ? 'Fairer Wert' : 'Ø Einstieg'}
                                                 </span>
                                                 {currentPos ? (
-                                                    <div className="flex items-center gap-2 group cursor-pointer"
+                                                    <div className="flex items-center gap-1.5 group cursor-pointer"
                                                         onClick={() => {
                                                             setEditPriceVal(currentPos.buyPriceAvg.toString());
                                                             setIsEditingPrice(true);
@@ -3464,7 +3462,7 @@ export function DividendCalculator() {
                                                                 <input
                                                                     type="number"
                                                                     step="0.01"
-                                                                    className="w-24 px-2 py-0.5 text-center border rounded bg-background text-foreground text-lg font-bold focus:ring-1 focus:ring-primary no-spinner"
+                                                                    className="w-20 sm:w-24 px-2 py-0.5 text-center border rounded bg-background text-foreground text-sm sm:text-lg font-bold focus:ring-1 focus:ring-primary no-spinner"
                                                                     value={editPriceVal}
                                                                     onChange={(e) => setEditPriceVal(e.target.value)}
                                                                     onFocus={(e) => e.target.select()}
@@ -3494,28 +3492,33 @@ export function DividendCalculator() {
                                                                 </button>
                                                             </div>
                                                         ) : (
-                                                            <span className="text-xl font-bold tabular-nums group-hover:text-primary transition-colors flex items-center gap-2">
+                                                            <span className="text-sm sm:text-xl font-bold tabular-nums whitespace-nowrap group-hover:text-primary transition-colors flex items-center gap-1.5">
                                                                 {displayAvgPrice.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {centerCurr}
-                                                                <Pencil size={12} className="opacity-0 group-hover:opacity-50 text-muted-foreground" />
+                                                                <Pencil size={12} className="hidden sm:inline opacity-0 group-hover:opacity-50 text-muted-foreground" />
                                                             </span>
                                                         )}
                                                     </div>
                                                 ) : fvCenterNorm > 0 ? (
-                                                    <span className="text-xl font-bold tabular-nums">
+                                                    <span className="text-sm sm:text-xl font-bold tabular-nums whitespace-nowrap">
                                                         {fvCenterNorm.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {centerCurr}
                                                     </span>
                                                 ) : (
-                                                    <span className="text-xl font-bold text-muted-foreground">—</span>
+                                                    <span className="text-sm sm:text-xl font-bold text-muted-foreground">—</span>
                                                 )}
                                             </div>
 
                                             {/* Total Value or Status */}
-                                            <div className="flex flex-col items-center gap-1 text-center">
-                                                <span className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">{currentPos ? 'Gesamtwert' : 'Status'}</span>
-                                                <span className="text-xl font-medium tabular-nums">
+                                            <div className="flex flex-col items-center gap-0.5 sm:gap-1 text-center min-w-0">
+                                                <span className="text-xs text-muted-foreground uppercase tracking-wide font-semibold">{currentPos ? 'Gesamtwert' : 'Status'}</span>
+                                                <span className="text-xs sm:text-xl font-semibold sm:font-medium tabular-nums leading-tight">
                                                     {currentPos
                                                         ? `${(displayAvgPrice * currentPos.shares).toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${centerCurr}`
-                                                        : (stock?.targetPrice ? 'Auf Watchlist mit Limit' : 'Beobachtet')}
+                                                        : (stock?.targetPrice ? (
+                                                            <>
+                                                                <span className="sm:hidden">Watchlist · Limit</span>
+                                                                <span className="hidden sm:inline">Auf Watchlist mit Limit</span>
+                                                            </>
+                                                        ) : 'Beobachtet')}
                                                 </span>
                                             </div>
                                         </div>
@@ -3975,8 +3978,8 @@ export function DividendCalculator() {
                                     )}
                                     <div className="space-y-1">
                                         <div className="h-5 flex items-center justify-between gap-1.5">
-                                            <label className="text-[10px] uppercase font-medium text-muted-foreground whitespace-nowrap truncate min-w-0">
-                                                {isCrypto ? `Menge ${cryptoCoinLabel}` : 'Anzahl Anteile'}
+                                            <label className="text-xs uppercase font-medium text-muted-foreground whitespace-nowrap min-w-0">
+                                                {isCrypto ? `Menge ${cryptoCoinLabel}` : 'Anzahl'}
                                             </label>
                                             {mode === 'buy' && !isCrypto && (
                                                 <button
@@ -4101,8 +4104,9 @@ export function DividendCalculator() {
                                         return (
                                             <div className="space-y-1">
                                                 <div className="h-5 flex items-center justify-between gap-1 overflow-hidden">
-                                                    <label className="text-[10px] uppercase font-medium text-muted-foreground whitespace-nowrap shrink-0">
-                                                        {mode === 'buy' ? 'Kaufpreis' : 'Verkaufspreis'} {simCurrency === 'GBp' ? 'GBP' : (simCurrency || 'CHF')}
+                                                    <label className="text-xs uppercase font-medium text-muted-foreground whitespace-nowrap shrink-0">
+                                                        <span className="sm:hidden">{mode === 'buy' ? 'Kauf' : 'Verkauf'} {simCurrency === 'GBp' ? 'GBP' : (simCurrency || 'CHF')}</span>
+                                                        <span className="hidden sm:inline">{mode === 'buy' ? 'Kaufpreis' : 'Verkaufspreis'} {simCurrency === 'GBp' ? 'GBP' : (simCurrency || 'CHF')}</span>
                                                     </label>
                                                     {(stocks.find(s => s.id === selectedStockId)?.symbol) && (
                                                         <button
@@ -4119,11 +4123,12 @@ export function DividendCalculator() {
                                                                     });
                                                                 }
                                                             }}
-                                                            className="text-[9px] sm:text-[10px] flex items-center gap-1 text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 dark:bg-blue-900/20 dark:text-blue-400 px-1.5 py-0.5 rounded-md transition-colors whitespace-nowrap shrink leading-none min-w-0"
+                                                            className="h-5 px-1.5 py-0 text-xs inline-flex items-center justify-center gap-1 text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 dark:bg-blue-900/20 dark:text-blue-400 border border-blue-500/30 rounded-md transition-colors whitespace-nowrap shrink-0 leading-none font-semibold cursor-pointer"
                                                             title="Aktuellen Kurs laden"
                                                         >
-                                                            <RefreshCw className="size-2.5 sm:size-3 shrink-0" />
-                                                            <span className="truncate">Kurs laden</span>
+                                                            <RefreshCw className="size-3 shrink-0" />
+                                                            <span className="sm:hidden">Laden</span>
+                                                            <span className="hidden sm:inline">Kurs laden</span>
                                                         </button>
                                                     )}
                                                 </div>
@@ -4163,21 +4168,24 @@ export function DividendCalculator() {
                                     {!isCrypto && (
                                     <div className="space-y-1">
                                         <div className="h-5 flex items-center justify-between gap-1 overflow-hidden">
-                                            <label className="text-[10px] uppercase font-medium text-muted-foreground whitespace-nowrap shrink-0">
-                                                Dividende {simCurrency === 'GBp' ? 'GBP' : (simCurrency || 'CHF')}
+                                            <label className="text-xs uppercase font-medium text-muted-foreground whitespace-nowrap shrink-0">
+                                                <span className="sm:hidden">Div. {simCurrency === 'GBp' ? 'GBP' : (simCurrency || 'CHF')}</span>
+                                                <span className="hidden sm:inline">Dividende {simCurrency === 'GBp' ? 'GBP' : (simCurrency || 'CHF')}</span>
                                             </label>
                                             {frequency !== 'annually' ? (
                                                 <button
                                                     type="button"
                                                     onClick={() => setDividendInputMode(m => m === 'annual' ? 'periodic' : 'annual')}
-                                                    className="text-[10px] text-blue-500 hover:text-blue-600 dark:text-blue-400 font-bold uppercase tracking-wider whitespace-nowrap shrink-0 hover:underline cursor-pointer transition-colors"
+                                                    className="text-xs text-blue-500 hover:text-blue-600 dark:text-blue-400 font-bold uppercase tracking-wide whitespace-nowrap shrink-0 hover:underline cursor-pointer transition-colors"
                                                     title="Klicken zum Umschalten zwischen Dividende pro Jahr und Dividende pro Ausschüttung"
                                                 >
-                                                    {dividendInputMode === 'annual' ? 'PRO JAHR ⇄' : `PRO ${frequency === 'semi-annually' ? 'HALBJAHR' : frequency === 'quarterly' ? 'QUARTAL' : 'MONAT'} ⇄`}
+                                                    <span className="sm:hidden">{dividendInputMode === 'annual' ? 'Jahr ⇄' : `${frequency === 'semi-annually' ? 'Halbj.' : frequency === 'quarterly' ? 'Quart.' : 'Monat'} ⇄`}</span>
+                                                    <span className="hidden sm:inline">{dividendInputMode === 'annual' ? 'PRO JAHR ⇄' : `PRO ${frequency === 'semi-annually' ? 'HALBJAHR' : frequency === 'quarterly' ? 'QUARTAL' : 'MONAT'} ⇄`}</span>
                                                 </button>
                                             ) : (
-                                                <span className="text-[10px] text-blue-500 font-bold uppercase tracking-wider whitespace-nowrap shrink-0">
-                                                    PRO JAHR
+                                                <span className="text-xs text-blue-500 font-bold uppercase tracking-wide whitespace-nowrap shrink-0">
+                                                    <span className="sm:hidden">Jahr</span>
+                                                    <span className="hidden sm:inline">PRO JAHR</span>
                                                 </span>
                                             )}
                                         </div>
@@ -4205,11 +4213,11 @@ export function DividendCalculator() {
                                                 "text-xs text-muted-foreground text-right mt-1.5 h-5 font-medium truncate",
                                                 frequency !== 'annually' && "cursor-pointer hover:text-blue-500 transition-colors"
                                             )}
-                                            title={frequency !== 'annually' ? "Klicken zum Umschalten (pro Jahr / pro Ausschüttung)" : undefined}
+                                            title={frequency !== 'annually' ? "Klicken zum Umschalten · pro Jahr oder pro Ausschüttung" : undefined}
                                         >
                                             {dividend && dividend > 0 && frequency !== 'annually' ? (
                                                 dividendInputMode === 'annual'
-                                                    ? `≈ ${(dividend / freqFactor).toFixed(3)} ${simCurrency || 'CHF'} (${frequency === 'semi-annually' ? 'Halbjahr' : frequency === 'quarterly' ? 'Quartal' : 'Monat'})`
+                                                    ? `≈ ${(dividend / freqFactor).toFixed(3)} ${simCurrency || 'CHF'} · ${frequency === 'semi-annually' ? 'Halbjahr' : frequency === 'quarterly' ? 'Quartal' : 'Monat'}`
                                                     : `≈ ${dividend.toFixed(3)} ${simCurrency || 'CHF'} pro Jahr`
                                             ) : (
                                                 'pro Jahr'
@@ -4221,21 +4229,23 @@ export function DividendCalculator() {
                                     {!isCrypto && (
                                     <div className="space-y-1">
                                         <div className="h-5 flex items-center justify-between gap-1 overflow-hidden">
-                                            <label className="text-[10px] uppercase font-medium text-muted-foreground whitespace-nowrap shrink-0">
+                                            <label className="text-xs uppercase font-medium text-muted-foreground whitespace-nowrap shrink-0">
                                                 Rendite %
                                             </label>
                                             {frequency !== 'annually' ? (
                                                 <button
                                                     type="button"
                                                     onClick={() => setYieldInputMode(m => m === 'annual' ? 'periodic' : 'annual')}
-                                                    className="text-[10px] text-green-600 dark:text-green-400 hover:text-green-700 dark:hover:text-green-300 font-bold uppercase tracking-wider whitespace-nowrap shrink-0 hover:underline cursor-pointer transition-colors"
+                                                    className="text-xs text-green-600 dark:text-green-400 hover:text-green-700 dark:hover:text-green-300 font-bold uppercase tracking-wide whitespace-nowrap shrink-0 hover:underline cursor-pointer transition-colors"
                                                     title="Klicken zum Umschalten zwischen Rendite pro Jahr und Rendite pro Ausschüttung"
                                                 >
-                                                    {yieldInputMode === 'annual' ? 'PRO JAHR ⇄' : `PRO ${frequency === 'semi-annually' ? 'HALBJAHR' : frequency === 'quarterly' ? 'QUARTAL' : 'MONAT'} ⇄`}
+                                                    <span className="sm:hidden">{yieldInputMode === 'annual' ? 'Jahr ⇄' : `${frequency === 'semi-annually' ? 'Halbj.' : frequency === 'quarterly' ? 'Quart.' : 'Monat'} ⇄`}</span>
+                                                    <span className="hidden sm:inline">{yieldInputMode === 'annual' ? 'PRO JAHR ⇄' : `PRO ${frequency === 'semi-annually' ? 'HALBJAHR' : frequency === 'quarterly' ? 'QUARTAL' : 'MONAT'} ⇄`}</span>
                                                 </button>
                                             ) : (
-                                                <span className="text-[10px] text-green-600 dark:text-green-400 font-bold uppercase tracking-wider whitespace-nowrap shrink-0">
-                                                    PRO JAHR
+                                                <span className="text-xs text-green-600 dark:text-green-400 font-bold uppercase tracking-wide whitespace-nowrap shrink-0">
+                                                    <span className="sm:hidden">Jahr</span>
+                                                    <span className="hidden sm:inline">PRO JAHR</span>
                                                 </span>
                                             )}
                                         </div>
@@ -4271,11 +4281,11 @@ export function DividendCalculator() {
                                                 "text-xs text-muted-foreground text-right mt-1.5 h-5 font-medium truncate",
                                                 frequency !== 'annually' && "cursor-pointer hover:text-green-600 transition-colors"
                                             )}
-                                            title={frequency !== 'annually' ? "Klicken zum Umschalten (pro Jahr / pro Ausschüttung)" : undefined}
+                                            title={frequency !== 'annually' ? "Klicken zum Umschalten · pro Jahr oder pro Ausschüttung" : undefined}
                                         >
                                             {price > 0 && dividend > 0 && frequency !== 'annually' ? (
                                                 yieldInputMode === 'annual'
-                                                    ? `≈ ${(((dividend / price) * 100) / freqFactor).toFixed(2)} % (${frequency === 'semi-annually' ? 'Halbjahr' : frequency === 'quarterly' ? 'Quartal' : 'Monat'})`
+                                                    ? `≈ ${(((dividend / price) * 100) / freqFactor).toFixed(2)} % · ${frequency === 'semi-annually' ? 'Halbjahr' : frequency === 'quarterly' ? 'Quartal' : 'Monat'}`
                                                     : `≈ ${((dividend / price) * 100).toFixed(2)} % pro Jahr`
                                             ) : (
                                                 'pro Jahr'
@@ -5265,7 +5275,7 @@ export function DividendCalculator() {
                                                 {(mode === 'buy' ? totalInvestCHF : totalProceedsCHF).toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} CHF
                                             </span>
                                         </div>
-                                        <div className="flex justify-between items-center gap-2 w-full text-xs text-white/95 pt-1 border-t border-white/20">
+                                        <div className="flex flex-wrap justify-between items-center gap-2 w-full text-xs text-white/95 pt-1 border-t border-white/20">
                                             <span className="whitespace-nowrap">
                                                 inkl. {totalFees.toFixed(2)} CHF Gebühren
                                             </span>
@@ -5360,7 +5370,7 @@ export function DividendCalculator() {
                                                 </span>
                                             </div>
                                             {taxRate > 0 ? (
-                                                <div className="flex justify-between items-center gap-2 w-full text-xs text-white/95 pt-1 border-t border-white/20">
+                                                <div className="flex flex-wrap justify-between items-center gap-2 w-full text-xs text-white/95 pt-1 border-t border-white/20">
                                                     <span className="truncate">
                                                         Netto nach {taxRate}% QSt
                                                         {frequency !== 'annually' && (() => {
@@ -5401,7 +5411,7 @@ export function DividendCalculator() {
                                                 </span>
                                             </div>
                                             {taxRate > 0 ? (
-                                                <div className="flex justify-between items-center gap-2 w-full text-xs text-white/95 pt-1 border-t border-white/20">
+                                                <div className="flex flex-wrap justify-between items-center gap-2 w-full text-xs text-white/95 pt-1 border-t border-white/20">
                                                     <span className="truncate">
                                                         Netto nach {taxRate}% QSt
                                                         {frequency !== 'annually' && (() => {
@@ -5461,43 +5471,46 @@ export function DividendCalculator() {
                                                     ? 'Halbjahr'
                                                     : 'Jahr';
 
+                                        const fmtAmt = (v: number, c: string) =>
+                                            `${v.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${c}`;
+
                                         return (
                                             <div className="p-3 rounded-xl border border-rose-500/35 bg-rose-500/10 space-y-2 text-xs shadow-xs">
                                                 <div className="flex items-center justify-between gap-2">
-                                                    <span className="font-bold text-rose-400 flex items-center gap-1.5">
+                                                    <span className="font-bold text-rose-400 flex items-center gap-1.5 min-w-0">
                                                         <Coins className="size-3.5 shrink-0" />
-                                                        <span>Dividenden-Wegfall · -{effectiveSoldShares.toLocaleString('de-CH')} Stk.</span>
+                                                        <span className="truncate">Dividenden-Wegfall · -{effectiveSoldShares.toLocaleString('de-CH')} Stk.</span>
                                                     </span>
-                                                    <span className="font-mono font-extrabold text-base text-rose-400 tabular-nums whitespace-nowrap">
-                                                        -{lostChfAnnual.toLocaleString('de-CH', { style: 'currency', currency: 'CHF' })} / J.
+                                                    <span className="font-mono font-extrabold text-sm sm:text-base text-rose-400 tabular-nums whitespace-nowrap shrink-0">
+                                                        -{fmtAmt(lostChfAnnual, 'CHF')} / J.
                                                     </span>
                                                 </div>
 
                                                 <div className="space-y-1 pt-1.5 border-t border-rose-500/20">
                                                     {simCurrency && simCurrency !== 'CHF' && (
                                                         <div className="flex items-center justify-between gap-2 text-muted-foreground">
-                                                            <span>In Originalwährung · pro Jahr</span>
-                                                            <span className="font-mono font-semibold text-rose-300 tabular-nums">
-                                                                -{lostNativeAnnual.toLocaleString('de-CH', { style: 'currency', currency: displayNativeCurrency })}
+                                                            <span className="whitespace-nowrap">Originalwährung · Jahr</span>
+                                                            <span className="font-mono font-semibold text-rose-300 tabular-nums whitespace-nowrap">
+                                                                -{fmtAmt(lostNativeAnnual, displayNativeCurrency)}
                                                             </span>
                                                         </div>
                                                     )}
                                                     {frequency !== 'annually' && (
-                                                        <div className="flex items-center justify-between gap-2 text-muted-foreground">
-                                                            <span>Wegfall pro {periodLabel}</span>
-                                                            <span className="font-mono font-semibold text-rose-300 tabular-nums">
-                                                                -{lostChfPerPeriod.toLocaleString('de-CH', { style: 'currency', currency: 'CHF' })}
+                                                        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-muted-foreground">
+                                                            <span className="whitespace-nowrap">Pro {periodLabel}</span>
+                                                            <span className="font-mono font-semibold text-rose-300 tabular-nums whitespace-nowrap ml-auto">
+                                                                -{fmtAmt(lostChfPerPeriod, 'CHF')}
                                                                 {simCurrency && simCurrency !== 'CHF'
-                                                                    ? ` · -${lostNativePerPeriod.toLocaleString('de-CH', { style: 'currency', currency: displayNativeCurrency })}`
+                                                                    ? ` · -${fmtAmt(lostNativePerPeriod, displayNativeCurrency)}`
                                                                     : ''}
                                                             </span>
                                                         </div>
                                                     )}
                                                     {taxRate > 0 && (
                                                         <div className="flex items-center justify-between gap-2 text-muted-foreground">
-                                                            <span>Netto-Wegfall nach {taxRate} % QSt</span>
-                                                            <span className="font-mono font-semibold text-rose-300 tabular-nums">
-                                                                -{lostChfAnnualNet.toLocaleString('de-CH', { style: 'currency', currency: 'CHF' })} / J.
+                                                            <span className="whitespace-nowrap">Netto nach {taxRate} % QSt</span>
+                                                            <span className="font-mono font-semibold text-rose-300 tabular-nums whitespace-nowrap">
+                                                                -{fmtAmt(lostChfAnnualNet, 'CHF')} / J.
                                                             </span>
                                                         </div>
                                                     )}
@@ -5505,16 +5518,16 @@ export function DividendCalculator() {
 
                                                 {remainingShares !== null && (
                                                     <div className="pt-1.5 border-t border-rose-500/20 flex items-center justify-between gap-2 flex-wrap">
-                                                        <span className="font-semibold text-foreground">
+                                                        <span className="font-semibold text-foreground whitespace-nowrap">
                                                             {remainingShares > 0
                                                                 ? `Verbleibend · ${remainingShares.toLocaleString('de-CH')} Stk.`
                                                                 : 'Restbestand · 0 Stk.'}
                                                         </span>
                                                         {remainingShares > 0 ? (
-                                                            <span className="font-mono font-bold text-emerald-400 tabular-nums">
-                                                                {remChfAnnual.toLocaleString('de-CH', { style: 'currency', currency: 'CHF' })} / J.
+                                                            <span className="font-mono font-bold text-emerald-400 tabular-nums whitespace-nowrap">
+                                                                {fmtAmt(remChfAnnual, 'CHF')} / J.
                                                                 {frequency !== 'annually'
-                                                                    ? ` · ${remChfPerPeriod.toLocaleString('de-CH', { style: 'currency', currency: 'CHF' })} / ${periodLabel}`
+                                                                    ? ` · ${fmtAmt(remChfPerPeriod, 'CHF')} / ${periodLabel}`
                                                                     : ''}
                                                             </span>
                                                         ) : (
@@ -5526,7 +5539,7 @@ export function DividendCalculator() {
                                                 )}
                                                 {ownedShares > 0 && shares > ownedShares && (
                                                     <div className="text-xs text-amber-400">
-                                                        Hinweis: Eingabe ({shares.toLocaleString('de-CH')} Stk.) liegt über deinem Bestand ({ownedShares.toLocaleString('de-CH')} Stk.).
+                                                        Hinweis: Eingabe {shares.toLocaleString('de-CH')} Stk. liegt über deinem Bestand von {ownedShares.toLocaleString('de-CH')} Stk.
                                                     </div>
                                                 )}
                                             </div>

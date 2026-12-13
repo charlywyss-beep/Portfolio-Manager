@@ -591,7 +591,7 @@
   }
 
   /* Zurueck-Button: immer kompaktes Quadrat ohne Text */
-  .iphone-landscape-portfolio-header-wrap .iphone-landscape-portfolio-title-group > button {
+  .iphone-landscape-portfolio-header-wrap .iphone-landscape-portfolio-title-group > button:not(.calculator-radar-btn) {
     width: 1.65rem !important;
     height: 1.65rem !important;
     min-width: 1.65rem !important;
@@ -610,7 +610,22 @@
     box-sizing: border-box !important;
   }
 
-  .iphone-landscape-portfolio-header-wrap .iphone-landscape-portfolio-title-group > button span {
+  .iphone-landscape-portfolio-header-wrap .iphone-landscape-portfolio-title-group > button:not(.calculator-radar-btn) span {
+    display: none !important;
+  }
+
+  .iphone-landscape-portfolio-header-wrap .iphone-landscape-portfolio-title-group > button.calculator-radar-btn {
+    height: 1.65rem !important;
+    min-height: 1.65rem !important;
+    max-height: 1.65rem !important;
+    padding: 0 0.5rem !important;
+    border-radius: 0.5rem !important;
+    font-size: 0.72rem !important;
+    gap: 0.3rem !important;
+    flex-shrink: 0 !important;
+  }
+
+  .iphone-landscape-portfolio-header-wrap .iphone-landscape-portfolio-title-group > button.calculator-radar-btn .radar-count-word {
     display: none !important;
   }
 
@@ -1335,7 +1350,7 @@
     padding: 0 !important;
   }
 
-  .iphone-landscape-portfolio-header-wrap .iphone-landscape-portfolio-title-group > button {
+  .iphone-landscape-portfolio-header-wrap .iphone-landscape-portfolio-title-group > button:not(.calculator-radar-btn) {
     width: 1.75rem !important;
     height: 1.75rem !important;
     min-width: 1.75rem !important;
@@ -1354,13 +1369,30 @@
     box-sizing: border-box !important;
   }
 
-  .iphone-landscape-portfolio-header-wrap .iphone-landscape-portfolio-title-group > button span {
+  .iphone-landscape-portfolio-header-wrap .iphone-landscape-portfolio-title-group > button:not(.calculator-radar-btn) span {
     display: none !important;
   }
 
-  .iphone-landscape-portfolio-header-wrap .iphone-landscape-portfolio-title-group > button svg {
+  .iphone-landscape-portfolio-header-wrap .iphone-landscape-portfolio-title-group > button:not(.calculator-radar-btn) svg {
     width: 1rem !important;
     height: 1rem !important;
+  }
+
+  .iphone-landscape-portfolio-header-wrap .iphone-landscape-portfolio-title-group > button.calculator-radar-btn {
+    margin-left: auto !important;
+    height: 1.75rem !important;
+    min-height: 1.75rem !important;
+    max-height: 1.75rem !important;
+    padding: 0 0.5rem !important;
+    border-radius: 0.5rem !important;
+    font-size: 0.72rem !important;
+    gap: 0.3rem !important;
+    flex-shrink: 0 !important;
+  }
+
+  .iphone-landscape-portfolio-header-wrap .iphone-landscape-portfolio-title-group > button.calculator-radar-btn .radar-full-label,
+  .iphone-landscape-portfolio-header-wrap .iphone-landscape-portfolio-title-group > button.calculator-radar-btn .radar-count-word {
+    display: none !important;
   }
 
   .iphone-landscape-portfolio-header-wrap .iphone-landscape-portfolio-icon {
