@@ -82,7 +82,7 @@ const NavItem = ({ to, icon: Icon, label, onClick }: NavItemProps) => {
           : (isActive || isCustomActive());
 
         return cn(
-          "flex items-center gap-2.5 md:gap-3 xl:gap-4 px-2.5 md:px-3 xl:px-4 py-1.5 landscape:py-1 md:py-1.5 xl:py-3 rounded-lg transition-colors whitespace-nowrap text-sm xl:text-[18px] font-medium xl:font-semibold",
+          "flex items-center gap-2.5 md:gap-3 xl:gap-4 px-2.5 md:px-3 xl:px-4 py-1 landscape:py-1 md:py-1.5 xl:py-3 rounded-lg transition-colors whitespace-nowrap text-sm xl:text-[18px] font-medium xl:font-semibold",
           active
             ? "bg-primary text-white shadow-sm font-semibold"
             : "text-foreground hover:bg-accent dark:text-white dark:hover:text-white dark:hover:bg-white/10"
@@ -229,7 +229,7 @@ function App() {
                 : "-translate-x-full xl:translate-x-0"
             )}>
               {/* Header: Title + Close Button */}
-              <div className="px-3.5 py-2.5 xl:py-3.5 xl:px-4 landscape:py-1.5 border-b border-border shrink-0">
+              <div className="px-3.5 py-2 xl:py-3.5 xl:px-4 landscape:py-1.5 border-b border-border shrink-0">
                 <div className="flex items-center justify-between">
                   <Link
                     to="/portfolio"
@@ -254,7 +254,7 @@ function App() {
                 </div>
 
                 {/* Version & Cloud Sync Badges */}
-                <div className="mt-2 flex items-center gap-2">
+                <div className="mt-1.5 xl:mt-2 flex items-center gap-2">
                   <span
                     onClick={(e) => {
                       e.preventDefault();
@@ -284,7 +284,7 @@ function App() {
 
               {/* Navigation links: uniform spacing, perfectly sized, scrollable with touch momentum */}
               <nav
-                className="flex-1 px-2.5 xl:px-3.5 py-2 xl:py-3.5 flex flex-col gap-1 xl:gap-2 overflow-y-auto overscroll-contain scroller-none touch-pan-y"
+                className="flex-1 px-2.5 xl:px-3.5 py-1 xl:py-3.5 flex flex-col gap-0.5 xl:gap-2 overflow-y-auto overscroll-contain scroller-none touch-pan-y"
                 style={{ WebkitOverflowScrolling: 'touch' }}
               >
                 <NavItem to="/" icon={LayoutDashboard} label="Übersicht" onClick={closeSidebarOnMobile} />
@@ -300,23 +300,23 @@ function App() {
               </nav>
 
               {/* Unterer Sidebar-Bereich: Auftragsbuch + Kursalarme + Termin-Warnmelder über Einstellungen */}
-              <div className="px-2.5 xl:px-3.5 pt-2 shrink-0">
-                <div className="mb-2.5 xl:mb-3">
+              <div className="px-2.5 xl:px-3.5 pt-1 xl:pt-2 shrink-0">
+                <div className="mb-1.5 xl:mb-3">
                   <OrderBookSidebarWidget onNavigate={closeSidebarOnMobile} />
                 </div>
-                <div className="mb-2.5 xl:mb-3">
+                <div className="mb-1.5 xl:mb-3">
                   <PriceAlertWidget onNavigate={closeSidebarOnMobile} />
                 </div>
-                <div className="mb-3 xl:mb-4">
+                <div className="mb-1.5 xl:mb-4">
                   <EventAlertWidget onNavigate={closeSidebarOnMobile} />
                 </div>
-                <div className="mb-2 xl:mb-3">
+                <div className="mb-1 xl:mb-3">
                   <NavItem to="/settings" icon={SettingsIcon} label="Einstellungen" onClick={closeSidebarOnMobile} />
                 </div>
               </div>
 
               {/* Footer with Dark Mode Toggle */}
-              <div className="p-2 xl:p-3 landscape:py-1 border-t border-border mt-auto shrink-0 pb-[max(env(safe-area-inset-bottom),0.5rem)]">
+              <div className="px-2 py-1 xl:p-3 landscape:py-1 border-t border-border mt-auto shrink-0 pb-[max(env(safe-area-inset-bottom),0.35rem)]">
                 <button
                   onClick={toggleDarkMode}
                   className="flex items-center gap-2.5 md:gap-3 xl:gap-4 text-sm xl:text-[18px] font-medium text-foreground hover:bg-accent/60 dark:text-white dark:hover:text-white dark:hover:bg-white/10 transition-colors w-full px-2.5 md:px-3 xl:px-4 py-1.5 landscape:py-1 md:py-1.5 xl:py-3 rounded-lg"

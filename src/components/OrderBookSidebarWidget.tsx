@@ -82,7 +82,7 @@ export function OrderBookSidebarWidget({ onNavigate }: OrderBookSidebarWidgetPro
                     }
                 }}
                 className={cn(
-                    "w-full text-left px-3.5 py-2.5 xl:py-3 rounded-xl border transition-colors cursor-pointer",
+                    "w-full text-left px-3 py-1.5 xl:px-3.5 xl:py-3 rounded-xl border transition-colors cursor-pointer",
                     counts.reachedList.length > 0
                         ? "border-emerald-500/55 bg-emerald-500/10 hover:bg-emerald-500/16"
                         : counts.expired > 0
@@ -123,7 +123,7 @@ export function OrderBookSidebarWidget({ onNavigate }: OrderBookSidebarWidgetPro
                         Keine Aufträge
                     </div>
                 ) : (
-                    <div className="mt-2 flex items-center gap-1.5 flex-wrap">
+                    <div className="mt-1.5 xl:mt-2 flex items-center gap-1.5 flex-wrap">
                         <button
                             type="button"
                             onClick={(e) => {

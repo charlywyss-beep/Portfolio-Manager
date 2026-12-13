@@ -261,27 +261,27 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
 
     return createPortal(
         <div
-            className="fixed inset-0 bg-black/75 backdrop-blur-xs z-[2000] flex items-center justify-center p-2 sm:p-4 md:p-6 overflow-hidden overscroll-none animate-in fade-in duration-150"
+            className="fixed inset-0 bg-black/75 backdrop-blur-xs z-[2000] flex items-center justify-center p-1.5 sm:p-4 md:p-6 overflow-hidden overscroll-none animate-in fade-in duration-150"
             onClick={onClose}
         >
             <div
-                className="bg-card border border-border rounded-2xl shadow-2xl w-full max-w-6xl h-[88dvh] md:h-[88vh] max-h-[92dvh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200 text-foreground my-auto"
+                className="bg-card border border-border rounded-2xl shadow-2xl w-full max-w-6xl h-[94dvh] sm:h-[88vh] max-h-[96dvh] sm:max-h-[92dvh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200 text-foreground my-auto"
                 onClick={e => e.stopPropagation()}
             >
                 {/* Header */}
-                <div className="flex items-center justify-between gap-2 px-3.5 sm:px-5 py-3 sm:py-4 border-b border-border bg-muted/30 shrink-0">
-                    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-                        <div className="p-2 sm:p-2.5 rounded-xl bg-blue-500/10 text-blue-400 shrink-0">
-                            <ClipboardList className="size-5" />
+                <div className="flex items-center justify-between gap-2 px-3 sm:px-5 py-2 sm:py-4 border-b border-border bg-muted/30 shrink-0">
+                    <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                        <div className="p-1.5 sm:p-2.5 rounded-xl bg-blue-500/10 text-blue-400 shrink-0">
+                            <ClipboardList className="size-4 sm:size-5" />
                         </div>
                         <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                                <h2 className="text-base sm:text-lg font-bold">Auftragsbuch</h2>
+                                <h2 className="text-base sm:text-lg font-bold leading-tight">Auftragsbuch</h2>
                                 <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-400 border border-blue-500/30 whitespace-nowrap">
                                     Offene Aufträge & Limite
                                 </span>
                             </div>
-                            <p className="text-xs text-muted-foreground">
+                            <p className="hidden sm:block text-xs text-muted-foreground">
                                 Automatische Überwachung von Limiten & Gültigkeitsdaten über Cloud-Sync
                             </p>
                         </div>
@@ -295,13 +295,13 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
                 </div>
 
                 {/* Filter and Search Bar */}
-                <div className="px-3.5 sm:px-5 py-2.5 sm:py-3 border-b border-border bg-card space-y-2.5 sm:space-y-3 shrink-0">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
+                <div className="px-3 sm:px-5 py-2 sm:py-3 border-b border-border bg-card space-y-1.5 sm:space-y-3 shrink-0">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-3">
                         {/* Status Filter Tabs: 2x2 Grid auf iPhone, einzeilig ab sm */}
-                        <div className="grid grid-cols-2 sm:flex sm:items-center gap-1.5 sm:gap-2 text-xs font-medium w-full sm:w-fit shrink-0">
+                        <div className="grid grid-cols-2 sm:flex sm:items-center gap-1 sm:gap-2 text-xs font-medium w-full sm:w-fit shrink-0">
                             <button
                                 onClick={() => setFilter('all')}
-                                className={`h-[34px] px-2.5 sm:px-3 rounded-lg transition-colors whitespace-nowrap text-xs font-bold inline-flex items-center justify-center gap-1.5 w-full sm:w-auto shrink-0 border cursor-pointer ${filter === 'all'
+                                className={`h-8 sm:h-[34px] px-2 sm:px-3 rounded-lg transition-colors whitespace-nowrap text-xs font-bold inline-flex items-center justify-center gap-1.5 w-full sm:w-auto shrink-0 border cursor-pointer ${filter === 'all'
                                     ? 'bg-blue-600 text-white border-blue-400/60 shadow-xs'
                                     : 'bg-muted/60 text-muted-foreground border-border/70 hover:text-foreground hover:bg-muted'
                                     }`}
@@ -311,7 +311,7 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
                             </button>
                             <button
                                 onClick={() => setFilter('open')}
-                                className={`h-[34px] px-2.5 sm:px-3.5 rounded-lg transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap text-xs font-bold w-full sm:w-auto shrink-0 border cursor-pointer ${filter === 'open'
+                                className={`h-8 sm:h-[34px] px-2 sm:px-3.5 rounded-lg transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap text-xs font-bold w-full sm:w-auto shrink-0 border cursor-pointer ${filter === 'open'
                                     ? 'bg-amber-500/20 text-amber-300 border-amber-500/40 shadow-xs'
                                     : 'bg-muted/60 text-muted-foreground border-border/70 hover:text-foreground hover:bg-muted'
                                     }`}
@@ -322,7 +322,7 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
                             </button>
                             <button
                                 onClick={() => setFilter('executed')}
-                                className={`h-[34px] px-2.5 sm:px-3.5 rounded-lg transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap text-xs font-bold w-full sm:w-auto shrink-0 border cursor-pointer ${filter === 'executed'
+                                className={`h-8 sm:h-[34px] px-2 sm:px-3.5 rounded-lg transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap text-xs font-bold w-full sm:w-auto shrink-0 border cursor-pointer ${filter === 'executed'
                                     ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40 shadow-xs'
                                     : 'bg-muted/60 text-muted-foreground border-border/70 hover:text-foreground hover:bg-muted'
                                     }`}
@@ -333,7 +333,7 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
                             </button>
                             <button
                                 onClick={() => setFilter('expired')}
-                                className={`h-[34px] px-2.5 sm:px-3.5 rounded-lg transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap text-xs font-bold w-full sm:w-auto shrink-0 border cursor-pointer ${filter === 'expired'
+                                className={`h-8 sm:h-[34px] px-2 sm:px-3.5 rounded-lg transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap text-xs font-bold w-full sm:w-auto shrink-0 border cursor-pointer ${filter === 'expired'
                                     ? 'bg-rose-500/20 text-rose-300 border-rose-500/40 shadow-xs'
                                     : 'bg-muted/60 text-muted-foreground border-border/70 hover:text-foreground hover:bg-muted'
                                     }`}
@@ -346,20 +346,20 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
 
                         {/* Search Input */}
                         <div className="relative w-full sm:flex-1 sm:max-w-xs">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+                            <Search className="absolute left-2.5 sm:left-3 top-1/2 -translate-y-1/2 size-3.5 sm:size-4 text-muted-foreground" />
                             <input
                                 type="text"
                                 value={searchTerm}
                                 onChange={e => setSearchTerm(e.target.value)}
                                 placeholder="Nach Aktie, Symbol oder ISIN..."
-                                className="w-full pl-9 pr-3 py-1.5 bg-muted/30 border border-border rounded-lg text-xs focus:outline-hidden focus:border-primary text-foreground placeholder:text-muted-foreground"
+                                className="w-full h-8 sm:h-auto pl-8 sm:pl-9 pr-3 py-1 sm:py-1.5 bg-muted/30 border border-border rounded-lg text-xs focus:outline-hidden focus:border-primary text-foreground placeholder:text-muted-foreground"
                             />
                         </div>
                     </div>
                 </div>
 
-                {/* Orders List: strikt vertikal scrollbar, kein horizontales Verschieben auf iPhone */}
-                <div className="overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y p-3 sm:p-5 space-y-3 sm:space-y-3.5 flex-1 min-h-0 flex flex-col bg-slate-100/70 dark:bg-slate-950/60">
+                {/* Orders List: strikt vertikal mit Snap pro Kachel auf iPhone */}
+                <div className="overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y snap-y snap-mandatory scroll-pt-2.5 sm:snap-none p-2.5 sm:p-5 space-y-2.5 sm:space-y-3.5 flex-1 min-h-0 flex flex-col bg-slate-100/70 dark:bg-slate-950/60">
                     {filteredOrders.length === 0 ? (
                         <div className="flex-1 flex flex-col items-center justify-center text-center p-8 text-muted-foreground space-y-3">
                             <ClipboardList className="size-12 mx-auto stroke-1 opacity-40 text-blue-400" />
@@ -384,7 +384,7 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
                             return (
                                 <div
                                     key={order.id}
-                                    className={`w-full min-w-0 overflow-hidden shrink-0 rounded-xl border border-l-4 px-3.5 sm:px-5 py-3.5 sm:py-4 shadow-sm transition-all space-y-3 ${isExecuted
+                                    className={`w-full min-w-0 overflow-hidden shrink-0 snap-start snap-always rounded-xl border border-l-4 p-2.5 sm:px-5 sm:py-4 shadow-sm transition-all space-y-2 sm:space-y-3 ${isExecuted
                                         ? 'bg-emerald-50/40 dark:bg-slate-900/90 border-emerald-500/40 border-l-emerald-500'
                                         : isExpired
                                             ? 'bg-rose-50/30 dark:bg-slate-900/80 border-rose-500/35 border-l-rose-500 opacity-85'
@@ -394,10 +394,10 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
                                         }`}
                                 >
                                     {/* Top Status Header: auf Mobil sauber zweizeilig, ab sm einzeilig */}
-                                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3 border-b border-border/50 pb-3 min-w-0">
+                                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-3 border-b border-border/50 pb-2 sm:pb-3 min-w-0">
                                         <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-wrap">
                                             <span
-                                                className={`w-[72px] h-[34px] text-xs font-bold rounded-lg uppercase tracking-wider inline-flex items-center justify-center shrink-0 ${isBuy
+                                                className={`w-[64px] sm:w-[72px] h-7 sm:h-[34px] text-xs font-bold rounded-lg uppercase tracking-wider inline-flex items-center justify-center shrink-0 ${isBuy
                                                     ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
                                                     : 'bg-rose-500/15 text-rose-400 border border-rose-500/30'
                                                     }`}
@@ -408,7 +408,7 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
                                                 url={order.stock?.logoUrl}
                                                 alt={order.stockName || order.stockSymbol}
                                                 fallback={order.stockSymbol?.slice(0, 2) || '••'}
-                                                size="size-[34px]"
+                                                size="size-7 sm:size-[34px]"
                                                 className="shrink-0 cursor-pointer hover:opacity-80 transition-opacity rounded-lg"
                                                 onClick={() => handleStockClick(order)}
                                             />
@@ -449,7 +449,7 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
                                         <div className="flex items-center gap-1.5 flex-wrap sm:justify-end min-w-0 sm:shrink-0">
                                             {isExecuted && (
                                                 <span className={cn(
-                                                    "h-8 sm:h-[34px] px-2.5 sm:px-3 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 leading-normal bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 whitespace-nowrap",
+                                                    "h-7 sm:h-[34px] px-2.5 sm:px-3 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 leading-normal bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 whitespace-nowrap",
                                                     isLimitHitOpen && "animate-pulse"
                                                 )}>
                                                     <CheckCircle2 className="size-3.5 shrink-0" />
@@ -459,14 +459,14 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
                                             {isExpired && (
                                                 <div className="flex items-center gap-1.5 flex-wrap sm:justify-end">
                                                     {order.currentPrice > 0 && (
-                                                        <span className="h-8 sm:h-[34px] px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 font-mono bg-muted/60 text-foreground border border-border/70 leading-normal tabular-nums whitespace-nowrap">
+                                                        <span className="h-7 sm:h-[34px] px-2 sm:px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 font-mono bg-muted/60 text-foreground border border-border/70 leading-normal tabular-nums whitespace-nowrap">
                                                             <span className="text-muted-foreground font-sans font-medium">Kurs:</span>
                                                             {fmtMoney(order.currentPrice, order.currency)}
                                                         </span>
                                                     )}
                                                     {order.currentPrice > 0 && order.limitPrice > 0 && (
                                                         <span className={cn(
-                                                            "h-8 sm:h-[34px] px-2.5 rounded-lg text-xs font-bold inline-flex items-center font-mono border shadow-2xs leading-normal tabular-nums whitespace-nowrap",
+                                                            "h-7 sm:h-[34px] px-2 sm:px-2.5 rounded-lg text-xs font-bold inline-flex items-center font-mono border shadow-2xs leading-normal tabular-nums whitespace-nowrap",
                                                             order.isLimitReached
                                                                 ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/40"
                                                                 : "bg-red-500/15 text-red-500 dark:text-red-400 border-red-500/30"
@@ -474,9 +474,9 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
                                                             Gap: {order.percentDistance > 0 ? '+' : ''}{order.percentDistance.toFixed(1)}%
                                                         </span>
                                                     )}
-                                                    <span className="h-8 sm:h-[34px] px-2.5 sm:px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 leading-normal bg-rose-500/20 text-rose-400 border border-rose-500/40 whitespace-nowrap">
+                                                    <span className="h-7 sm:h-[34px] px-2 sm:px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 leading-normal bg-rose-500/20 text-rose-400 border border-rose-500/40 whitespace-nowrap">
                                                         <AlertCircle className="size-3.5 shrink-0" />
-                                                        Auftrag abgelaufen
+                                                        Abgelaufen
                                                     </span>
                                                 </div>
                                             )}
@@ -484,7 +484,7 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
                                                 <div className="flex items-center gap-1.5 flex-wrap sm:justify-end">
                                                     {order.currentPrice > 0 && order.limitPrice > 0 && (
                                                         <span className={cn(
-                                                            "h-8 sm:h-[34px] px-2.5 rounded-lg text-xs font-bold inline-flex items-center font-mono border shadow-2xs leading-normal tabular-nums whitespace-nowrap",
+                                                            "h-7 sm:h-[34px] px-2 sm:px-2.5 rounded-lg text-xs font-bold inline-flex items-center font-mono border shadow-2xs leading-normal tabular-nums whitespace-nowrap",
                                                             order.isLimitReached
                                                                 ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/40 animate-pulse"
                                                                 : "bg-red-500/15 text-red-500 dark:text-red-400 border-red-500/30"
@@ -492,7 +492,7 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
                                                             Gap: {order.percentDistance > 0 ? '+' : ''}{order.percentDistance.toFixed(1)}%
                                                         </span>
                                                     )}
-                                                    <span className="h-8 sm:h-[34px] px-2.5 sm:px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 leading-normal bg-amber-500/20 text-amber-300 border border-amber-500/40 whitespace-nowrap">
+                                                    <span className="h-7 sm:h-[34px] px-2 sm:px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 leading-normal bg-amber-500/20 text-amber-300 border border-amber-500/40 whitespace-nowrap">
                                                         <Clock className="size-3.5 text-amber-400 shrink-0" />
                                                         Wartet auf Limite
                                                     </span>
@@ -570,11 +570,11 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
                                     )}
 
                                     {isExpired && (
-                                        <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300">
+                                        <div className="flex flex-wrap items-center justify-between gap-2 p-2 sm:p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300">
                                             <div className="flex items-center gap-2 min-w-0">
                                                 <AlertCircle className="size-4 text-rose-400 shrink-0" />
-                                                <span>
-                                                    <strong>Meldung:</strong> Auftrag abgelaufen. Das Gültigkeitsdatum am <strong>{formatDate(order.validUntil)}</strong> wurde überschritten, ohne dass die Limite von {fmtMoney(order.limitPrice, order.currency)} ausgelöst wurde.
+                                                <span className="leading-snug">
+                                                    <strong>Abgelaufen am {formatDate(order.validUntil)}</strong> · Limite {fmtMoney(order.limitPrice, order.currency)} nicht erreicht.
                                                 </span>
                                             </div>
                                             <button
@@ -750,12 +750,12 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
                                     )}
 
                                     {/* Metrics Grid */}
-                                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 text-xs">
-                                        <div className="min-w-0 p-2.5 rounded-lg bg-muted/40 border border-border/70 flex flex-col justify-between">
-                                            <div className="text-xs uppercase font-semibold text-muted-foreground tracking-wider mb-1">
+                                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 sm:gap-3 text-xs">
+                                        <div className="min-w-0 p-2 sm:p-2.5 rounded-lg bg-muted/40 border border-border/70 flex flex-col justify-between">
+                                            <div className="text-xs uppercase font-semibold text-muted-foreground tracking-wide mb-0.5 sm:mb-1">
                                                 {order.status === 'executed' ? 'Ausführung' : 'Menge & Limite'}
                                             </div>
-                                            <div className="font-mono font-bold text-sm text-foreground break-words tabular-nums">
+                                            <div className="font-mono font-bold text-xs sm:text-sm text-foreground break-words tabular-nums">
                                                 {order.executedShares || order.shares} Stk. à {fmtMoney(order.executedPrice || order.limitPrice, order.currency)}
                                             </div>
                                             {order.status === 'executed' && order.executedPrice && order.executedPrice !== order.limitPrice && (
@@ -764,9 +764,9 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
                                                 </div>
                                             )}
                                         </div>
-                                        <div className="min-w-0 p-2.5 rounded-lg bg-muted/40 border border-border/70 flex flex-col justify-between">
-                                            <div className="text-xs uppercase font-semibold text-muted-foreground tracking-wider mb-1">Auftragsvolumen</div>
-                                            <div className="font-mono font-bold text-sm text-foreground break-words tabular-nums">
+                                        <div className="min-w-0 p-2 sm:p-2.5 rounded-lg bg-muted/40 border border-border/70 flex flex-col justify-between">
+                                            <div className="text-xs uppercase font-semibold text-muted-foreground tracking-wide mb-0.5 sm:mb-1">Auftragsvolumen</div>
+                                            <div className="font-mono font-bold text-xs sm:text-sm text-foreground break-words tabular-nums">
                                                 {fmtMoney(order.status === 'executed' && order.executedPrice ? ((order.executedShares || order.shares) * order.executedPrice) : order.volumeNative, order.currency)}
                                             </div>
                                             {order.currency !== 'CHF' && (
@@ -775,24 +775,24 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
                                                 </div>
                                             )}
                                         </div>
-                                        <div className="min-w-0 p-2.5 rounded-lg bg-muted/40 border border-border/70 flex flex-col justify-between">
-                                            <div className="text-xs uppercase font-semibold text-muted-foreground tracking-wider mb-1">Gebühren CHF</div>
-                                            <div className="font-mono font-bold text-sm text-foreground tabular-nums">
+                                        <div className="min-w-0 p-2 sm:p-2.5 rounded-lg bg-muted/40 border border-border/70 flex flex-col justify-between">
+                                            <div className="text-xs uppercase font-semibold text-muted-foreground tracking-wide mb-0.5 sm:mb-1">Gebühren CHF</div>
+                                            <div className="font-mono font-bold text-xs sm:text-sm text-foreground tabular-nums">
                                                 {fmtMoney(order.totalFeesCHF, 'CHF')}
                                             </div>
                                         </div>
-                                        <div className="min-w-0 p-2.5 rounded-lg bg-primary/10 border border-primary/30 flex flex-col justify-between">
-                                            <div className="text-xs uppercase font-semibold text-primary tracking-wider mb-1">
+                                        <div className="min-w-0 p-2 sm:p-2.5 rounded-lg bg-primary/10 border border-primary/30 flex flex-col justify-between">
+                                            <div className="text-xs uppercase font-semibold text-primary tracking-wide mb-0.5 sm:mb-1">
                                                 {isBuy ? 'Investition Total' : 'Erlös Total'}
                                             </div>
-                                            <div className="font-mono font-bold text-sm sm:text-base text-foreground tabular-nums">
+                                            <div className="font-mono font-bold text-xs sm:text-base text-foreground tabular-nums">
                                                 {fmtMoney(order.status === 'executed' && order.executedTotalCHF ? order.executedTotalCHF : order.totalInvestOrProceedsCHF, 'CHF')}
                                             </div>
                                         </div>
                                     </div>
 
                                     {/* Bottom Action Footer */}
-                                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-border/40 text-xs">
+                                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 sm:pt-2.5 border-t border-border/40 text-xs">
                                         <div className="flex items-center gap-3 text-muted-foreground text-[11px]">
                                             <span>Erstellt: {formatDate(order.createdAt)}</span>
                                             {order.status === 'executed' && order.executedAt && (
@@ -880,9 +880,9 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
                 </div>
 
                 {/* Footer */}
-                <div className="flex items-center justify-between px-5 py-3 border-t border-border bg-muted/20 text-xs shrink-0">
-                    <span className="text-muted-foreground">
-                        {counts.total} Auftrag{counts.total === 1 ? '' : 'e'} insgesamt • Synchronisiert mit Depot & Cloud
+                <div className="flex items-center justify-between gap-2 px-3 sm:px-5 py-2 sm:py-3 border-t border-border bg-muted/20 text-xs shrink-0">
+                    <span className="text-muted-foreground truncate">
+                        {counts.total} Auftrag{counts.total === 1 ? '' : 'e'} · Cloud-Sync
                     </span>
                     {counts.total > 0 && (
                         <button
@@ -891,7 +891,7 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
                                     clearOrderBook();
                                 }
                             }}
-                            className="text-xs text-rose-400 hover:text-rose-300 hover:underline transition-colors"
+                            className="text-xs text-rose-400 hover:text-rose-300 hover:underline transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                         >
                             Auftragsbuch leeren
                         </button>

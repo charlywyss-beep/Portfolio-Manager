@@ -810,7 +810,7 @@ export function PriceAlertWidget({ onNavigate }: PriceAlertWidgetProps) {
                     type="button"
                     onClick={() => setIsOpen(true)}
                     className={cn(
-                        "w-full text-left px-3.5 py-2.5 xl:py-3 rounded-xl border transition-colors cursor-pointer group",
+                        "w-full text-left px-3 py-1.5 xl:px-3.5 xl:py-3 rounded-xl border transition-colors cursor-pointer group",
                         triggeredAlerts[0].alert.direction === 'above'
                             ? "border-emerald-500/90 bg-emerald-500/15 hover:bg-emerald-500/25"
                             : "border-rose-500/90 bg-rose-500/15 hover:bg-rose-500/25"
@@ -850,7 +850,7 @@ export function PriceAlertWidget({ onNavigate }: PriceAlertWidgetProps) {
                 <button
                     type="button"
                     onClick={() => setIsOpen(true)}
-                    className="w-full text-left px-3.5 py-2.5 xl:py-3 rounded-xl border border-sky-500/45 bg-sky-500/8 hover:bg-sky-500/14 transition-colors cursor-pointer"
+                    className="w-full text-left px-3 py-1.5 xl:px-3.5 xl:py-3 rounded-xl border border-sky-500/45 bg-sky-500/8 hover:bg-sky-500/14 transition-colors cursor-pointer"
                     title="Aktive Kursalarme anzeigen oder neuen Kursalarm setzen"
                 >
                     <div className="flex items-center justify-between gap-2">
@@ -873,7 +873,7 @@ export function PriceAlertWidget({ onNavigate }: PriceAlertWidgetProps) {
                 <button
                     type="button"
                     onClick={() => setIsOpen(true)}
-                    className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 xl:py-3 rounded-xl border border-slate-300 dark:border-slate-600/80 bg-muted/20 hover:bg-muted/50 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                    className="w-full flex items-center justify-between gap-2 px-3 py-1.5 xl:px-3.5 xl:py-3 rounded-xl border border-slate-300 dark:border-slate-600/80 bg-muted/20 hover:bg-muted/50 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
                     title="Kursalarme öffnen und neuen Alarm setzen"
                 >
                     <div className="flex items-center gap-2.5 min-w-0">

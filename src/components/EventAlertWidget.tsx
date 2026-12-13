@@ -375,7 +375,7 @@ export function EventAlertWidget({ onNavigate }: EventAlertWidgetProps) {
                 <button
                     type="button"
                     onClick={() => setIsOpen(true)}
-                    className="w-full text-left px-3.5 py-2.5 xl:py-3 rounded-xl border border-red-500/80 animate-slow-red-blink transition-colors cursor-pointer group"
+                    className="w-full text-left px-3 py-1.5 xl:px-3.5 xl:py-3 rounded-xl border border-red-500/80 animate-slow-red-blink transition-colors cursor-pointer group"
                     title="Dringende Termine in den nächsten 3 Tagen · Klick für Übersicht"
                 >
                     <div className="flex items-center justify-between gap-2">
@@ -396,7 +396,7 @@ export function EventAlertWidget({ onNavigate }: EventAlertWidgetProps) {
                 <button
                     type="button"
                     onClick={() => setIsOpen(true)}
-                    className="w-full text-left px-3.5 py-2.5 xl:py-3 rounded-xl border border-border/80 bg-muted/40 hover:bg-muted/70 transition-colors cursor-pointer"
+                    className="w-full text-left px-3 py-1.5 xl:px-3.5 xl:py-3 rounded-xl border border-border/80 bg-muted/40 hover:bg-muted/70 transition-colors cursor-pointer"
                     title="Anstehende Termine anzeigen oder neuen Termin eintragen"
                 >
                     <div className="flex items-center justify-between gap-2">
@@ -418,7 +418,7 @@ export function EventAlertWidget({ onNavigate }: EventAlertWidgetProps) {
                 <button
                     type="button"
                     onClick={() => setIsOpen(true)}
-                    className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 xl:py-3 rounded-xl border border-border/60 bg-muted/20 hover:bg-muted/50 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                    className="w-full flex items-center justify-between gap-2 px-3 py-1.5 xl:px-3.5 xl:py-3 rounded-xl border border-border/60 bg-muted/20 hover:bg-muted/50 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
                     title="Termin-Warnmelder öffnen und wichtige Termine eintragen"
                 >
                     <div className="flex items-center gap-2.5 min-w-0">
