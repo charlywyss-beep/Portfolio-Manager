@@ -647,6 +647,76 @@
     min-width: 1.65rem !important;
   }
 
+  /* Kauf / Verkauf: kompakte Aktien-Kachel im iPhone Querformat (mehr Inhalt ohne Scrollen) */
+  .calc-sim-card {
+    padding: 0.45rem 0.75rem !important;
+  }
+
+  .calc-sim-col > :not([hidden]) ~ :not([hidden]) {
+    margin-top: 0.4rem !important;
+  }
+
+  .calc-tab-btn {
+    padding-top: 0.3rem !important;
+    padding-bottom: 0.3rem !important;
+  }
+
+  .calc-search-wrap {
+    padding-top: 0 !important;
+  }
+
+  .calc-select-label-selected {
+    display: none !important;
+  }
+
+  .calc-stock-card {
+    padding: 0.35rem 0.7rem !important;
+    gap: 0.5rem !important;
+  }
+
+  .calc-stock-logo {
+    width: 2.25rem !important;
+    height: 2.25rem !important;
+  }
+
+  .calc-live-price-box {
+    padding: 0.2rem 0.75rem !important;
+  }
+
+  .calc-live-price-val {
+    font-size: 1.05rem !important;
+    line-height: 1.15 !important;
+  }
+
+  .calc-stats-strip {
+    padding: 0.35rem 0.6rem !important;
+    margin-bottom: 0.4rem !important;
+  }
+
+  .calc-stats-val {
+    font-size: 0.875rem !important;
+    line-height: 1.2 !important;
+  }
+
+  .calc-limits-bar {
+    margin-top: 0 !important;
+    margin-bottom: 0.4rem !important;
+    gap: 0.35rem !important;
+  }
+
+  .calc-core-inputs {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 0.5rem !important;
+  }
+
+  .calc-compact-only {
+    display: inline !important;
+  }
+
+  .calc-wide-only {
+    display: none !important;
+  }
+
   .iphone-landscape-portfolio-header-wrap .iphone-landscape-portfolio-title-group > button svg {
     width: 0.95rem !important;
     height: 0.95rem !important;
