@@ -399,13 +399,13 @@
                    Karte oben = 0.25rem            |  Burger-Abstand = fix
      ========================================================================== */
 
-  /* Seiten-Container: gleicher Innenabstand auf JEDER Seite
-     links 1.35rem (Luft zum 2.25rem breiten Hamburger-Button), rechts 0.5rem, oben 0 */
+  /* Seiten-Container: KEIN zusätzlicher Seiten-Innenabstand über .app-main-landscape-safe hinaus –
+     alle Karten beginnen exakt an env(safe-area-inset-left/right) direkt neben der Notch/Dynamic Island */
   .iphone-landscape-page-root,
   .iphone-landscape-portfolio-page {
     padding-top: 0 !important;
-    padding-left: 1.35rem !important;
-    padding-right: 0.5rem !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
     max-width: none !important;
     margin-left: 0 !important;
     margin-right: 0 !important;
@@ -469,9 +469,9 @@
     margin-bottom: -0.35rem !important;
   }
 
-  /* Header-Karte: feste Hoehe, rundum abgerundet, nichts abgeschnitten */
+  /* Header-Karte: startet sauber rechts neben dem 2.25rem Hamburger-Button (Fluchtlinie links bündig mit Karten) */
   .iphone-landscape-portfolio-header-wrap .border-b.bg-card {
-    margin: 0 !important;
+    margin: 0 0 0 2.6rem !important;
     padding: 0 !important;
     height: 2.25rem !important;
     min-height: 2.25rem !important;
@@ -486,7 +486,7 @@
 
   /* Direkte Header-Karte (z.B. Fairer Wert, Marktuebersicht mit 2. Zeile im Sticky-Header) */
   .iphone-landscape-portfolio-header-wrap .iphone-landscape-header-card {
-    margin: 0 !important;
+    margin: 0 0 0 2.6rem !important;
     padding: 0 0.5rem !important;
     height: 2.25rem !important;
     min-height: 2.25rem !important;
@@ -544,7 +544,7 @@
      deutlich vom Hintergrund abgehoben */
   .app-hamburger-btn {
     top: 0.25rem !important;
-    left: max(env(safe-area-inset-left, 0px), 0.75rem) !important;
+    left: max(env(safe-area-inset-left, 0px), 0.5rem) !important;
     height: 2.25rem !important;
     width: 2.25rem !important;
     min-height: 2.25rem !important;
@@ -612,10 +612,6 @@
 
   .iphone-landscape-portfolio-header-wrap .iphone-landscape-portfolio-title-group > button:not(.calculator-radar-btn) span {
     display: none !important;
-  }
-
-  .iphone-landscape-portfolio-header-wrap .calculator-header-content {
-    padding-left: 1.25rem !important;
   }
 
   .iphone-landscape-portfolio-header-wrap .iphone-landscape-portfolio-title-group > button.calculator-radar-btn {
@@ -1004,8 +1000,8 @@
     align-items: stretch !important;
     justify-content: flex-start !important;
     padding-top: 0.25rem !important;
-    padding-left: max(env(safe-area-inset-left, 0px), 0.75rem) !important;
-    padding-right: max(env(safe-area-inset-right, 0px), 0.75rem) !important;
+    padding-left: max(env(safe-area-inset-left, 0px), 0.5rem) !important;
+    padding-right: max(env(safe-area-inset-right, 0px), 0.5rem) !important;
     padding-bottom: max(env(safe-area-inset-bottom, 0px), 0.35rem) !important;
   }
 

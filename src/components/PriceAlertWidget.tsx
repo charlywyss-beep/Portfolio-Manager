@@ -893,7 +893,7 @@ export function PriceAlertWidget({ onNavigate }: PriceAlertWidgetProps) {
 
             {isOpen && typeof document !== 'undefined' && createPortal(
                 <div
-                    className="fixed inset-0 z-[99999] bg-black/65 backdrop-blur-[2px] flex items-center justify-center pt-[max(env(safe-area-inset-top,0px),3.5rem)] pb-[max(env(safe-area-inset-bottom,0px),0.75rem)] pl-[max(env(safe-area-inset-left,0px),0.375rem)] pr-[max(env(safe-area-inset-right,0px),0.375rem)] max-lg:landscape:pt-2 max-lg:landscape:pb-[max(env(safe-area-inset-bottom,0px),0.5rem)] max-lg:landscape:pl-[max(calc(env(safe-area-inset-left,0px)+0.5rem),3.75rem)] max-lg:landscape:pr-[max(calc(env(safe-area-inset-right,0px)+0.5rem),3.75rem)] lg:p-6 overflow-hidden overscroll-none"
+                    className="fixed inset-0 z-[99999] bg-black/65 backdrop-blur-[2px] flex items-center justify-center pt-[max(env(safe-area-inset-top,0px),3.5rem)] pb-[max(env(safe-area-inset-bottom,0px),0.75rem)] pl-[max(env(safe-area-inset-left,0px),0.375rem)] pr-[max(env(safe-area-inset-right,0px),0.375rem)] max-lg:landscape:pt-1.5 max-lg:landscape:pb-[max(env(safe-area-inset-bottom,0px),0.35rem)] max-lg:landscape:pl-[max(env(safe-area-inset-left,0px),0.5rem)] max-lg:landscape:pr-[max(env(safe-area-inset-right,0px),0.5rem)] lg:p-6 overflow-hidden overscroll-none"
                     onClick={() => setIsOpen(false)}
                 >
                     <div
