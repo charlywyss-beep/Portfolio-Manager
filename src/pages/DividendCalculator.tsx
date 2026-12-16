@@ -18,6 +18,7 @@ import { cn } from '../utils';
 import { computeSmartAutoParams, applyRiskModeParams, calculateDcfFairValue, isActiveParamsFreshForSymbol, loadCryptoFairValueAnchor, computeCryptoFairValueForMode } from '../utils/fairValue';
 import { buildTradeRadar, parseRadarReturnParams, resolveRadarInitialSource, type RadarCategory, type RadarViewSnapshot } from '../utils/tradeRadar';
 import { getWithholdingTaxRate } from '../utils/tax';
+import { isLikelyEtf } from '../utils/stockMetadata';
 import { isSpotCryptoSymbol, PRECIOUS_METAL_QUICK_PRESETS, CRYPTO_QUICK_PRESETS, type PreciousMetalPreset, type CryptoQuickPreset } from '../utils/market';
 import {
     applyBrokerFeePreset,
@@ -84,14 +85,23 @@ const getRestoredBankFees = (currentFees: any, stampDutyOverride?: number) => {
     };
 };
 
-const getStampDutyForStock = (stock: { currency?: string; symbol?: string; isin?: string } | null | undefined): number => {
+const getStampDutyForStock = (stock: { currency?: string; symbol?: string; isin?: string; type?: string; name?: string } | null | undefined): number => {
     if (!stock) return 0.075;
     if (isSpotCryptoSymbol(stock.symbol || '')) return 0;
     const curr = (stock.currency || '').toUpperCase();
     const sym = (stock.symbol || '').toUpperCase();
     const isin = (stock.isin || '').toUpperCase();
-    const isUK = curr === 'GBP' || sym.endsWith('.L') || isin.startsWith('GB');
-    if (isUK) return 0.65;
+    const isEtf = stock.type?.toLowerCase() === 'etf' || isLikelyEtf({
+        symbol: stock.symbol || '',
+        name: stock.name || '',
+        type: (stock.type === 'etf' || stock.type === 'stock') ? stock.type : undefined,
+        isin: stock.isin
+    });
+    // UK Stamp Duty (0.50 % UK + 0.15 % CH = 0.65 %) gilt nur für echte UK-Aktien (ISIN GB...),
+    // NICHT für ETFs (z. B. irische UCITS-ETFs wie VWRA.L mit ISIN IE...)
+    const hasNonUkIsin = isin.length >= 2 && !isin.startsWith('GB');
+    const isUKShare = !isEtf && !hasNonUkIsin && (isin.startsWith('GB') || curr === 'GBP' || sym.endsWith('.L'));
+    if (isUKShare) return 0.65;
     if (curr !== 'CHF' && curr !== '') return 0.15;
     return 0.075;
 };
@@ -845,10 +855,10 @@ export function DividendCalculator() {
         // Convert Total Fees to CHF for final summation
         let totalFeesCHF = totalFeesInFeeCurrency;
         if (isNativeFees) {
-            // If GBp, we effectively already converted to GBP (Pounds). So convert GBP -> CHF.
-            // If other, convert SimCurrency -> CHF.
+            // If GBp, we effectively already converted to GBP (Pounds). So convert GBP -> CHF (inkl. FX-Marge).
+            // If other, convert SimCurrency -> CHF (inkl. FX-Marge).
             const conversionSourceCurrency = isGBp ? 'GBP' : simCurrency;
-            totalFeesCHF = convertToCHF(totalFeesInFeeCurrency, conversionSourceCurrency, rates);
+            totalFeesCHF = getCHF(totalFeesInFeeCurrency, conversionSourceCurrency);
         }
 
         const totalFees = totalFeesCHF;
@@ -1767,10 +1777,10 @@ export function DividendCalculator() {
     // Convert Total Fees to CHF for final summation
     let totalFeesCHF = totalFeesInFeeCurrency;
     if (isNativeFees) {
-        // If GBp, we effectively already converted to GBP (Pounds). So convert GBP -> CHF.
-        // If other, convert SimCurrency -> CHF.
+        // If GBp, we effectively already converted to GBP (Pounds). So convert GBP -> CHF (inkl. FX-Marge).
+        // If other, convert SimCurrency -> CHF (inkl. FX-Marge).
         const conversionSourceCurrency = isGBp ? 'GBP' : simCurrency;
-        totalFeesCHF = convertToCHF(totalFeesInFeeCurrency, conversionSourceCurrency, rates);
+        totalFeesCHF = getCHF(totalFeesInFeeCurrency, conversionSourceCurrency);
     }
 
     const totalFees = totalFeesCHF;
@@ -2511,9 +2521,13 @@ export function DividendCalculator() {
                     if (isLSE && val > 500) val /= 100;
                 }
 
-                const isForeign = nextCurrency && nextCurrency !== 'CHF';
-                const isUK = s.toUpperCase().endsWith('.L') || (simIsin && simIsin.startsWith('GB'));
-                const autoStamp = isUK ? 0.65 : (isForeign ? 0.15 : 0.075);
+                const autoStamp = getStampDutyForStock({
+                    currency: nextCurrency,
+                    symbol: s,
+                    isin: simIsin,
+                    type: selectedStock?.type,
+                    name: simName || selectedStock?.name
+                });
 
                 let autoDiv: number | undefined = undefined;
                 if (quoteDetails && !quoteDetails.error) {
@@ -2617,9 +2631,13 @@ export function DividendCalculator() {
                             if (isLSE && val > 500) val /= 100;
                         }
                         const normCurrency = fetchedCurrency === 'GBp' ? 'GBP' : (fetchedCurrency || 'USD');
-                        const isForeign = normCurrency !== 'CHF';
-                        const isUK = resolvedSym.toUpperCase().endsWith('.L') || (newIsin && newIsin.startsWith('GB'));
-                        const autoStamp = isUK ? 0.65 : (isForeign ? 0.15 : 0.075);
+                        const autoStamp = getStampDutyForStock({
+                            currency: normCurrency,
+                            symbol: resolvedSym,
+                            isin: newIsin,
+                            type: selectedStock?.type,
+                            name: simName || selectedStock?.name
+                        });
 
                         let autoDiv: number | undefined = undefined;
                         if (resolvedQuote && !resolvedQuote.error) {
@@ -5916,7 +5934,7 @@ export function DividendCalculator() {
                                             <span>🇬🇧</span> UK + CH: 0.65%
                                         </div>
                                         <p className="text-[11px] text-muted-foreground leading-relaxed">
-                                            Für Käufe an der <strong className="text-foreground">London Stock Exchange (LSE)</strong>: England schlägt 0.50% Stamp Duty auf (0.50% UK + 0.15% CH = 0.65%).
+                                            Für echte UK-Aktien mit ISIN <strong className="text-foreground">GB…</strong> an der London Stock Exchange: 0.50 % UK Stamp Duty + 0.15 % CH = 0.65 %. Für irische oder EU-ETFs an der LSE mit ISIN <strong className="text-foreground">IE… / LU…</strong> gilt nur Ausland 0.15 %.
                                         </p>
                                     </div>
                                 </div>

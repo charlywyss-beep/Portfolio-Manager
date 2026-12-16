@@ -5,8 +5,10 @@ export interface BrokerFeePreset {
     aliases: string[];
     /** Broker category */
     category: 'bank' | 'broker' | 'crypto';
-    /** Percentage courtage / trading fee */
+    /** Percentage courtage / trading fee (home / Swiss exchange) */
     courtagePercent: number;
+    /** Optional percentage courtage for foreign exchanges (e.g. LSE / Xetra / US) */
+    foreignCourtagePercent?: number;
     /** Minimum courtage in CHF (acts as flat fee when courtagePercent === 0) */
     courtageMin: number;
     /** Typical fixed exchange / real-time / handling fee in CHF */
@@ -188,12 +190,13 @@ export const BROKER_FEE_PRESETS: BrokerFeePreset[] = [
         aliases: ['raiffeisen', 'raiffeisenbank'],
         category: 'bank',
         courtagePercent: 0.50,
+        foreignCourtagePercent: 0.75,
         courtageMin: 40,
         exchangeFee: 0,
-        fxMarkupPercent: 1.25,
+        fxMarkupPercent: 2.0,
         chargesSwissStampDuty: true,
-        shortLabel: '0.50 % · Min. 40 CHF',
-        detailLabel: 'E-Banking 0.50 % · Min. 40.00 CHF',
+        shortLabel: '0.50 / 0.75 % · Min. 40',
+        detailLabel: 'E-Banking 0.50 % CH · 0.75 % Ausland · Min. 40.00 CHF',
         showInDefaultList: true
     },
     {
@@ -382,6 +385,7 @@ export const applyBrokerFeePreset = (
     options: {
         isCrypto: boolean;
         defaultStampDuty: number;
+        isForeignExchange?: boolean;
     }
 ): SimulatorFeesConfig | null => {
     const preset = findBrokerFeePreset(brokerName);
@@ -401,10 +405,14 @@ export const applyBrokerFeePreset = (
         };
     }
 
+    const isForeign = options.isForeignExchange ?? (options.defaultStampDuty > 0.075);
+    const resolvedCourtagePercent = (isForeign && preset.foreignCourtagePercent !== undefined)
+        ? preset.foreignCourtagePercent
+        : preset.courtagePercent;
     const nextStamp = preset.chargesSwissStampDuty ? options.defaultStampDuty : 0;
     return {
         ...currentFees,
-        courtagePercent: preset.courtagePercent,
+        courtagePercent: resolvedCourtagePercent,
         courtageMin: preset.courtageMin,
         exchangeFee: preset.exchangeFee,
         fxMarkupPercent: preset.fxMarkupPercent,
@@ -446,7 +454,10 @@ export const calculateOrderFeesCHF = (
     if (preset && !options.isCrypto && preset.category !== 'crypto') {
         const looksUnconfigured = Boolean(options.forceBrokerPreset) || !existing || (preset.courtageMin > 0 && (existing.courtageMin || 0) === 0);
         if (looksUnconfigured) {
-            courtagePercent = preset.courtagePercent;
+            const isForeign = (options.defaultStampDuty ?? 0.075) > 0.075;
+            courtagePercent = (isForeign && preset.foreignCourtagePercent !== undefined)
+                ? preset.foreignCourtagePercent
+                : preset.courtagePercent;
             courtageMin = preset.courtageMin;
             exchangeFee = preset.exchangeFee;
             stampDutyPercent = preset.chargesSwissStampDuty
