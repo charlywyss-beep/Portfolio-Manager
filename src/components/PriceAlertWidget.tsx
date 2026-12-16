@@ -1,7 +1,7 @@
-import { useState, useMemo, useEffect, useCallback } from 'react';
+import { useState, useMemo, useEffect, useCallback, useRef, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import { Bell, BellRing, Check, ChevronDown, ChevronUp, Pencil, Plus, Trash2, TrendingDown, TrendingUp, X } from 'lucide-react';
+import { Bell, BellRing, Check, ChevronDown, ChevronUp, GripHorizontal, Pencil, Plus, Trash2, TrendingDown, TrendingUp, X } from 'lucide-react';
 import { usePortfolio } from '../context/PortfolioContext';
 import { useExchangeRates } from '../context/ExchangeRateContext';
 import { fetchStockQuotes } from '../services/yahoo-finance';
@@ -9,6 +9,8 @@ import { formatCurrency } from '../utils/currency';
 import { cn } from '../utils';
 import { Logo } from './Logo';
 import { StockName } from './StockName';
+import { InfoHelp } from './InfoHelp';
+import { analyzeBottomingPhase, getDailyHistoryForBottoming, type BottomingAnalysisResult } from '../utils/bottomingAnalysis';
 import { StockPickerSelect, buildStockPickerItems, type StockPickerItem } from './StockPickerSelect';
 import {
     MARKET_ALERT_ASSETS,
@@ -74,13 +76,80 @@ function isCryptoOrMetalSymbol(symbol?: string): boolean {
     return /^(BTC|ETH|SOL)-(CHF|USD|EUR)$/.test(s) || ['GC=F', 'SI=F', 'PL=F', 'PA=F', 'HG=F'].includes(s);
 }
 
-const ALERT_NOTE_PRESETS = ['Zone 2 Nachkauf', 'Support-Bruch prüfen', 'Gewinn sichern'] as const;
+const ALERT_NOTE_PRESETS = [
+    { label: 'Nachkauf prüfen', cls: 'border-violet-500/40 bg-violet-500/10 hover:bg-violet-500/20 text-violet-700 dark:text-violet-400' },
+    { label: 'Stabilisierung prüfen', cls: 'border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400' },
+    { label: 'Bodenbildung prüfen', cls: 'border-sky-500/40 bg-sky-500/10 hover:bg-sky-500/20 text-sky-700 dark:text-sky-400' },
+    { label: 'Gewinn sichern', cls: 'border-emerald-500/45 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-400 font-semibold' }
+] as const;
+
+function getRegimeBadgeClass(regime: string): string {
+    if (regime === 'downtrend') {
+        return 'bg-rose-100 text-rose-900 border-rose-400 dark:bg-rose-500/15 dark:text-rose-400 dark:border-rose-500/35';
+    }
+    if (regime === 'stabilizing') {
+        return 'bg-amber-100 text-amber-950 border-amber-400 dark:bg-amber-500/15 dark:text-amber-400 dark:border-amber-500/35';
+    }
+    if (regime === 'bottoming') {
+        return 'bg-sky-100 text-sky-900 border-sky-400 dark:bg-sky-500/15 dark:text-sky-400 dark:border-sky-500/35';
+    }
+    if (regime === 'breakout') {
+        return 'bg-indigo-100 text-indigo-900 border-indigo-400 dark:bg-indigo-500/15 dark:text-indigo-400 dark:border-indigo-500/35';
+    }
+    return 'bg-emerald-100 text-emerald-900 border-emerald-400 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/35';
+}
+
+function getAlertNoteBadgeInfo(note?: string): { label: string; cls: string; isPresetOnly: boolean } | null {
+    if (!note) return null;
+    const trimmed = note.trim();
+    const lower = trimmed.toLowerCase();
+    const isPresetOnly = ALERT_NOTE_PRESETS.some(p => p.label.toLowerCase() === lower);
+    if (lower.includes('stabilisier')) {
+        return {
+            label: 'Ziel: Stabilisierung',
+            cls: 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/40',
+            isPresetOnly
+        };
+    }
+    if (lower.includes('bodenbild') || lower.includes('gd 50')) {
+        return {
+            label: 'Ziel: Bodenbildung',
+            cls: 'bg-sky-500/15 text-sky-700 dark:text-sky-400 border-sky-500/40',
+            isPresetOnly
+        };
+    }
+    if (lower.includes('nachkauf') || lower.includes('zone 2')) {
+        return {
+            label: 'Ziel: Nachkauf',
+            cls: 'bg-violet-500/15 text-violet-700 dark:text-violet-400 border-violet-500/40',
+            isPresetOnly
+        };
+    }
+    if (lower.includes('gewinn')) {
+        return {
+            label: 'Ziel: Gewinn sichern',
+            cls: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/40',
+            isPresetOnly
+        };
+    }
+    return null;
+}
 
 interface StockPriceAlertModalProps {
     isOpen: boolean;
     onClose: () => void;
     stock: Stock;
     zone2MidPrice?: number;
+    /** +5 % Erholung über Korrektur-Tief (Phase 2 · Stabilisierung) */
+    stabilizationPrice?: number;
+    /** GD 50 (Bodenbildung / Trendwende-Schwelle) */
+    sma50Price?: number;
+    /** Aktuelle Trend-Phase aus Bodenbildungs-Analyse (z. B. 1 · Abwärtstrend) */
+    currentPhase?: {
+        phase: 1 | 2 | 3 | 4 | 5;
+        label: string;
+        regime: string;
+    };
     /** true für virtuelle Titel aus der Marktübersicht (z. B. SI=F, GC=F, BTC-CHF) */
     isVirtual?: boolean;
 }
@@ -88,14 +157,76 @@ interface StockPriceAlertModalProps {
 /**
  * Kompaktes Kursalarm-Fenster direkt für eine einzelne Aktie / einen ETF / Krypto / Edelmetall.
  */
-export function StockPriceAlertModal({ isOpen, onClose, stock, zone2MidPrice, isVirtual = false }: StockPriceAlertModalProps) {
+export function StockPriceAlertModal({ isOpen, onClose, stock, zone2MidPrice, stabilizationPrice, sma50Price, currentPhase, isVirtual = false }: StockPriceAlertModalProps) {
     const { updateStock } = usePortfolio();
     const [direction, setDirection] = useState<'below' | 'above'>('below');
     const [priceInput, setPriceInput] = useState('');
     const [note, setNote] = useState('');
+    const [offset, setOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+    const [hasMoved, setHasMoved] = useState(false);
+    const [isDragging, setIsDragging] = useState(false);
+    const dialogRef = useRef<HTMLDivElement | null>(null);
     const [virtualAlerts, setVirtualAlerts] = useState<StockPriceAlert[]>(() =>
         getMarketPriceAlertsForSymbol(stock.symbol)
     );
+
+    useEffect(() => {
+        if (!isOpen) {
+            setOffset({ x: 0, y: 0 });
+            setHasMoved(false);
+            setIsDragging(false);
+        }
+    }, [isOpen]);
+
+    const handleHeaderPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+        if (e.button !== 0) return;
+        const targetEl = e.target as HTMLElement | null;
+        if (targetEl?.closest('button, a, input, select, textarea')) return;
+
+        e.preventDefault();
+        const startX = e.clientX;
+        const startY = e.clientY;
+        const origX = offset.x;
+        const origY = offset.y;
+        const rect = dialogRef.current?.getBoundingClientRect();
+        const dialogW = rect?.width || 576;
+        const dialogH = rect?.height || 460;
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const minX = 120 - (vw + dialogW) / 2;
+        const maxX = (vw + dialogW) / 2 - 120;
+        const minY = 8 - (vh - dialogH) / 2;
+        const maxY = (vh - 56) - (vh - dialogH) / 2;
+
+        setIsDragging(true);
+
+        const handleMove = (ev: PointerEvent) => {
+            const dx = ev.clientX - startX;
+            const dy = ev.clientY - startY;
+            if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
+                setHasMoved(true);
+            }
+            const nextX = Math.min(maxX, Math.max(minX, origX + dx));
+            const nextY = Math.min(maxY, Math.max(minY, origY + dy));
+            setOffset({ x: nextX, y: nextY });
+        };
+
+        const handleUp = () => {
+            setIsDragging(false);
+            window.removeEventListener('pointermove', handleMove);
+            window.removeEventListener('pointerup', handleUp);
+            window.removeEventListener('pointercancel', handleUp);
+        };
+
+        window.addEventListener('pointermove', handleMove);
+        window.addEventListener('pointerup', handleUp);
+        window.addEventListener('pointercancel', handleUp);
+    };
+
+    const handleResetPosition = () => {
+        setOffset({ x: 0, y: 0 });
+        setHasMoved(false);
+    };
 
     useEffect(() => {
         const sync = () => setVirtualAlerts(getMarketPriceAlertsForSymbol(stock.symbol));
@@ -176,16 +307,26 @@ export function StockPriceAlertModal({ isOpen, onClose, stock, zone2MidPrice, is
 
     return createPortal(
         <div
-            className="fixed inset-0 z-[100000] bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-5"
-            onClick={onClose}
+            className="fixed inset-0 z-[100000] bg-transparent pointer-events-none flex items-center justify-center p-3 sm:p-5"
         >
             <div
-                className="w-full max-w-[calc(100vw-1.5rem)] sm:max-w-xl max-h-[90dvh] bg-card border border-border rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+                ref={dialogRef}
+                style={{ transform: `translate3d(${offset.x}px, ${offset.y}px, 0)` }}
+                className="pointer-events-auto w-full max-w-[calc(100vw-1.5rem)] sm:max-w-xl max-h-[90dvh] bg-card border border-slate-300 dark:border-slate-700/80 ring-1 ring-slate-400/35 dark:ring-slate-600/60 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
                 onClick={(e) => e.stopPropagation()}
             >
-                {/* Header */}
-                <div className="px-4 sm:px-5 py-3.5 border-b border-border flex items-center justify-between gap-3 shrink-0">
+                {/* Header (verschiebbar) */}
+                <div
+                    onPointerDown={handleHeaderPointerDown}
+                    onDoubleClick={handleResetPosition}
+                    title="Kopfzeile mit Maus ziehen zum Verschieben · Doppelklick zentriert"
+                    className={cn(
+                        "px-4 sm:px-5 py-3.5 border-b border-border flex items-center justify-between gap-3 shrink-0 select-none touch-none",
+                        isDragging ? "cursor-grabbing" : "cursor-grab"
+                    )}
+                >
                     <div className="flex items-center gap-2.5 min-w-0">
+                        <GripHorizontal className="size-4 text-muted-foreground/70 shrink-0 hidden sm:block" />
                         <div className="size-9 rounded-xl bg-sky-500/15 border border-sky-500/35 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
                             <Bell className="size-4.5" />
                         </div>
@@ -193,19 +334,78 @@ export function StockPriceAlertModal({ isOpen, onClose, stock, zone2MidPrice, is
                             <h3 className="text-base font-bold text-foreground truncate">
                                 Kursalarm · {getShortStockName(stock.name, stock.symbol)}
                             </h3>
-                            <p className="text-xs text-muted-foreground tabular-nums truncate">
-                                Aktueller Kurs: <span className="font-semibold text-foreground">{formatCurrency(currentPrice, stock.currency, false)}</span>
-                            </p>
+                            <div className="flex items-center flex-wrap gap-2 mt-0.5">
+                                <p className="text-xs text-foreground/90 tabular-nums">
+                                    Aktueller Kurs: <span className="font-semibold text-foreground">{formatCurrency(currentPrice, stock.currency, false)}</span>
+                                </p>
+                                {currentPhase && (() => {
+                                    const phaseCls = currentPhase.regime === 'downtrend'
+                                        ? 'bg-rose-100 text-rose-900 border-rose-400 dark:bg-rose-500/15 dark:text-rose-400 dark:border-rose-500/35'
+                                        : currentPhase.regime === 'stabilizing'
+                                            ? 'bg-amber-100 text-amber-950 border-amber-400 dark:bg-amber-500/15 dark:text-amber-400 dark:border-amber-500/35'
+                                            : currentPhase.regime === 'bottoming'
+                                                ? 'bg-sky-100 text-sky-900 border-sky-400 dark:bg-sky-500/15 dark:text-sky-400 dark:border-sky-500/35'
+                                                : currentPhase.regime === 'breakout'
+                                                    ? 'bg-indigo-100 text-indigo-900 border-indigo-400 dark:bg-indigo-500/15 dark:text-indigo-400 dark:border-indigo-500/35'
+                                                    : 'bg-emerald-100 text-emerald-900 border-emerald-400 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/35';
+                                    return (
+                                        <span className={cn(
+                                            "inline-flex items-center px-2 py-0.5 rounded-md border text-xs font-semibold whitespace-nowrap",
+                                            phaseCls
+                                        )}>
+                                            {currentPhase.label}
+                                        </span>
+                                    );
+                                })()}
+                            </div>
                         </div>
                     </div>
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        className="h-7 w-7 inline-flex items-center justify-center rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer shrink-0"
-                        aria-label="Schliessen"
-                    >
-                        <X className="size-4" />
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                        {hasMoved && (
+                            <button
+                                type="button"
+                                onClick={handleResetPosition}
+                                className="h-7 px-2.5 py-0 inline-flex items-center justify-center leading-normal rounded-lg border border-slate-300 dark:border-slate-700/80 text-xs font-semibold bg-slate-100 hover:bg-slate-200/80 dark:bg-muted dark:hover:bg-muted/70 text-foreground shrink-0 cursor-pointer transition-colors whitespace-nowrap"
+                                title="Fenster wieder mittig zentrieren"
+                            >
+                                Zentrieren
+                            </button>
+                        )}
+                        <InfoHelp
+                            title="Kursalarm"
+                            compact
+                            items={[
+                                {
+                                    term: 'Stabilisierung · Gelb',
+                                    text: 'Korrektur-Tief + 5 % bei Aktien & ETFs – zeigt die erste spürbare Erholung weg vom Tiefpunkt.'
+                                },
+                                {
+                                    term: 'Bodenbildung · Blau',
+                                    text: 'Aktueller 50-Tage-Durchschnitt · GD 50 – erst darüber gilt der Boden als technisch stabil.'
+                                },
+                                {
+                                    term: 'Nachkauf · Violett',
+                                    text: 'Mitte deiner tieferen Kaufzone · Fällt unter ≤ – meldet günstige Rücksetzer zum Nachkaufen.'
+                                },
+                                {
+                                    term: 'Prozent-Buttons · -5 % · -10 % · +5 %',
+                                    text: 'Direkt ab aktuellem Kurs gerechnet: Minus setzt «Fällt unter ≤», Plus setzt «Steigt über ≥».'
+                                },
+                                {
+                                    term: 'Kursalarm vs. Kauflimit',
+                                    text: 'Meldet dich nur per Hinweis in Sidebar & Chart – löst keinen Kauf aus und ändert kein Kauflimit.'
+                                }
+                            ]}
+                        />
+                        <button
+                            type="button"
+                            onClick={onClose}
+                            className="h-7 w-7 inline-flex items-center justify-center rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer shrink-0"
+                            aria-label="Schliessen"
+                        >
+                            <X className="size-4" />
+                        </button>
+                    </div>
                 </div>
 
                 {/* Form */}
@@ -247,7 +447,7 @@ export function StockPriceAlertModal({ isOpen, onClose, stock, zone2MidPrice, is
                                     key={pct}
                                     type="button"
                                     onClick={() => applyPercentPreset(pct)}
-                                    className="h-7 px-2 py-0 inline-flex items-center justify-center leading-none rounded-md border border-border bg-background/80 hover:bg-muted text-xs font-mono font-semibold text-muted-foreground hover:text-foreground transition-colors cursor-pointer tabular-nums"
+                                    className="h-7 px-2 py-0 inline-flex items-center justify-center leading-none rounded-md border border-slate-300 dark:border-slate-700/80 bg-background/80 hover:bg-muted text-xs font-mono font-semibold text-foreground transition-colors cursor-pointer tabular-nums"
                                 >
                                     {pct > 0 ? `+${pct} %` : `${pct} %`}
                                 </button>
@@ -257,13 +457,41 @@ export function StockPriceAlertModal({ isOpen, onClose, stock, zone2MidPrice, is
                                     type="button"
                                     onClick={() => {
                                         setDirection('below');
-                                        setPriceInput(zone2MidPrice.toFixed(2));
-                                        if (!note.trim()) setNote('Zone 2 Nachkauf');
+                                        setPriceInput(zone2MidPrice.toFixed(zone2MidPrice >= 1000 ? 0 : 2));
+                                        setNote('Nachkauf prüfen');
                                     }}
-                                    className="h-7 px-2 py-0 inline-flex items-center justify-center leading-none rounded-md border border-sky-500/40 bg-sky-500/10 hover:bg-sky-500/20 text-xs font-semibold text-sky-600 dark:text-sky-400 transition-colors cursor-pointer"
-                                    title="Mitte Kaufzone 2 übernehmen"
+                                    className="h-7 px-2.5 py-0 inline-flex items-center justify-center leading-none rounded-md border border-violet-500/40 bg-violet-500/10 hover:bg-violet-500/20 text-xs font-semibold text-violet-700 dark:text-violet-400 transition-colors cursor-pointer whitespace-nowrap"
+                                    title={`Tieferer Nachkaufkurs · ${formatCurrency(zone2MidPrice, stock.currency, false)}`}
                                 >
-                                    Zone 2
+                                    Nachkauf
+                                </button>
+                            )}
+                            {stabilizationPrice && stabilizationPrice > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setDirection('above');
+                                        setPriceInput(stabilizationPrice.toFixed(stabilizationPrice >= 1000 ? 0 : 2));
+                                        setNote('Stabilisierung prüfen');
+                                    }}
+                                    className="h-7 px-2.5 py-0 inline-flex items-center justify-center leading-none rounded-md border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-xs font-semibold text-amber-700 dark:text-amber-400 transition-colors cursor-pointer whitespace-nowrap"
+                                    title={`Erste Erholung ab ${formatCurrency(stabilizationPrice, stock.currency, false)} · +5 % über Tief`}
+                                >
+                                    Stabilisierung
+                                </button>
+                            )}
+                            {sma50Price && sma50Price > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setDirection(sma50Price >= currentPrice ? 'above' : 'below');
+                                        setPriceInput(sma50Price.toFixed(sma50Price >= 1000 ? 0 : 2));
+                                        setNote('Bodenbildung prüfen');
+                                    }}
+                                    className="h-7 px-2.5 py-0 inline-flex items-center justify-center leading-none rounded-md border border-sky-500/40 bg-sky-500/10 hover:bg-sky-500/20 text-xs font-semibold text-sky-700 dark:text-sky-400 transition-colors cursor-pointer whitespace-nowrap"
+                                    title={`Rückkehr über 50-Tage-Linie · ${formatCurrency(sma50Price, stock.currency, false)}`}
+                                >
+                                    Bodenbildung
                                 </button>
                             )}
                         </div>
@@ -281,7 +509,7 @@ export function StockPriceAlertModal({ isOpen, onClose, stock, zone2MidPrice, is
                                 className="w-full h-9 pl-3 pr-14 rounded-lg border border-input bg-background text-foreground text-sm font-mono font-semibold tabular-nums text-right focus:outline-none focus:ring-2 focus:ring-sky-500/50"
                                 autoFocus
                             />
-                            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-muted-foreground pointer-events-none">
+                            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-foreground/85 pointer-events-none">
                                 {currencyCode}
                             </span>
                         </div>
@@ -298,7 +526,7 @@ export function StockPriceAlertModal({ isOpen, onClose, stock, zone2MidPrice, is
                     {/* Live Preview Distance */}
                     {previewDistPct !== null && (
                         <div className="flex items-center justify-between gap-2 text-xs">
-                            <span className="text-muted-foreground">Abstand zum aktuellen Kurs</span>
+                            <span className="text-foreground/90">Abstand zum aktuellen Kurs</span>
                             <span className={cn(
                                 "font-mono font-bold tabular-nums",
                                 previewTriggered
@@ -320,18 +548,21 @@ export function StockPriceAlertModal({ isOpen, onClose, stock, zone2MidPrice, is
                             rows={2}
                             value={note}
                             onChange={(e) => setNote(e.target.value)}
-                            placeholder="Optionale Notiz (z. B. Zone 2 Nachkauf prüfen)..."
+                            placeholder="Optionale Notiz · z. B. Stabilisierung prüfen..."
                             className="w-full px-3 py-1.5 rounded-lg border border-input bg-background text-foreground text-xs leading-snug resize-none focus:outline-none focus:ring-2 focus:ring-sky-500/40"
                         />
                         <div className="flex items-center gap-1.5 flex-wrap">
                             {ALERT_NOTE_PRESETS.map(preset => (
                                 <button
-                                    key={preset}
+                                    key={preset.label}
                                     type="button"
-                                    onClick={() => setNote(preset)}
-                                    className="h-7 px-2 py-0 inline-flex items-center justify-center leading-none rounded-md border border-border/80 bg-background/70 hover:bg-muted text-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                                    onClick={() => setNote(preset.label)}
+                                    className={cn(
+                                        "h-7 px-2.5 py-0 inline-flex items-center justify-center leading-none rounded-md border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap",
+                                        preset.cls
+                                    )}
                                 >
-                                    {preset}
+                                    {preset.label}
                                 </button>
                             ))}
                         </div>
@@ -341,16 +572,16 @@ export function StockPriceAlertModal({ isOpen, onClose, stock, zone2MidPrice, is
                 {/* Active Alerts List for this Stock */}
                 <div className="p-4 sm:p-5 overflow-y-auto space-y-2 flex-1 min-h-0">
                     <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                        <span className="text-xs font-semibold uppercase tracking-wider text-foreground/90">
                             Aktive Alarme für {stock.symbol}
                         </span>
-                        <span className="text-xs font-mono text-muted-foreground tabular-nums">
+                        <span className="text-xs font-mono text-foreground/90 tabular-nums">
                             {alerts.length}
                         </span>
                     </div>
 
                     {alerts.length === 0 ? (
-                        <p className="text-xs text-muted-foreground py-4 text-center">
+                        <p className="text-xs text-foreground/85 py-4 text-center">
                             Noch kein Kursalarm gesetzt. Dein Kauflimit bleibt von Kursalarmen völlig unberührt.
                         </p>
                     ) : (
@@ -400,11 +631,38 @@ export function StockPriceAlertModal({ isOpen, onClose, stock, zone2MidPrice, is
                                                     </span>
                                                 ) : null}
                                             </div>
-                                            {alert.note && (
-                                                <p className="text-xs text-muted-foreground leading-snug line-clamp-2 break-words" title={alert.note}>
-                                                    {alert.note}
-                                                </p>
-                                            )}
+                                            {alert.note && (() => {
+                                                const lower = alert.note.toLowerCase();
+                                                const noteBadgeCls = lower.includes('stabilisier')
+                                                    ? 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/40'
+                                                    : (lower.includes('bodenbild') || lower.includes('gd 50'))
+                                                        ? 'bg-sky-500/15 text-sky-700 dark:text-sky-400 border-sky-500/40'
+                                                        : (lower.includes('nachkauf') || lower.includes('zone 2'))
+                                                            ? 'bg-violet-500/15 text-violet-700 dark:text-violet-400 border-violet-500/40'
+                                                            : lower.includes('gewinn')
+                                                                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/40'
+                                                                : null;
+                                                if (noteBadgeCls) {
+                                                    return (
+                                                        <div className="pt-1">
+                                                            <span
+                                                                className={cn(
+                                                                    "inline-flex items-center px-2 py-0.5 rounded-md border text-xs font-semibold leading-normal",
+                                                                    noteBadgeCls
+                                                                )}
+                                                                title={alert.note}
+                                                            >
+                                                                {alert.note}
+                                                            </span>
+                                                        </div>
+                                                    );
+                                                }
+                                                return (
+                                                    <p className="text-xs text-foreground leading-snug line-clamp-2 break-words pt-0.5" title={alert.note}>
+                                                        {alert.note}
+                                                    </p>
+                                                );
+                                            })()}
                                         </div>
                                         <div className="flex items-center gap-2 shrink-0">
                                             <span className="font-mono font-bold text-sm text-foreground tabular-nums whitespace-nowrap text-right">
@@ -722,6 +980,50 @@ export function PriceAlertWidget({ onNavigate }: PriceAlertWidgetProps) {
     const triggeredAlerts = useMemo(() => allAlerts.filter(a => a.triggered), [allAlerts]);
     const waitingAlerts = useMemo(() => allAlerts.filter(a => !a.triggered), [allAlerts]);
 
+    const [phaseBySymbol, setPhaseBySymbol] = useState<Record<string, BottomingAnalysisResult>>({});
+    useEffect(() => {
+        if (!isOpen || allAlerts.length === 0) return;
+        let cancelled = false;
+
+        const uniqueStocks = new Map<string, { symbol: string; currency: string; currentPrice: number }>();
+        for (const item of allAlerts) {
+            const sym = (item.stock.symbol || '').trim();
+            if (!sym || uniqueStocks.has(sym)) continue;
+            uniqueStocks.set(sym, {
+                symbol: sym,
+                currency: item.stock.currency || 'USD',
+                currentPrice: item.stock.currentPrice || 0
+            });
+        }
+
+        Promise.all(
+            Array.from(uniqueStocks.values()).map(async ({ symbol, currency, currentPrice }) => {
+                try {
+                    const pts = await getDailyHistoryForBottoming(symbol);
+                    if (!pts || pts.length < 30) return null;
+                    const liveVal = currency === 'GBp' && currentPrice > 25 ? currentPrice / 100 : currentPrice;
+                    const res = analyzeBottomingPhase(pts, symbol, currency, liveVal);
+                    return { symbol, res };
+                } catch {
+                    return null;
+                }
+            })
+        ).then((results) => {
+            if (cancelled) return;
+            const next: Record<string, BottomingAnalysisResult> = {};
+            for (const r of results) {
+                if (r?.res) next[r.symbol] = r.res;
+            }
+            if (Object.keys(next).length > 0) {
+                setPhaseBySymbol((prev) => ({ ...prev, ...next }));
+            }
+        });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [isOpen, allAlerts]);
+
     const visibleAlerts = useMemo(() => {
         if (activeFilter === 'triggered') return triggeredAlerts;
         if (activeFilter === 'waiting') return waitingAlerts;
@@ -913,7 +1215,7 @@ export function PriceAlertWidget({ onNavigate }: PriceAlertWidgetProps) {
                                 </div>
                                 <div className="min-w-0">
                                     <h2 className="text-base max-lg:landscape:text-sm font-bold text-foreground truncate">Kursalarm-Warnmelder</h2>
-                                    <p className="hidden sm:block max-lg:landscape:hidden text-xs text-muted-foreground truncate">
+                                    <p className="hidden sm:block max-lg:landscape:hidden text-xs text-foreground/85 truncate">
                                         Aktien, ETFs, Krypto, Gold &amp; Silber – unabhängig vom Kauflimit, direkt im Chart
                                     </p>
                                 </div>
@@ -941,7 +1243,7 @@ export function PriceAlertWidget({ onNavigate }: PriceAlertWidgetProps) {
                                     </span>
                                     <span>Neuen Kursalarm setzen</span>
                                 </span>
-                                <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground shrink-0">
+                                <span className="inline-flex items-center gap-1 text-xs font-medium text-foreground/90 shrink-0">
                                     <span>{isAddFormOpen ? 'Einklappen' : 'Öffnen'}</span>
                                     {isAddFormOpen ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
                                 </span>
@@ -1006,7 +1308,7 @@ export function PriceAlertWidget({ onNavigate }: PriceAlertWidgetProps) {
                                                 className="w-full h-9 pl-3 pr-14 rounded-lg border border-input bg-background text-foreground text-xs font-mono font-semibold tabular-nums text-right"
                                                 aria-label="Zielkurs"
                                             />
-                                            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-muted-foreground pointer-events-none">
+                                            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-foreground/85 pointer-events-none">
                                                 {activeSelectedDisplayStock
                                                     ? (activeSelectedDisplayStock.currency === 'GBp' ? 'GBP' : activeSelectedDisplayStock.currency)
                                                     : ''}
@@ -1021,15 +1323,32 @@ export function PriceAlertWidget({ onNavigate }: PriceAlertWidgetProps) {
                                             <span>Alarm setzen</span>
                                         </button>
                                     </div>
-                                    {/* Zeile 3: Zweizeilige Notiz */}
-                                    <textarea
-                                        rows={2}
-                                        value={note}
-                                        onChange={(e) => setNote(e.target.value)}
-                                        placeholder="Optionale Notiz – z. B. Zone 2 Nachkauf oder 3J-Goldener Schnitt prüfen..."
-                                        className="w-full px-3 py-1.5 rounded-lg border border-input bg-background text-foreground text-xs leading-snug resize-none"
-                                        aria-label="Optionale Notiz zum Kursalarm"
-                                    />
+                                    {/* Zeile 3: Zweizeilige Notiz + Schnell-Buttons */}
+                                    <div className="space-y-1.5">
+                                        <textarea
+                                            rows={2}
+                                            value={note}
+                                            onChange={(e) => setNote(e.target.value)}
+                                            placeholder="Optionale Notiz · z. B. Stabilisierung prüfen..."
+                                            className="w-full px-3 py-1.5 rounded-lg border border-input bg-background text-foreground text-xs leading-snug resize-none"
+                                            aria-label="Optionale Notiz zum Kursalarm"
+                                        />
+                                        <div className="flex items-center gap-1.5 flex-wrap">
+                                            {ALERT_NOTE_PRESETS.map(preset => (
+                                                <button
+                                                    key={preset.label}
+                                                    type="button"
+                                                    onClick={() => setNote(preset.label)}
+                                                    className={cn(
+                                                        "h-7 px-2.5 py-0 inline-flex items-center justify-center leading-none rounded-md border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap",
+                                                        preset.cls
+                                                    )}
+                                                >
+                                                    {preset.label}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
                                 </form>
                             )}
                         </div>
@@ -1050,7 +1369,7 @@ export function PriceAlertWidget({ onNavigate }: PriceAlertWidgetProps) {
                                             "h-7 px-2.5 py-0 inline-flex items-center justify-center gap-1.5 leading-normal rounded-md border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap",
                                             activeFilter === tab.id
                                                 ? "bg-primary text-primary-foreground border-primary"
-                                                : "bg-muted/30 border-border text-muted-foreground hover:text-foreground hover:bg-muted/60"
+                                                : "bg-muted/30 border-slate-300 dark:border-slate-700/80 text-foreground/90 hover:text-foreground hover:bg-muted/60"
                                         )}
                                     >
                                         <span>{tab.label}</span>
@@ -1073,7 +1392,7 @@ export function PriceAlertWidget({ onNavigate }: PriceAlertWidgetProps) {
                                             "h-7 px-2.5 py-0 inline-flex items-center justify-center leading-normal rounded-md border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap",
                                             sortMode === opt.id
                                                 ? "bg-sky-500/20 text-sky-600 dark:text-sky-400 border-sky-500/45 font-semibold"
-                                                : "bg-muted/20 border-border/80 text-muted-foreground hover:text-foreground hover:bg-muted/50"
+                                                : "bg-muted/20 border-slate-300 dark:border-slate-700/80 text-foreground/90 hover:text-foreground hover:bg-muted/50"
                                         )}
                                     >
                                         {opt.label}
@@ -1085,7 +1404,7 @@ export function PriceAlertWidget({ onNavigate }: PriceAlertWidgetProps) {
                         {/* Alert List */}
                         <div className="p-3 sm:p-5 max-lg:landscape:p-2.5 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y flex-1 min-h-0 space-y-2">
                             {visibleAlerts.length === 0 ? (
-                                <div className="py-10 text-center text-sm text-muted-foreground">
+                                <div className="py-10 text-center text-sm text-foreground/85">
                                     {allAlerts.length === 0
                                         ? 'Noch keine Kursalarme aktiv. Oben auf „Neuen Kursalarm setzen“ tippen.'
                                         : 'Keine Kursalarme in dieser Ansicht.'}
@@ -1094,6 +1413,8 @@ export function PriceAlertWidget({ onNavigate }: PriceAlertWidgetProps) {
                                 visibleAlerts.map(item => {
                                     const rowKey = `${item.stock.id}-${item.alert.id}`;
                                     const isEditing = editingKey === rowKey;
+                                    const noteBadge = getAlertNoteBadgeInfo(item.alert.note);
+                                    const livePhase = phaseBySymbol[(item.stock.symbol || '').trim()];
                                     return (
                                         <div
                                             key={rowKey}
@@ -1122,15 +1443,38 @@ export function PriceAlertWidget({ onNavigate }: PriceAlertWidgetProps) {
                                                         <div className="font-bold text-sm text-foreground truncate leading-tight">
                                                             <StockName name={item.stock.name} />
                                                         </div>
-                                                        <div className="text-xs font-mono text-muted-foreground uppercase truncate">
-                                                            {item.stock.symbol}
+                                                        <div className="flex items-center gap-2 flex-wrap mt-1">
+                                                            <span className="text-xs font-mono text-foreground/85 uppercase truncate">
+                                                                {item.stock.symbol}
+                                                            </span>
+                                                            {livePhase && (
+                                                                <span
+                                                                    className={cn(
+                                                                        "h-6 px-2 py-0 inline-flex items-center justify-center rounded-md border text-xs font-semibold leading-normal whitespace-nowrap",
+                                                                        getRegimeBadgeClass(livePhase.regime)
+                                                                    )}
+                                                                    title={`Aktuelle Trend-Phase: ${livePhase.phaseShortLabel}`}
+                                                                >
+                                                                    {livePhase.phaseShortLabel}
+                                                                </span>
+                                                            )}
                                                         </div>
                                                     </div>
                                                 </div>
-                                                <div className="text-right shrink-0">
-                                                    <div className="text-xs text-muted-foreground leading-none mb-0.5">Ziel</div>
-                                                    <div className="font-mono font-bold text-sm text-foreground tabular-nums whitespace-nowrap">
-                                                        {formatCurrency(item.alert.targetPrice, item.stock.currency, false)}
+                                                <div className="flex items-end gap-3 shrink-0">
+                                                    {noteBadge && (
+                                                        <span className={cn(
+                                                            "h-6 px-2.5 py-0 inline-flex items-center justify-center rounded-md border text-xs font-semibold leading-normal whitespace-nowrap",
+                                                            noteBadge.cls
+                                                        )}>
+                                                            {noteBadge.label}
+                                                        </span>
+                                                    )}
+                                                    <div className="w-[112px] text-right shrink-0">
+                                                        <div className="text-xs text-foreground/85 leading-none mb-1">Kurs Ziel</div>
+                                                        <div className="font-mono font-bold text-sm text-foreground tabular-nums whitespace-nowrap h-6 inline-flex items-center justify-end">
+                                                            {formatCurrency(item.alert.targetPrice, item.stock.currency, false)}
+                                                        </div>
                                                     </div>
                                                 </div>
                                             </div>
@@ -1154,12 +1498,18 @@ export function PriceAlertWidget({ onNavigate }: PriceAlertWidgetProps) {
                                                                 ? 'Fällt unter ≤'
                                                                 : 'Steigt über ≥'}
                                                     </span>
-                                                    <span className="text-muted-foreground font-mono tabular-nums whitespace-nowrap">
-                                                        Kurs {item.stock.currentPrice > 0 ? formatCurrency(item.stock.currentPrice, item.stock.currency, false) : '–'}
+                                                    <span className="inline-flex items-baseline gap-1 whitespace-nowrap">
+                                                        <span className="text-xs text-foreground/85">Kurs</span>
+                                                        <span className="font-mono font-bold text-sm text-foreground tabular-nums">
+                                                            {item.stock.currentPrice > 0 ? formatCurrency(item.stock.currentPrice, item.stock.currency, false) : '–'}
+                                                        </span>
                                                     </span>
+                                                </div>
+
+                                                <div className="flex items-center gap-3 shrink-0 ml-auto">
                                                     {!item.triggered && item.distancePct !== null && (
                                                         <span className={cn(
-                                                            "font-mono font-semibold tabular-nums whitespace-nowrap",
+                                                            "font-mono font-semibold tabular-nums whitespace-nowrap text-right",
                                                             item.alert.direction === 'above'
                                                                 ? "text-emerald-600 dark:text-emerald-400"
                                                                 : "text-rose-600 dark:text-rose-400"
@@ -1167,37 +1517,36 @@ export function PriceAlertWidget({ onNavigate }: PriceAlertWidgetProps) {
                                                             Noch {item.distancePct > 0 ? '+' : ''}{item.distancePct.toFixed(1)} %
                                                         </span>
                                                     )}
-                                                </div>
-
-                                                <div className="flex items-center gap-1 shrink-0 ml-auto">
-                                                    <button
-                                                        type="button"
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            if (isEditing) {
-                                                                setEditingKey(null);
-                                                            } else {
-                                                                handleStartEdit(item);
-                                                            }
-                                                        }}
-                                                        className="h-7 w-7 inline-flex items-center justify-center rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors cursor-pointer"
-                                                        title="Zielkurs & Notiz bearbeiten"
-                                                        aria-label="Zielkurs und Notiz bearbeiten"
-                                                    >
-                                                        <Pencil className="size-3.5" />
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            handleDeleteAlert(item);
-                                                        }}
-                                                        className="h-7 w-7 inline-flex items-center justify-center rounded-lg text-muted-foreground hover:text-red-500 hover:bg-red-500/10 transition-colors cursor-pointer"
-                                                        title="Alarm löschen"
-                                                        aria-label="Alarm löschen"
-                                                    >
-                                                        <Trash2 className="size-4" />
-                                                    </button>
+                                                    <div className="w-[112px] flex items-center justify-end gap-1 shrink-0">
+                                                        <button
+                                                            type="button"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                if (isEditing) {
+                                                                    setEditingKey(null);
+                                                                } else {
+                                                                    handleStartEdit(item);
+                                                                }
+                                                            }}
+                                                            className="h-7 w-7 inline-flex items-center justify-center rounded-lg text-foreground/80 hover:text-primary hover:bg-primary/10 transition-colors cursor-pointer"
+                                                            title="Zielkurs & Notiz bearbeiten"
+                                                            aria-label="Zielkurs und Notiz bearbeiten"
+                                                        >
+                                                            <Pencil className="size-3.5" />
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                handleDeleteAlert(item);
+                                                            }}
+                                                            className="h-7 w-7 inline-flex items-center justify-center rounded-lg text-foreground/80 hover:text-red-500 hover:bg-red-500/10 transition-colors cursor-pointer"
+                                                            title="Alarm löschen"
+                                                            aria-label="Alarm löschen"
+                                                        >
+                                                            <Trash2 className="size-4" />
+                                                        </button>
+                                                    </div>
                                                 </div>
                                             </div>
 
@@ -1215,7 +1564,7 @@ export function PriceAlertWidget({ onNavigate }: PriceAlertWidgetProps) {
                                                             className="w-32 h-7 px-2 rounded-md border border-input bg-background text-foreground text-xs font-mono font-semibold tabular-nums text-right"
                                                             aria-label="Zielkurs bearbeiten"
                                                         />
-                                                        <span className="text-xs font-bold text-muted-foreground">
+                                                        <span className="text-xs font-bold text-foreground/90">
                                                             {item.stock.currency === 'GBp' ? 'GBP' : item.stock.currency}
                                                         </span>
                                                         <button
@@ -1229,7 +1578,7 @@ export function PriceAlertWidget({ onNavigate }: PriceAlertWidgetProps) {
                                                         <button
                                                             type="button"
                                                             onClick={() => setEditingKey(null)}
-                                                            className="h-7 px-2 py-0 inline-flex items-center justify-center leading-normal rounded-md border border-border bg-muted/40 hover:bg-muted text-xs text-muted-foreground cursor-pointer"
+                                                            className="h-7 px-2 py-0 inline-flex items-center justify-center leading-normal rounded-md border border-slate-300 dark:border-slate-700/80 bg-muted/40 hover:bg-muted text-xs text-foreground cursor-pointer"
                                                         >
                                                             Abbrechen
                                                         </button>
@@ -1242,10 +1591,25 @@ export function PriceAlertWidget({ onNavigate }: PriceAlertWidgetProps) {
                                                         className="w-full px-2.5 py-1.5 rounded-md border border-input bg-background text-foreground text-xs leading-snug resize-none"
                                                         aria-label="Notiz bearbeiten"
                                                     />
+                                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                                        {ALERT_NOTE_PRESETS.map(preset => (
+                                                            <button
+                                                                key={preset.label}
+                                                                type="button"
+                                                                onClick={() => setEditNote(preset.label)}
+                                                                className={cn(
+                                                                    "h-7 px-2.5 py-0 inline-flex items-center justify-center leading-none rounded-md border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap",
+                                                                    preset.cls
+                                                                )}
+                                                            >
+                                                                {preset.label}
+                                                            </button>
+                                                        ))}
+                                                    </div>
                                                 </div>
-                                            ) : item.alert.note ? (
+                                            ) : item.alert.note && !noteBadge?.isPresetOnly ? (
                                                 <p
-                                                    className="text-xs text-muted-foreground leading-snug line-clamp-2 break-words"
+                                                    className="text-xs text-foreground leading-snug line-clamp-2 break-words"
                                                     title={item.alert.note}
                                                 >
                                                     {item.alert.note}

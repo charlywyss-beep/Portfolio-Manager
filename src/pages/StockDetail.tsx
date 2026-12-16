@@ -3665,6 +3665,13 @@ export function StockDetail() {
                     if (z2.minPrice && z2.maxPrice) return (z2.minPrice + z2.maxPrice) / 2;
                     return z2.targetPrice;
                 })()}
+                stabilizationPrice={bottomingAnalysis && bottomingAnalysis.lowPrice > 0 ? bottomingAnalysis.lowPrice * 1.05 : undefined}
+                sma50Price={bottomingAnalysis?.sma50 && bottomingAnalysis.sma50 > 0 ? bottomingAnalysis.sma50 : undefined}
+                currentPhase={bottomingAnalysis ? {
+                    phase: bottomingAnalysis.phase,
+                    label: bottomingAnalysis.phaseShortLabel,
+                    regime: bottomingAnalysis.regime
+                } : undefined}
             />
             <PerformanceDetailsModal
                 isOpen={showPerformanceDetails}

@@ -62,6 +62,11 @@
 - **Verbindliche Standardgrösse für aktive Titel-Header & Detail-Karten (`size-10 sm:size-12`, also `48 × 48 px` auf Desktop):** Das Hauptlogo eines gewählten Titels nutzt auf allen Seiten – u. a. `Kauf / Verkauf`, `Fairer Wert`, `Finanz Rechner · Zinseszins`, `StockDetail` und `Bearbeiten` – exakt dieselbe Grösse `size-10 sm:size-12` mit `rounded-lg`, `p-1`, `bg-white`, `object-contain` und `border border-border` (im iPhone-Querformat greift die kompakte `.size-10`- bzw. `[@media(max-height:520px)]:size-8`-Regel).
 - **Tabellen & Listen (`size-8 md:size-10 [@media(max-height:520px)]:size-8`, also einheitlich `40 × 40 px` auf Desktop & iPad):** Alle Tabellen – `Positionen` (`Aktien`, `ETFs`, `Vorsorge`, `Bankguthaben`), `Dividenden`, `Watchlist`, `Performance Details`, `Watchlist-Performance` und `Kauf-Radar` – nutzen einheitlich `<Logo size="size-8 md:size-10 [@media(max-height:520px)]:size-8" />` (`40 × 40 px` auf Desktop / iPad, `32 × 32 px` auf Mobile / iPhone-Querformat) im weissen `rounded-lg`-Rahmen – niemals abweichende `size-8`, `rounded-full` oder `lg:size-7` in Tabellen.
 
+## 14. Mehrzeilige Karten & Listen: Immer feste Spaltenbreiten & gemeinsame Grundlinie
+- **Übereinanderliegende Zeilen immer vertikal im selben Raster ausrichten:** Wenn eine Karte aus 2 oder mehr Zeilen besteht (z. B. Zeile 1: Badge + `Kurs Ziel`, Zeile 2: `Noch +8.3 %` + `✎ 🗑`), müssen korrespondierende rechte Spalten auf **jeder Zeile exakt dieselbe feste Breite** (z. B. `w-[112px] shrink-0` + gleicher `gap-3`) erhalten, damit Werte und Badges senkrecht exakt bündig untereinander stehen – niemals lose per `flex` mit ungleicher Breite der rechten Icons schweben lassen.
+- **Gleiche Höhe & Grundlinie für Badges neben Werten:** Nebeneinanderliegende Status-/Ziel-Badges und Zahlen auf derselben Zeile bekommen immer dieselbe explizite Höhe (z. B. `h-6` + `items-end`), damit nichts vertikal verrutscht.
+- **Keine blasse graue Schrift auf dunklem Hintergrund:** Wichtige Labels, Kurse, Symbole und Notizen in Karten und Modals immer kontrastreich (`text-foreground` / `text-foreground/85`), niemals schwer lesbares `text-muted-foreground`.
+
 
 
 

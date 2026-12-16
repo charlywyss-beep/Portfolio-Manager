@@ -70,13 +70,15 @@ interface InfoHelpProps {
     trigger?: ReactNode;
     /** Optionale Klassen für den Button */
     buttonClassName?: string;
+    /** Kompakte Breite (~660 px) ohne Schmal/Breit-Umschalter für kurze Erklärungen */
+    compact?: boolean;
 }
 
 /**
  * Kleines Info-Symbol (ⓘ), das ein Erklärungsfenster öffnet.
  * Die Klicks werden gestoppt, damit umliegende klickbare Kacheln nicht ausgelöst werden.
  */
-export function InfoHelp({ title, items, header, footer, trigger, buttonClassName }: InfoHelpProps) {
+export function InfoHelp({ title, items, header, footer, trigger, buttonClassName, compact = false }: InfoHelpProps) {
     const [open, setOpen] = useState(false);
     const [highlightedId, setHighlightedId] = useState<string | null>(null);
     const [offset, setOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -210,7 +212,9 @@ export function InfoHelp({ title, items, header, footer, trigger, buttonClassNam
                         ref={dialogRef}
                         style={{ transform: `translate3d(${offset.x}px, ${offset.y}px, 0)` }}
                         className={`pointer-events-auto bg-card text-foreground border border-slate-300 dark:border-slate-700/80 rounded-xl shadow-2xl w-full max-w-[calc(100vw-1rem)] ${
-                            isCompactWidth ? 'sm:max-w-md' : 'sm:max-w-2xl md:max-w-3xl lg:max-w-4xl'
+                            isCompactWidth
+                                ? 'sm:max-w-md'
+                                : (compact ? 'sm:max-w-[660px]' : 'sm:max-w-2xl md:max-w-3xl lg:max-w-4xl')
                         } max-h-[94dvh] flex flex-col overflow-hidden cursor-default break-words ${
                             hasMoved ? 'ring-1 ring-slate-400/40 dark:ring-slate-600/60' : ''
                         }`}

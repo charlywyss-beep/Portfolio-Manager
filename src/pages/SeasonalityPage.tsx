@@ -261,9 +261,9 @@ export function SeasonalityPage() {
     const tooltipData = tooltip !== null && data ? data[tooltip.month] : null;
 
     return (
-        <div className="p-4 md:p-6 space-y-6 bg-gradient-to-br from-background via-background to-muted/20 min-h-screen iphone-landscape-page-root">
+        <div className="p-4 md:p-6 space-y-3 bg-gradient-to-br from-background via-background to-muted/20 min-h-screen iphone-landscape-page-root">
             {/* Header */}
-            <div className="sticky top-0 z-50 bg-background pb-4 -mt-4 -mx-4 px-4 md:-mt-6 md:-mx-6 md:px-6 iphone-landscape-portfolio-header-wrap">
+            <div className="sticky top-0 z-50 bg-background pb-2 -mt-4 -mx-4 px-4 md:-mt-6 md:-mx-6 md:px-6 iphone-landscape-portfolio-header-wrap">
                 <div className="border-b bg-card rounded-t-xl -mx-4 md:-mx-6">
                     <div className="w-full pl-14 pr-4 py-4 md:px-6 md:pl-14 xl:pl-6 iphone-landscape-portfolio-header-content">
                         <div className="flex items-center justify-between gap-3 iphone-landscape-portfolio-header-row">
@@ -463,7 +463,7 @@ export function SeasonalityPage() {
 
 
                 {/* RIGHT: Chart + Table */}
-                <div className="lg:col-span-3 space-y-4">
+                <div className="lg:col-span-3 space-y-2.5">
                     {!activeSymbol && (
                         <div className="bg-card border border-border rounded-xl flex flex-col items-center justify-center py-20 text-center">
                             <BarChart2 className="size-12 text-muted-foreground/30 mb-4" />
@@ -500,75 +500,86 @@ export function SeasonalityPage() {
                         <>
                             {/* Summary Cards */}
                             <div className="grid grid-cols-3 gap-3">
-                                <div className="bg-card border border-border rounded-xl p-3 flex flex-col items-center gap-1">
+                                <div className="bg-card border border-slate-300 dark:border-slate-700/80 rounded-xl px-3.5 py-2.5 flex items-center justify-center gap-3">
                                     {/* Logo + klickbarer Name */}
                                     {(() => {
                                         const activeStock = stocks.find(s => s.symbol === activeSymbol);
                                         return (
                                             <>
                                                 {activeStock?.logoUrl ? (
-                                                    <img src={activeStock.logoUrl} alt="" className="size-10 rounded-full object-contain bg-white" />
+                                                    <div className="size-10 sm:size-12 rounded-lg bg-white p-1 border border-border shadow-sm flex items-center justify-center shrink-0 overflow-hidden">
+                                                        <img src={activeStock.logoUrl} alt={activeStock.name} className="w-full h-full object-contain" />
+                                                    </div>
                                                 ) : (
-                                                    <div className="size-10 rounded-full bg-muted flex items-center justify-center text-sm font-bold">
-                                                        {activeSymbol[0]}
+                                                    <div className="size-10 sm:size-12 rounded-lg bg-muted border border-border flex items-center justify-center text-sm font-bold shrink-0">
+                                                        {activeSymbol.slice(0, 2)}
                                                     </div>
                                                 )}
-                                                 <button
-                                                    onClick={() => activeStock && navigate(`/stock/${activeStock.id}`)}
-                                                    className="text-lg font-bold hover:underline leading-tight text-center"
-                                                    disabled={!activeStock}
-                                                    title={activeStock ? 'Zur Aktiendetailseite' : undefined}
-                                                >
-                                                    {activeStock?.name || activeSymbol}
-                                                </button>
-                                                <div className="flex items-center gap-1.5 text-xs text-muted-foreground mt-0.5">
-                                                    <span className="font-bold text-foreground">{activeSymbol}</span>
-                                                    {activeStock?.sector && activeStock.sector !== 'Simuliert' && (
-                                                        <>
-                                                            <span>•</span>
-                                                            <span>{translateSector(activeStock.sector)}</span>
-                                                        </>
-                                                    )}
+                                                <div className="min-w-0 text-left">
+                                                    <button
+                                                        onClick={() => activeStock && navigate(`/stock/${activeStock.id}`)}
+                                                        className="text-base sm:text-lg font-bold hover:underline leading-tight text-left truncate block max-w-full cursor-pointer"
+                                                        disabled={!activeStock}
+                                                        title={activeStock ? 'Zur Aktiendetailseite' : undefined}
+                                                    >
+                                                        {activeStock?.name || activeSymbol}
+                                                    </button>
+                                                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground mt-0.5 flex-wrap">
+                                                        <span className="font-bold text-foreground">{activeSymbol}</span>
+                                                        {activeStock?.sector && activeStock.sector !== 'Simuliert' && (
+                                                            <>
+                                                                <span>·</span>
+                                                                <span className="truncate">{translateSector(activeStock.sector)}</span>
+                                                            </>
+                                                        )}
+                                                        <span>·</span>
+                                                        <span className="tabular-nums">
+                                                            {rangeYears
+                                                                ? (rangeYears.start === rangeYears.end ? `${rangeYears.start}` : `${rangeYears.start} – ${rangeYears.end}`)
+                                                                : `${new Date().getFullYear() - (years - 1)} – ${new Date().getFullYear()}`}
+                                                        </span>
+                                                    </div>
                                                 </div>
-                                                <p className="text-[11px] text-muted-foreground">
-                                                    {rangeYears
-                                                        ? (rangeYears.start === rangeYears.end ? `${rangeYears.start}` : `${rangeYears.start} – ${rangeYears.end}`)
-                                                        : `${new Date().getFullYear() - (years - 1)} – ${new Date().getFullYear()}`}
-                                                </p>
                                             </>
                                         );
                                     })()}
                                 </div>
-                                <div className="bg-green-500/10 border border-green-500/20 rounded-xl p-3 text-center">
-                                    <p className="text-xs text-muted-foreground mb-1 flex items-center justify-center gap-1">
-                                        <TrendingUp className="size-3 text-green-500" /> Stärkster Monat
+                                <div className="bg-green-500/10 border border-green-500/25 rounded-xl px-3 py-2 flex flex-col items-center justify-center text-center">
+                                    <p className="text-xs text-muted-foreground mb-0.5 flex items-center justify-center gap-1">
+                                        <TrendingUp className="size-3.5 text-green-500" /> Stärkster Monat
                                     </p>
-                                    {best && <>
-                                        <p className="text-lg font-bold text-green-600 dark:text-green-400">{MONTH_NAMES[best.month]}</p>
-                                        <p className="text-xs text-green-600 dark:text-green-400 font-medium">Ø +{best.avgReturn.toFixed(2)}%</p>
-                                    </>}
+                                    {best && (
+                                        <div className="flex items-baseline justify-center gap-2">
+                                            <p className="text-lg font-bold text-green-600 dark:text-green-400">{MONTH_NAMES[best.month]}</p>
+                                            <p className="text-xs text-green-600 dark:text-green-400 font-semibold tabular-nums">Ø +{best.avgReturn.toFixed(2)} %</p>
+                                        </div>
+                                    )}
                                 </div>
-                                <div className="bg-red-500/10 border border-red-500/20 rounded-xl p-3 text-center">
-                                    <p className="text-xs text-muted-foreground mb-1 flex items-center justify-center gap-1">
-                                        <TrendingDown className="size-3 text-red-500" /> Schwächster Monat
+                                <div className="bg-red-500/10 border border-red-500/25 rounded-xl px-3 py-2 flex flex-col items-center justify-center text-center">
+                                    <p className="text-xs text-muted-foreground mb-0.5 flex items-center justify-center gap-1">
+                                        <TrendingDown className="size-3.5 text-red-500" /> Schwächster Monat
                                     </p>
-                                    {worst && <>
-                                        <p className="text-lg font-bold text-red-600 dark:text-red-400">{MONTH_NAMES[worst.month]}</p>
-                                        <p className="text-xs text-red-600 dark:text-red-400 font-medium">Ø {worst.avgReturn.toFixed(2)}%</p>
-                                    </>}
+                                    {worst && (
+                                        <div className="flex items-baseline justify-center gap-2">
+                                            <p className="text-lg font-bold text-red-600 dark:text-red-400">{MONTH_NAMES[worst.month]}</p>
+                                            <p className="text-xs text-red-600 dark:text-red-400 font-semibold tabular-nums">Ø {worst.avgReturn.toFixed(2)} %</p>
+                                        </div>
+                                    )}
                                 </div>
                             </div>
 
                             {/* Bar Chart */}
-                            <div className="bg-card border border-border rounded-xl p-5">
-                                <h2 className="font-semibold mb-1">
-                                    Ø Monatsrendite — {activeSymbol} {analysisMode === 'single' ? `(${targetYear})` : `(${rangeYears ? (rangeYears.end - rangeYears.start + 1) : years} Jahre)`}
-                                </h2>
-                                <p className="text-xs text-muted-foreground mb-3">Historische Durchschnittsrendite pro Kalendermonat. Grün = positiv, Rot = negativ.</p>
+                            <div className="bg-card border border-slate-300 dark:border-slate-700/80 rounded-xl px-4 py-3">
+                                <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2">
+                                    <h2 className="font-semibold text-sm sm:text-base">
+                                        Ø Monatsrendite · {activeSymbol} · {analysisMode === 'single' ? `${targetYear}` : `${rangeYears ? (rangeYears.end - rangeYears.start + 1) : years} Jahre`}
+                                    </h2>
+                                    <p className="text-xs text-muted-foreground">Historische Durchschnittsrendite pro Kalendermonat · Grün = positiv · Rot = negativ</p>
+                                </div>
 
                                 {(() => {
-                                    const CHART_H = 200;
-                                    const HALF = CHART_H / 2; // 100px
+                                    const CHART_H = 130;
+                                    const HALF = CHART_H / 2; // 65px
                                     const BAR_MAX_PX = HALF * 0.88;
                                     return (
                                         <div ref={chartRef} className="relative select-none" style={{ height: CHART_H }}>
@@ -635,9 +646,9 @@ export function SeasonalityPage() {
                                                 >
                                                     <p className="font-bold text-sm mb-1">{MONTH_NAMES_FULL[tooltipData.month]}</p>
                                                     <div className="space-y-0.5">
-                                                        <p>Ø Rendite: <span className={cn("font-bold", tooltipData.avgReturn >= 0 ? "text-green-500" : "text-red-500")}>{tooltipData.avgReturn >= 0 ? '+' : ''}{tooltipData.avgReturn.toFixed(2)}%</span></p>
-                                                        <p>Median: <span className={cn("font-medium", tooltipData.medianReturn >= 0 ? "text-green-500" : "text-red-500")}>{tooltipData.medianReturn >= 0 ? '+' : ''}{tooltipData.medianReturn.toFixed(2)}%</span></p>
-                                                        <p>Trefferquote: <span className="font-medium text-foreground">{(tooltipData.positiveRate * 100).toFixed(0)}%</span></p>
+                                                        <p>Ø Rendite: <span className={cn("font-bold", tooltipData.avgReturn >= 0 ? "text-green-500" : "text-red-500")}>{tooltipData.avgReturn >= 0 ? '+' : ''}{tooltipData.avgReturn.toFixed(2)} %</span></p>
+                                                        <p>Median: <span className={cn("font-medium", tooltipData.medianReturn >= 0 ? "text-green-500" : "text-red-500")}>{tooltipData.medianReturn >= 0 ? '+' : ''}{tooltipData.medianReturn.toFixed(2)} %</span></p>
+                                                        <p>Trefferquote: <span className="font-medium text-foreground">{(tooltipData.positiveRate * 100).toFixed(0)} %</span></p>
 
                                                         {tooltipData.divEvents.length > 0 && (
                                                             <div className="pt-1 mt-1 border-t border-border/50">
@@ -661,7 +672,7 @@ export function SeasonalityPage() {
                                 })()}
 
                                 {/* Month Labels */}
-                                <div className="flex gap-1 px-1 mt-2">
+                                <div className="flex gap-1 px-1 mt-1.5">
                                     {MONTH_NAMES.map((m, i) => (
                                         <div
                                             key={i}
@@ -674,20 +685,20 @@ export function SeasonalityPage() {
                             </div>
 
                             {/* Detail Table */}
-                            <div className="bg-card border border-border rounded-xl overflow-hidden">
-                                <div className="p-4 border-b border-border">
-                                    <h2 className="font-semibold">Detailauswertung</h2>
+                            <div className="bg-card border border-slate-300 dark:border-slate-700/80 rounded-xl overflow-hidden">
+                                <div className="px-4 py-2 border-b border-border">
+                                    <h2 className="font-semibold text-sm">Detailauswertung</h2>
                                 </div>
                                 <div className="overflow-x-auto">
-                                    <table className="w-full text-sm">
+                                    <table className="w-full text-[13px]">
                                         <thead>
-                                            <tr className="border-b border-border text-muted-foreground">
-                                                <th className="text-left py-2 px-4 font-medium">Monat</th>
-                                                <th className="text-right py-2 px-4 font-medium">Ø Rendite</th>
-                                                <th className="text-right py-2 px-4 font-medium">Median</th>
-                                                <th className="text-right py-2 px-4 font-medium">Trefferquote</th>
-                                                <th className="text-right py-2 px-4 font-medium">Ex-Div</th>
-                                                <th className="text-right py-2 px-4 font-medium">Datenpunkte</th>
+                                            <tr className="border-b border-border text-muted-foreground text-xs">
+                                                <th className="text-left py-1.5 px-4 font-medium">Monat</th>
+                                                <th className="text-right py-1.5 px-4 font-medium">Ø Rendite</th>
+                                                <th className="text-right py-1.5 px-4 font-medium">Median</th>
+                                                <th className="text-right py-1.5 px-4 font-medium">Trefferquote</th>
+                                                <th className="text-right py-1.5 px-4 font-medium">Ex-Div</th>
+                                                <th className="text-right py-1.5 px-4 font-medium">Datenpunkte</th>
                                             </tr>
                                         </thead>
                                         <tbody>
@@ -698,21 +709,21 @@ export function SeasonalityPage() {
                                                     onMouseEnter={() => setTooltip({ month: i, x: 0, y: 0 })}
                                                     onMouseLeave={() => setTooltip(null)}
                                                 >
-                                                    <td className="py-2 px-4 font-medium">{MONTH_NAMES_FULL[i]}</td>
-                                                    <td className={cn("text-right py-2 px-4 font-semibold tabular-nums", d.avgReturn >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400")}>
-                                                        {d.avgReturn >= 0 ? '+' : ''}{d.avgReturn.toFixed(2)}%
+                                                    <td className="py-1 px-4 font-medium">{MONTH_NAMES_FULL[i]}</td>
+                                                    <td className={cn("text-right py-1 px-4 font-semibold tabular-nums", d.avgReturn >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400")}>
+                                                        {d.avgReturn >= 0 ? '+' : ''}{d.avgReturn.toFixed(2)} %
                                                     </td>
-                                                    <td className={cn("text-right py-2 px-4 tabular-nums", d.medianReturn >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400")}>
-                                                        {d.medianReturn >= 0 ? '+' : ''}{d.medianReturn.toFixed(2)}%
+                                                    <td className={cn("text-right py-1 px-4 tabular-nums", d.medianReturn >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400")}>
+                                                        {d.medianReturn >= 0 ? '+' : ''}{d.medianReturn.toFixed(2)} %
                                                     </td>
-                                                    <td className="text-right py-2 px-4 tabular-nums">
+                                                    <td className="text-right py-1 px-4 tabular-nums">
                                                         <span className={cn(
                                                             "inline-flex items-center gap-1 font-medium",
                                                             d.positiveRate >= 0.6 ? "text-green-600 dark:text-green-400"
                                                                 : d.positiveRate <= 0.4 ? "text-red-600 dark:text-red-400"
                                                                     : "text-foreground"
                                                         )}>
-                                                            {(d.positiveRate * 100).toFixed(0)}%
+                                                            {(d.positiveRate * 100).toFixed(0)} %
                                                         </span>
                                                     </td>
                                                     {(() => {
@@ -724,11 +735,11 @@ export function SeasonalityPage() {
                                                             : undefined;
                                                         return (
                                                             <td
-                                                                className={cn("text-right py-2 px-4 tabular-nums", hasDiv && "cursor-pointer")}
+                                                                className={cn("text-right py-1 px-4 tabular-nums", hasDiv && "cursor-pointer")}
                                                                 title={exTooltip}
                                                             >
                                                                 {hasDiv ? (
-                                                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400 font-medium text-xs border border-amber-500/25 hover:bg-amber-500/20 transition-all shadow-sm">
+                                                                    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400 font-medium text-xs border border-amber-500/25 hover:bg-amber-500/20 transition-all shadow-sm">
                                                                         <Coins className="size-3.5 shrink-0" />
                                                                         <span>
                                                                             {analysisMode === 'single'
@@ -742,7 +753,7 @@ export function SeasonalityPage() {
                                                             </td>
                                                         );
                                                     })()}
-                                                    <td className="text-right py-2 px-4 text-muted-foreground">{d.count}</td>
+                                                    <td className="text-right py-1 px-4 text-muted-foreground tabular-nums">{d.count}</td>
                                                 </tr>
                                             ))}
                                         </tbody>
@@ -751,8 +762,18 @@ export function SeasonalityPage() {
                             </div>
 
                             {/* Saisonaler Strategie-Kompass & Auswertung */}
-                            {seasonalStrategy && (
-                                <div className="bg-card border border-border rounded-xl p-4 md:p-6 shadow-sm space-y-4">
+                            {seasonalStrategy && (() => {
+                                const effectiveYears = analysisMode === 'single'
+                                    ? 1
+                                    : (rangeYears ? (rangeYears.end - rangeYears.start + 1) : years);
+                                const isShortHistory = effectiveYears <= 3;
+                                const historicalExMonths = data
+                                    .filter(d => d.divEvents.length > 0)
+                                    .sort((a, b) => b.divEvents.length - a.divEvents.length);
+                                const primaryHistEx = historicalExMonths[0] || null;
+
+                                return (
+                                <div className="bg-card border border-slate-300 dark:border-slate-700/80 rounded-xl p-4 md:p-5 shadow-sm space-y-3.5">
                                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-border">
                                         <div className="flex items-center gap-2.5">
                                             <div className="p-2 rounded-xl bg-blue-500/15 text-blue-500 shrink-0">
@@ -760,22 +781,31 @@ export function SeasonalityPage() {
                                             </div>
                                             <div>
                                                 <h3 className="font-bold text-base md:text-lg flex items-center gap-2">
-                                                    Saisonaler Strategie-Kompass • {activeStock?.name || activeSymbol}
+                                                    Saisonaler Strategie-Kompass · {activeStock?.name || activeSymbol}
                                                 </h3>
-                                                <p className="text-xs text-muted-foreground">
-                                                    Konkrete Handlungsempfehlungen basierend auf {years} Jahren Statistik
+                                                <p className="text-xs text-muted-foreground flex flex-wrap items-center gap-1.5">
+                                                    <span>
+                                                        {effectiveYears === 1
+                                                            ? `Auswertung für das Einzeljahr ${targetYear}`
+                                                            : `Handlungsempfehlungen basierend auf ${effectiveYears} Jahren Statistik`}
+                                                    </span>
+                                                    {isShortHistory && (
+                                                        <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 font-semibold">
+                                                            Kurze Historie · geringe Aussagekraft
+                                                        </span>
+                                                    )}
                                                 </p>
                                             </div>
                                         </div>
                                         {/* Status-Badge für aktuellen Monat */}
-                                        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-border bg-muted/40 text-xs font-semibold shrink-0">
+                                        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700/80 bg-muted/40 text-xs font-semibold shrink-0">
                                             <span className="size-2 rounded-full bg-blue-500 animate-pulse" />
                                             <span>Aktueller Monat {seasonalStrategy.currentMonthName}:</span>
                                             <span className={cn(
                                                 "font-bold tabular-nums",
                                                 seasonalStrategy.currentMonthData.avgReturn >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"
                                             )}>
-                                                {seasonalStrategy.currentMonthData.avgReturn >= 0 ? '+' : ''}{seasonalStrategy.currentMonthData.avgReturn.toFixed(2)}%
+                                                {seasonalStrategy.currentMonthData.avgReturn >= 0 ? '+' : ''}{seasonalStrategy.currentMonthData.avgReturn.toFixed(2)} %
                                             </span>
                                         </div>
                                     </div>
@@ -787,22 +817,22 @@ export function SeasonalityPage() {
                                             <div>
                                                 <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-bold text-sm mb-1.5">
                                                     <ShoppingBag className="size-4 shrink-0" />
-                                                    <span>1. Kauf-Fenster (Einstiege / Nachkäufe)</span>
+                                                    <span>1. Kauf-Fenster · Einstiege / Nachkäufe</span>
                                                 </div>
                                                 <div className="text-xs text-foreground/90 space-y-1.5">
                                                     <p>
                                                         <strong>{MONTH_NAMES_FULL[seasonalStrategy.monthBeforeStrongest.month]}:</strong>{' '}
-                                                        Statistischer Vorbereitungsmonat (Ø {seasonalStrategy.monthBeforeStrongest.avgReturn >= 0 ? '+' : ''}{seasonalStrategy.monthBeforeStrongest.avgReturn.toFixed(2)}%) direkt vor der stärksten Rallye im {MONTH_NAMES_FULL[seasonalStrategy.strongestMonth.month]}.
+                                                        Statistischer Vorbereitungsmonat · Ø {seasonalStrategy.monthBeforeStrongest.avgReturn >= 0 ? '+' : ''}{seasonalStrategy.monthBeforeStrongest.avgReturn.toFixed(2)} % direkt vor der stärksten Phase im {MONTH_NAMES_FULL[seasonalStrategy.strongestMonth.month]}.
                                                     </p>
                                                     {seasonalStrategy.weakestMonth.month !== seasonalStrategy.monthBeforeStrongest.month && (
                                                         <p className="text-muted-foreground">
-                                                            Günstigster Tiefpunkt: <strong>{MONTH_NAMES_FULL[seasonalStrategy.weakestMonth.month]}</strong> (Ø {seasonalStrategy.weakestMonth.avgReturn.toFixed(2)}%) für antizyklische Nachkäufe.
+                                                            Günstigster Tiefpunkt: <strong>{MONTH_NAMES_FULL[seasonalStrategy.weakestMonth.month]}</strong> · Ø {seasonalStrategy.weakestMonth.avgReturn.toFixed(2)} % für antizyklische Nachkäufe.
                                                         </p>
                                                     )}
                                                 </div>
                                             </div>
-                                            <div className="pt-2 border-t border-emerald-500/20 text-[11px] text-emerald-700 dark:text-emerald-300 font-medium">
-                                                ➔ Tipp: Vor starken Monaten akkumulieren, nicht hinterherkaufen.
+                                            <div className="pt-2 border-t border-emerald-500/20 text-xs text-emerald-700 dark:text-emerald-300 font-medium">
+                                                → Tipp: Vor starken Monaten gestaffelt akkumulieren, nicht hinterherkaufen.
                                             </div>
                                         </div>
 
@@ -811,20 +841,20 @@ export function SeasonalityPage() {
                                             <div>
                                                 <div className="flex items-center gap-2 text-blue-600 dark:text-blue-400 font-bold text-sm mb-1.5">
                                                     <TrendingUp className="size-4 shrink-0" />
-                                                    <span>2. Verkaufs-Fenster (Gewinnmitnahmen)</span>
+                                                    <span>2. Verkaufs-Fenster · Gewinnmitnahmen</span>
                                                 </div>
                                                 <div className="text-xs text-foreground/90 space-y-1.5">
                                                     <p>
-                                                        <strong>{MONTH_NAMES_FULL[seasonalStrategy.strongestMonth.month]}</strong> (Ø +{seasonalStrategy.strongestMonth.avgReturn.toFixed(2)}%, {Math.round(seasonalStrategy.strongestMonth.positiveRate * 100)}% Trefferquote) &amp;{' '}
-                                                        <strong>{MONTH_NAMES_FULL[seasonalStrategy.secondStrongest.month]}</strong> (Ø +{seasonalStrategy.secondStrongest.avgReturn.toFixed(2)}%, {Math.round(seasonalStrategy.secondStrongest.positiveRate * 100)}% Trefferquote).
+                                                        <strong>{MONTH_NAMES_FULL[seasonalStrategy.strongestMonth.month]}</strong> · Ø +{seasonalStrategy.strongestMonth.avgReturn.toFixed(2)} % · {Math.round(seasonalStrategy.strongestMonth.positiveRate * 100)} % Trefferquote &amp;{' '}
+                                                        <strong>{MONTH_NAMES_FULL[seasonalStrategy.secondStrongest.month]}</strong> · Ø +{seasonalStrategy.secondStrongest.avgReturn.toFixed(2)} % · {Math.round(seasonalStrategy.secondStrongest.positiveRate * 100)} % Trefferquote.
                                                     </p>
                                                     <p className="text-muted-foreground">
                                                         Hier markiert die Aktie statistisch ihre Jahreshöchstkurse. Ideales Fenster für Teilverkäufe oder Verlustreduktion.
                                                     </p>
                                                 </div>
                                             </div>
-                                            <div className="pt-2 border-t border-blue-500/20 text-[11px] text-blue-700 dark:text-blue-300 font-medium">
-                                                ➔ Tipp: Am Ende der Rallye Teilgewinne realisieren.
+                                            <div className="pt-2 border-t border-blue-500/20 text-xs text-blue-700 dark:text-blue-300 font-medium">
+                                                → Tipp: Am Ende der Rallye Teilgewinne realisieren.
                                             </div>
                                         </div>
 
@@ -839,27 +869,38 @@ export function SeasonalityPage() {
                                                     {seasonalStrategy.exMonthInfo ? (
                                                         <>
                                                             <p>
-                                                                Nächster Ex-Tag: <strong>{seasonalStrategy.exMonthInfo.dateStr}</strong> ({seasonalStrategy.exMonthInfo.name}).
+                                                                Nächster Ex-Tag: <strong>{seasonalStrategy.exMonthInfo.dateStr}</strong> · {seasonalStrategy.exMonthInfo.name}.
                                                             </p>
                                                             <p className={cn("text-xs", seasonalStrategy.exMonthInfo.avgReturn < 0 ? "text-amber-700 dark:text-amber-300 font-medium" : "text-muted-foreground")}>
-                                                                {seasonalStrategy.exMonthInfo.name} historisch: {seasonalStrategy.exMonthInfo.avgReturn >= 0 ? '+' : ''}{seasonalStrategy.exMonthInfo.avgReturn.toFixed(2)}% ({seasonalStrategy.exMonthInfo.winRate}% Trefferquote).
+                                                                {seasonalStrategy.exMonthInfo.name} historisch: {seasonalStrategy.exMonthInfo.avgReturn >= 0 ? '+' : ''}{seasonalStrategy.exMonthInfo.avgReturn.toFixed(2)} % · {seasonalStrategy.exMonthInfo.winRate} % Trefferquote.
                                                                 {seasonalStrategy.exMonthInfo.avgReturn < 0 && " Dividendenabschlag drückt oft den Kurs!"}
+                                                            </p>
+                                                        </>
+                                                    ) : primaryHistEx ? (
+                                                        <>
+                                                            <p>
+                                                                Historischer Ex-Div-Monat: <strong>{MONTH_NAMES_FULL[primaryHistEx.month]}</strong> · {primaryHistEx.divEvents.length} {primaryHistEx.divEvents.length === 1 ? 'Ex-Tag' : 'Ex-Tage'} erfasst.
+                                                            </p>
+                                                            <p className={cn("text-xs", primaryHistEx.avgReturn < 0 ? "text-amber-700 dark:text-amber-300 font-medium" : "text-muted-foreground")}>
+                                                                {MONTH_NAMES_FULL[primaryHistEx.month]} historisch: {primaryHistEx.avgReturn >= 0 ? '+' : ''}{primaryHistEx.avgReturn.toFixed(2)} % · {Math.round(primaryHistEx.positiveRate * 100)} % Trefferquote.
+                                                                {primaryHistEx.avgReturn < 0 && " Dividendenabschlag drückt oft den Kurs!"}
                                                             </p>
                                                         </>
                                                     ) : (
                                                         <p className="text-muted-foreground">
-                                                            Keine bevorstehenden Ex-Dividenden-Termine für diese Aktie hinterlegt.
+                                                            Keine bevorstehenden oder historischen Ex-Dividenden-Termine hinterlegt.
                                                         </p>
                                                     )}
                                                 </div>
                                             </div>
-                                            <div className="pt-2 border-t border-amber-500/20 text-[11px] text-amber-700 dark:text-amber-300 font-medium">
-                                                ➔ Fazit: Ausstiege besser VOR dem Ex-Tag umsetzen.
+                                            <div className="pt-2 border-t border-amber-500/20 text-xs text-amber-700 dark:text-amber-300 font-medium">
+                                                → Fazit: Ausstiege besser VOR dem Ex-Tag umsetzen.
                                             </div>
                                         </div>
                                     </div>
                                 </div>
-                            )}
+                                );
+                            })()}
 
                             {/* Persönliche Saisonalitäts-Strategie & Notizen */}
                             <div className="bg-card border border-border rounded-xl p-4 md:p-6 shadow-sm space-y-3">

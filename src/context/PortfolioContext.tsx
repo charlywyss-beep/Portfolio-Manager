@@ -1,9 +1,9 @@
 import { createContext, useContext, useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
 import type { Position, Stock } from '../types';
 import { MOCK_POSITIONS, MOCK_STOCKS } from '../data/mockData';
-import { fetchStockQuotes, fetchStockPricePrecise, fetchStockHistory } from '../services/yahoo-finance';
+import { fetchStockQuotes, fetchStockPricePrecise, fetchStockHistory, fetchSmartDividendSchedule } from '../services/yahoo-finance';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
-import { estimateMarketState } from '../utils/market';
+import { estimateMarketState, isSpotCryptoSymbol } from '../utils/market';
 import { processMonthlyContributions } from '../utils/vorsorge';
 import { translateSector } from '../utils/sectorTranslation';
 import { resolveStockCountry, resolveStockSector, normalizeCountry, enrichStockMetadata } from '../utils/stockMetadata';
@@ -1169,6 +1169,131 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
             )
         );
     };
+
+    // Automatische Hintergrund-Aktualisierung fehlender / abgelaufener Dividenden-Termine (1x täglich, schonend in 2er-Batches)
+    const autoDivSyncInFlightRef = useRef(false);
+    const autoDivCheckedIdsRef = useRef<Set<string>>(new Set());
+    useEffect(() => {
+        if (autoDivSyncInFlightRef.current || stocks.length === 0) return;
+
+        const AUTO_DIV_KEY = 'portfolio_auto_div_dates_last_run';
+        const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+        const lastRunRaw = (() => {
+            try { return Number(localStorage.getItem(AUTO_DIV_KEY) || '0'); } catch { return 0; }
+        })();
+        const isDailyDue = !Number.isFinite(lastRunRaw) || (Date.now() - lastRunRaw) >= ONE_DAY_MS;
+
+        const todayIso = new Date().toISOString().slice(0, 10);
+        const trackedIds = new Set<string>();
+        for (const p of positions) {
+            if (p.shares > 0) trackedIds.add(String(p.stockId));
+        }
+        for (const wl of watchlists) {
+            for (const sid of (wl.stockIds || [])) trackedIds.add(String(sid));
+        }
+
+        const hasFutureExDate = (s: Stock): boolean => {
+            if (s.dividendDates && s.dividendDates.length > 0) {
+                if (s.dividendDates.some(d => d.exDate && d.exDate >= todayIso)) return true;
+            }
+            if (s.dividendExDate && s.dividendExDate >= todayIso) return true;
+            return false;
+        };
+
+        const hasAnyExDate = (s: Stock): boolean => {
+            return Boolean(
+                (s.dividendDates && s.dividendDates.some(d => Boolean(d.exDate))) ||
+                s.dividendExDate
+            );
+        };
+
+        const candidates = stocks.filter((s) => {
+            if (!s.symbol || !trackedIds.has(String(s.id))) return false;
+            if (autoDivCheckedIdsRef.current.has(String(s.id))) return false;
+            if (isSpotCryptoSymbol(s.symbol)) return false;
+            if (s.distributionPolicy === 'accumulating') return false;
+            if (s.dividendFrequency === 'none') return false;
+            const paysDividend = (typeof s.dividendYield === 'number' && s.dividendYield > 0)
+                || (typeof s.dividendAmount === 'number' && s.dividendAmount > 0);
+            if (!paysDividend) return false;
+            if (hasFutureExDate(s)) return false;
+            // Komplett fehlende Termine sofort nachladen; abgelaufene Termine 1x pro 24h auffrischen
+            return !hasAnyExDate(s) || isDailyDue;
+        });
+
+        if (candidates.length === 0) return;
+
+        let cancelled = false;
+        const timer = setTimeout(async () => {
+            if (cancelled || autoDivSyncInFlightRef.current) return;
+            autoDivSyncInFlightRef.current = true;
+            try {
+                const batchSize = 2;
+                for (let i = 0; i < candidates.length; i += batchSize) {
+                    if (cancelled) break;
+                    const chunk = candidates.slice(i, i + batchSize);
+                    await Promise.all(chunk.map(async (stock) => {
+                        autoDivCheckedIdsRef.current.add(String(stock.id));
+                        try {
+                            const existingPairs = (stock.dividendDates && stock.dividendDates.length > 0)
+                                ? stock.dividendDates
+                                : (stock.dividendExDate || stock.dividendPayDate
+                                    ? [{ exDate: stock.dividendExDate, payDate: stock.dividendPayDate }]
+                                    : []);
+
+                            const lockedFreq = (stock.dividendFrequency && stock.dividendFrequency !== 'none')
+                                ? stock.dividendFrequency
+                                : undefined;
+
+                            const res = await fetchSmartDividendSchedule(stock.symbol, {
+                                isin: stock.isin,
+                                isEtf: stock.type === 'etf',
+                                currentFrequency: stock.dividendFrequency,
+                                forceFrequency: lockedFreq,
+                                existingDates: existingPairs
+                            });
+
+                            if (cancelled || res.error || res.slots.length === 0) return;
+
+                            const effectiveFreq = lockedFreq || res.frequency;
+                            const isMulti = effectiveFreq === 'quarterly' || effectiveFreq === 'semi-annually';
+                            const newDates = isMulti
+                                ? res.slots.map(slot => ({ exDate: slot.exDate, payDate: slot.payDate }))
+                                : undefined;
+                            const firstSlot = res.slots[0];
+
+                            updateStockDividend(stock.id, {
+                                dividendYield: stock.dividendYield,
+                                dividendAmount: stock.dividendAmount,
+                                dividendCurrency: stock.dividendCurrency,
+                                dividendExDate: firstSlot?.exDate,
+                                dividendPayDate: firstSlot?.payDate,
+                                dividendDates: newDates,
+                                dividendFrequency: effectiveFreq,
+                                withholdingTaxRate: stock.withholdingTaxRate
+                            });
+                        } catch {
+                            // Still fail silently in background
+                        }
+                    }));
+
+                    if (i + batchSize < candidates.length && !cancelled) {
+                        await new Promise(resolve => setTimeout(resolve, 300));
+                    }
+                }
+                if (isDailyDue && !cancelled) {
+                    try { localStorage.setItem(AUTO_DIV_KEY, String(Date.now())); } catch { /* ignore */ }
+                }
+            } finally {
+                autoDivSyncInFlightRef.current = false;
+            }
+        }, 4000);
+
+        return () => {
+            cancelled = true;
+            clearTimeout(timer);
+        };
+    }, [stocks, positions, watchlists]);
 
     const [mortgageData, setMortgageData] = useState<import('../types').MortgageData>(() => {
         try {
