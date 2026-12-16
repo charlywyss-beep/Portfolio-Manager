@@ -116,6 +116,7 @@ export function VorsorgeSection({ searchTerm, setIsAddFixedDepositModalOpen, set
                                                     fallback={
                                                         fd.accountType === 'vorsorge' ? '3a' : fd.bankName.slice(0, 2).toUpperCase()
                                                     }
+                                                    size="size-8 md:size-10 [@media(max-height:520px)]:size-8"
                                                     className={fd.accountType === 'vorsorge' ? "bg-blue-100 text-blue-700 border-blue-200" : undefined}
                                                 />
                                                 <div className="flex flex-col">

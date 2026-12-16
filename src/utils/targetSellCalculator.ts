@@ -242,3 +242,81 @@ export function solveTargetSellPrice(params: {
         coveredByDividendOnly
     };
 }
+
+export function evaluateTargetSellAtPrice(params: {
+    shares: number;
+    buyPrice: number;
+    sellPrice: number;
+    currency: string;
+    rates: Record<string, number>;
+    fees: TargetSellFees;
+    annualDividendCHFNet: number;
+    annualDividendCHFGross: number;
+    includeDividend: boolean;
+    dividendYears: number;
+}): TargetSellSolution | null {
+    const {
+        shares,
+        buyPrice,
+        sellPrice,
+        currency,
+        rates,
+        fees,
+        annualDividendCHFNet,
+        annualDividendCHFGross,
+        includeDividend,
+        dividendYears
+    } = params;
+
+    if (!(shares > 0) || !(buyPrice > 0) || !(sellPrice > 0) || !Number.isFinite(sellPrice)) {
+        return null;
+    }
+
+    const buyLeg = calcTradeLegCHF({
+        side: 'buy',
+        shares,
+        price: buyPrice,
+        currency,
+        rates,
+        fees
+    });
+    const investTotalCHF = buyLeg.netCHF;
+    if (!(investTotalCHF > 0)) return null;
+
+    const sellLeg = calcTradeLegCHF({
+        side: 'sell',
+        shares,
+        price: sellPrice,
+        currency,
+        rates,
+        fees
+    });
+
+    const years = includeDividend ? Math.max(0, dividendYears) : 0;
+    const dividendsReceivedCHF = includeDividend ? Math.max(0, annualDividendCHFNet) * years : 0;
+    const dividendsGrossCHF = includeDividend ? Math.max(0, annualDividendCHFGross) * years : 0;
+
+    const totalFeesCHF = buyLeg.feesCHF + sellLeg.feesCHF;
+    const totalEndValueCHF = sellLeg.netCHF + dividendsReceivedCHF;
+    const netProfitCHF = totalEndValueCHF - investTotalCHF;
+    const actualReturnPct = investTotalCHF > 0 ? (netProfitCHF / investTotalCHF) * 100 : 0;
+    const priceGainPct = buyPrice > 0 ? ((sellPrice - buyPrice) / buyPrice) * 100 : 0;
+
+    return {
+        investTotalCHF,
+        buyVolumeCHF: buyLeg.volumeCHF,
+        buyFeesCHF: buyLeg.feesCHF,
+        sellVolumeCHF: sellLeg.volumeCHF,
+        sellFeesCHF: sellLeg.feesCHF,
+        totalFeesCHF,
+        targetSellPrice: sellPrice,
+        priceGainPct,
+        netProceedsCHF: sellLeg.netCHF,
+        dividendsReceivedCHF,
+        dividendsGrossCHF,
+        totalEndValueCHF,
+        netProfitCHF,
+        actualReturnPct,
+        coveredByDividendOnly: false
+    };
+}

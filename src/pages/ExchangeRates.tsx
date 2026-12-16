@@ -7,19 +7,44 @@ import { ShareCalculator } from '../components/ShareCalculator';
 import { InterestRateCalculator } from '../components/InterestRateCalculator';
 import { CompoundInterestProjection } from '../components/CompoundInterestProjection';
 import type { TargetSellTransferPayload } from '../utils/targetSellCalculator';
-import { ArrowLeftRight } from 'lucide-react';
+import { ArrowLeftRight, Link2, Unlink2 } from 'lucide-react';
 
 export interface CalcPairSyncEvent {
     stockId: string;
+    selectStock?: boolean;
     shares?: number;
     price?: number;
     currency?: string;
     key: number;
 }
 
+export interface LinkedSelectionEvent {
+    source: 'compound' | 'gain' | 'share' | 'interest';
+    kind: 'stock' | 'aggregate';
+    stockId?: string;
+    price?: number;
+    shares?: number;
+    currency?: string;
+    aggregatePresetId?: string;
+    aggregateLabel?: string;
+    capitalCHF?: number;
+    annualIncomeCHF?: number;
+    yieldPct?: number;
+    key: number;
+}
+
 const SCROLL_STORAGE_KEY = 'finanz_rechner_scroll_top';
+const PAIR_LINKED_STORAGE_KEY = 'finanz_rechner_pair_linked';
 
 export function ExchangeRates() {
+    const [pairLinked, setPairLinked] = useState<boolean>(() => {
+        try {
+            const saved = localStorage.getItem(PAIR_LINKED_STORAGE_KEY);
+            return saved === null ? true : saved === 'true';
+        } catch {
+            return true;
+        }
+    });
     const [transferredBudget, setTransferredBudget] = useState<{
         amount: string;
         currency: CurrencyCode;
@@ -31,6 +56,7 @@ export function ExchangeRates() {
     } | null>(null);
     const [syncGainToShare, setSyncGainToShare] = useState<CalcPairSyncEvent | null>(null);
     const [syncShareToGain, setSyncShareToGain] = useState<CalcPairSyncEvent | null>(null);
+    const [linkedSelection, setLinkedSelection] = useState<LinkedSelectionEvent | null>(null);
     const shareCalcRef = useRef<HTMLDivElement>(null);
     const gainCalcRef = useRef<HTMLDivElement>(null);
     const isRestoringScrollRef = useRef(false);
@@ -131,6 +157,13 @@ export function ExchangeRates() {
         window.setTimeout(() => setHighlightGainCalc(false), 1800);
     };
 
+    const handleTogglePairLinked = (next: boolean) => {
+        setPairLinked(next);
+        try {
+            localStorage.setItem(PAIR_LINKED_STORAGE_KEY, String(next));
+        } catch {}
+    };
+
     const handleSyncFromGain = (evt: Omit<CalcPairSyncEvent, 'key'>) => {
         setSyncGainToShare({ ...evt, key: Date.now() + Math.random() });
     };
@@ -139,8 +172,12 @@ export function ExchangeRates() {
         setSyncShareToGain({ ...evt, key: Date.now() + Math.random() });
     };
 
+    const handleEmitLinkedSelection = (evt: Omit<LinkedSelectionEvent, 'key'>) => {
+        setLinkedSelection({ ...evt, key: Date.now() + Math.random() });
+    };
+
     return (
-        <div className="p-4 md:p-6 space-y-6 bg-gradient-to-br from-background via-background to-muted/20 animate-in fade-in duration-500 overflow-x-hidden iphone-landscape-page-root">
+        <div className="p-4 md:p-6 space-y-6 bg-gradient-to-br from-background via-background to-muted/20 animate-in fade-in duration-500 overflow-x-clip iphone-landscape-page-root">
             {/* Sticky Header - Consistent Design */}
             <div className="sticky top-0 z-50 bg-background pb-4 -mt-4 -mx-4 px-4 md:-mt-6 md:-mx-6 md:px-6 iphone-landscape-portfolio-header-wrap">
                 <div className="border-b bg-card rounded-t-xl -mx-4 md:-mx-6">
@@ -156,6 +193,24 @@ export function ExchangeRates() {
                                     <p className="text-muted-foreground hidden md:block iphone-landscape-portfolio-subtitle">Wechselkurse, Gewinn-Rechner und Zinseszins</p>
                                 </div>
                             </div>
+                            <div className="flex items-center gap-2 iphone-landscape-portfolio-actions shrink-0">
+                                <button
+                                    type="button"
+                                    aria-pressed={pairLinked}
+                                    onClick={() => handleTogglePairLinked(!pairLinked)}
+                                    title={pairLinked
+                                        ? 'Alle 4 Rechner sind beim Titelwechsel gekoppelt · Multi-Auswahl und Gruppen im Zinseszins Rechner bleiben geschützt · Klicken zum Trennen'
+                                        : 'Rechner arbeiten getrennt · Klicken um alle 4 Rechner beim Titelwechsel zu koppeln'}
+                                    className={`h-8 px-3 py-0 inline-flex items-center justify-center leading-normal gap-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                                        pairLinked
+                                            ? 'bg-blue-100 dark:bg-blue-500/20 border-blue-500/60 dark:border-blue-400/70 text-blue-800 dark:text-blue-300'
+                                            : 'bg-background hover:bg-muted border-slate-300 dark:border-slate-700/80 text-muted-foreground hover:text-foreground'
+                                    }`}
+                                >
+                                    {pairLinked ? <Link2 className="size-3.5 shrink-0" /> : <Unlink2 className="size-3.5 shrink-0" />}
+                                    <span>Titel gekoppelt</span>
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -163,7 +218,11 @@ export function ExchangeRates() {
 
             <div className="space-y-6">
                 {/* Full Width for Interest Projection */}
-                <CompoundInterestProjection />
+                <CompoundInterestProjection
+                    isLinked={pairLinked}
+                    linkedSelection={linkedSelection}
+                    onEmitLinkedSelection={handleEmitLinkedSelection}
+                />
 
                 {/* Single Full-Width Free-Choice Exchange Rate Card */}
                 <CurrencyChart onTransferToShareCalc={handleTransferToShareCalc} />
@@ -178,6 +237,9 @@ export function ExchangeRates() {
                             transferredTargetBuy={transferredTargetBuy}
                             syncFromShare={syncShareToGain}
                             onSyncToShare={handleSyncFromGain}
+                            isLinked={pairLinked}
+                            linkedSelection={linkedSelection}
+                            onEmitLinkedSelection={handleEmitLinkedSelection}
                             className="h-full"
                         />
                     </div>
@@ -190,10 +252,18 @@ export function ExchangeRates() {
                             onTransferToTargetCalc={handleTransferToTargetCalc}
                             syncFromGain={syncGainToShare}
                             onSyncToGain={handleSyncFromShare}
+                            isLinked={pairLinked}
+                            linkedSelection={linkedSelection}
+                            onEmitLinkedSelection={handleEmitLinkedSelection}
                             className="h-full"
                         />
                     </div>
-                    <InterestRateCalculator className="h-full" />
+                    <InterestRateCalculator
+                        isLinked={pairLinked}
+                        linkedSelection={linkedSelection}
+                        onEmitLinkedSelection={handleEmitLinkedSelection}
+                        className="h-full"
+                    />
                 </div>
             </div>
         </div>

@@ -6,7 +6,7 @@ import { useMemo, useState, useEffect, Fragment, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, ReferenceLine, ReferenceDot } from 'recharts';
 import { useCurrencyFormatter } from '../utils/currency';
-import { Ruler, X, ArrowLeft, ArrowLeftRight, ArrowUpRight, Maximize2, Minimize2, HelpCircle, ShieldCheck, Sparkles, TriangleAlert, Sliders, RefreshCw, GitCompareArrows, Loader2, Check, Bell, BellRing, TrendingUp } from 'lucide-react';
+import { Ruler, X, ArrowLeft, ArrowLeftRight, ArrowUpRight, Maximize2, Minimize2, HelpCircle, ShieldCheck, Sparkles, TriangleAlert, Sliders, RefreshCw, GitCompareArrows, Loader2, Check, Bell, BellRing, TrendingUp, Calculator, ClipboardList, BarChart2 } from 'lucide-react';
 import { cn } from '../utils';
 import { type TimeRange, type ChartDataPoint, fetchStockHistory, fetchHistoricalDividendChartData, type HistoricalDividendChartData } from '../services/yahoo-finance';
 import { buildDividendFairValueModel, evaluateDividendFairValueAtDate, evaluateFairValueSpread, evaluateDividendEntryScore } from '../utils/dividendFairValue';
@@ -325,6 +325,10 @@ interface PriceHistoryChartProps {
     buyLimit?: number;
     priceAlerts?: StockPriceAlert[];
     onOpenPriceAlerts?: () => void;
+    onOpenBuyOrder?: () => void;
+    onOpenOrderBook?: () => void;
+    openOrderCount?: number;
+    onOpenSeasonality?: () => void;
     modelBuyPrice?: number;
     zone1Price?: number;
     fairValue?: number;
@@ -383,6 +387,10 @@ export function PriceHistoryChart({
     buyLimit,
     priceAlerts,
     onOpenPriceAlerts,
+    onOpenBuyOrder,
+    onOpenOrderBook,
+    openOrderCount,
+    onOpenSeasonality,
     modelBuyPrice,
     zone1Price,
     fairValue,
@@ -1139,6 +1147,18 @@ export function PriceHistoryChart({
         }
     }
 
+    // Im 1D-Tagesverlauf den Vortags-Schlusskurs automatisch in die Y-Achse einbeziehen,
+    // damit Eröffnungs-Gaps (z. B. tiefere Eröffnung + Intraday-Erholung bei rotem Minus zum Vortag)
+    // sofort optisch klar sichtbar sind. Schutz gegen extreme Datenfehler (> 30 % Abstand).
+    if (selectedRange === '1D' && !compareTarget && effectivePreviousClose && effectivePreviousClose > 0 && maxPrice > 0) {
+        const midPrice = (minPrice + maxPrice) / 2;
+        const relDiff = midPrice > 0 ? Math.abs(effectivePreviousClose - midPrice) / midPrice : 0;
+        if (relDiff <= 0.3) {
+            calcMin = Math.min(calcMin, effectivePreviousClose);
+            calcMax = Math.max(calcMax, effectivePreviousClose);
+        }
+    }
+
     // Smart Domain Expansion for Strategy Lines (Ø Kauf, Kauflimit, Fairer Wert, Modell-Kaufpreis):
     // On 1D (Tagesverlauf) and 1W (Wochenverlauf), keep the Y-axis tightly zoomed to the actual price range so short-term movements are clearly visible (like Yahoo Finance 1T / 5T).
     // On longer timeframes (1M+), expand domain to accommodate active strategy lines so they remain visible.
@@ -1466,6 +1486,9 @@ export function PriceHistoryChart({
         if (!compareTarget && typeof lastLivePrice === 'number' && lastLivePrice > 0) {
             pushIfVisible('livePrice', lastLivePrice);
         }
+        if (selectedRange === '1D' && !compareTarget && effectivePreviousClose && effectivePreviousClose > 0) {
+            pushIfVisible('prevClose', effectivePreviousClose);
+        }
         if (selectedRange === '1D' && showPrePost && effectiveExtendedHours?.price) {
             pushIfVisible('extended', effectiveExtendedHours.price);
         }
@@ -1528,6 +1551,7 @@ export function PriceHistoryChart({
         zone1Shown,
         effectiveFairValue,
         selectedRange,
+        effectivePreviousClose,
         showPrePost,
         effectiveExtendedHours,
         effectiveSellLimit,
@@ -2216,6 +2240,9 @@ export function PriceHistoryChart({
         }
         addIfVis(zone1Shown);
         addIfVis(effectiveFairValue);
+        if (selectedRange === '1D' && !compareTarget && effectivePreviousClose && effectivePreviousClose > 0) {
+            addIfVis(effectivePreviousClose);
+        }
         if (selectedRange === '1D' && showPrePost && effectiveExtendedHours?.price) {
             addIfVis(effectiveExtendedHours.price);
         }
@@ -2244,6 +2271,7 @@ export function PriceHistoryChart({
         zone1Shown,
         effectiveFairValue,
         selectedRange,
+        effectivePreviousClose,
         showPrePost,
         effectiveExtendedHours,
         effectiveSellLimit,
@@ -3373,38 +3401,7 @@ export function PriceHistoryChart({
                                         trigger={<HelpCircle className="size-3.5 shrink-0" />}
                                     />
                                 </div>
-                                <a
-                                    href="https://de.tradingeconomics.com/commodities"
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className={cn(
-                                        toolbarToggleClass,
-                                        "text-xs bg-amber-50 dark:bg-amber-900/15 text-amber-700 dark:text-amber-400 border-amber-300 dark:border-amber-500/40 hover:bg-amber-100 dark:hover:bg-amber-900/30"
-                                    )}
-                                    title="Rohstoffe, Krypto, Indizes & Währungen auf Trading Economics öffnen"
-                                >
-                                    <span className="text-xs font-bold leading-none">Märkte</span>
-                                    <ArrowUpRight className="size-3.5 shrink-0" />
-                                </a>
-                                {selectedRange === '1D' && onTogglePrePost && (
-                                    <button
-                                        type="button"
-                                        onClick={onTogglePrePost}
-                                        className={cn(
-                                            toolbarToggleClass,
-                                            showPrePost
-                                                ? "bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border-indigo-400 dark:border-indigo-400/60 hover:bg-indigo-100 dark:hover:bg-indigo-500/25"
-                                                : "bg-transparent text-muted-foreground border-slate-300/80 dark:border-slate-600/60 hover:bg-indigo-500/10 hover:text-indigo-600 dark:hover:text-indigo-300 hover:border-indigo-500/40"
-                                        )}
-                                        title="Vor- und nachbörsliche Kurse (Pre-Market / After-Hours) im 1D-Chart ein-/ausblenden"
-                                    >
-                                        <span className="text-xs font-bold leading-none">
-                                            <span className="hidden sm:inline">Vor- / Nachbörse</span>
-                                            <span className="sm:hidden">Vor / Nach</span>
-                                        </span>
-                                    </button>
-                                )}
-                                {isFullscreen && onOpenPriceAlerts && (() => {
+                                {onOpenPriceAlerts && (() => {
                                     const triggeredAlert = effectivePriceAlerts.find(a => a.triggered);
                                     const alertCount = effectivePriceAlerts.length;
                                     return (
@@ -3422,7 +3419,7 @@ export function PriceHistoryChart({
                                                         ? "bg-sky-500/15 hover:bg-sky-500/25 text-sky-600 dark:text-sky-400 border-sky-500/45"
                                                         : "bg-sky-50 dark:bg-sky-900/15 hover:bg-sky-100 dark:hover:bg-sky-900/30 text-sky-700 dark:text-sky-400 border-sky-300 dark:border-sky-500/40"
                                             )}
-                                            title="Kursalarm direkt aus dem Vollbild-Chart setzen oder bearbeiten"
+                                            title="Kursalarm setzen oder bearbeiten"
                                         >
                                             {triggeredAlert ? <BellRing className="size-3.5 shrink-0 animate-bounce" /> : <Bell className="size-3.5 shrink-0" />}
                                             <span className="text-xs font-bold leading-none">Alarm</span>
@@ -3437,6 +3434,71 @@ export function PriceHistoryChart({
                                         </button>
                                     );
                                 })()}
+                                {onOpenOrderBook && (
+                                    <button
+                                        type="button"
+                                        onClick={onOpenOrderBook}
+                                        className={cn(
+                                            toolbarToggleClass,
+                                            "text-xs bg-amber-50 dark:bg-amber-500/15 hover:bg-amber-100 dark:hover:bg-amber-500/25 text-amber-700 dark:text-amber-400 border-amber-300 dark:border-amber-500/45"
+                                        )}
+                                        title="Auftragsbuch öffnen"
+                                    >
+                                        <ClipboardList className="size-3.5 shrink-0" />
+                                        <span className="text-xs font-bold leading-normal">Auftragsbuch</span>
+                                        {typeof openOrderCount === 'number' && openOrderCount > 0 && (
+                                            <span className="px-1.5 py-0.5 rounded-full text-xs font-bold leading-none tabular-nums bg-amber-500/20 text-amber-700 dark:text-amber-300">
+                                                {openOrderCount}
+                                            </span>
+                                        )}
+                                    </button>
+                                )}
+                                {onOpenBuyOrder && (
+                                    <button
+                                        type="button"
+                                        onClick={onOpenBuyOrder}
+                                        className={cn(
+                                            toolbarToggleClass,
+                                            "text-xs bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-400 border-emerald-300 dark:border-emerald-500/45"
+                                        )}
+                                        title="Kauf-Auftrag öffnen"
+                                    >
+                                        <Calculator className="size-3.5 shrink-0" />
+                                        <span className="text-xs font-bold leading-normal">Kauf-Auftrag</span>
+                                    </button>
+                                )}
+                                {onOpenSeasonality && (
+                                    <button
+                                        type="button"
+                                        onClick={onOpenSeasonality}
+                                        className={cn(
+                                            toolbarToggleClass,
+                                            "text-xs bg-violet-50 dark:bg-violet-500/15 hover:bg-violet-100 dark:hover:bg-violet-500/25 text-violet-700 dark:text-violet-400 border-violet-300 dark:border-violet-500/45"
+                                        )}
+                                        title="Saisonalitätsanalyse öffnen"
+                                    >
+                                        <BarChart2 className="size-3.5 shrink-0" />
+                                        <span className="text-xs font-bold leading-normal">Saisonalität</span>
+                                    </button>
+                                )}
+                                {selectedRange === '1D' && onTogglePrePost && (
+                                    <button
+                                        type="button"
+                                        onClick={onTogglePrePost}
+                                        className={cn(
+                                            toolbarToggleClass,
+                                            showPrePost
+                                                ? "bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border-indigo-400 dark:border-indigo-400/60 hover:bg-indigo-100 dark:hover:bg-indigo-500/25"
+                                                : "bg-transparent text-muted-foreground border-slate-300/80 dark:border-slate-600/60 hover:bg-indigo-500/10 hover:text-indigo-600 dark:hover:text-indigo-300 hover:border-indigo-500/40"
+                                        )}
+                                        title="Vor- und nachbörsliche Kurse im 1D-Chart ein- / ausblenden"
+                                    >
+                                        <span className="text-xs font-bold leading-none">
+                                            <span className="hidden sm:inline">Vor- / Nachbörse</span>
+                                            <span className="sm:hidden">Vor / Nach</span>
+                                        </span>
+                                    </button>
+                                )}
                             </div>
 
                             {/* Messfeld im Vollbild direkt rechts neben Sicherheit A (bricht bei kleinem Fenster automatisch um) */}
@@ -4875,6 +4937,41 @@ export function PriceHistoryChart({
                                 />
                                 );
                             })()}
+
+                            {/* 5a. Vortags-Schlusskurs Referenzlinie (1D, damit Eröffnungs-Gaps sofort sichtbar sind) */}
+                            {selectedRange === '1D' && !isCompareActive && effectivePreviousClose && effectivePreviousClose > 0 && effectivePreviousClose >= domainMin && effectivePreviousClose <= domainMax && (
+                                <ReferenceLine
+                                    y={effectivePreviousClose}
+                                    stroke="#94a3b8"
+                                    strokeWidth={1.35}
+                                    strokeDasharray="5 4"
+                                    strokeOpacity={0.85}
+                                    label={(props: any) => {
+                                        const { viewBox } = props || {};
+                                        if (!viewBox) return <g />;
+                                        const { x, y, width } = viewBox;
+                                        const rightEdge = x + width - 16;
+                                        const yOffset = rightLabelYOffsets.get('prevClose') ?? -5;
+                                        return (
+                                            <g className="select-none pointer-events-none">
+                                                <text
+                                                    x={rightEdge}
+                                                    y={y + yOffset}
+                                                    textAnchor="end"
+                                                    fill="#cbd5e1"
+                                                    stroke="#080d1a"
+                                                    strokeWidth={3}
+                                                    paintOrder="stroke fill"
+                                                    fontSize={12}
+                                                    fontWeight={700}
+                                                >
+                                                    Vortag · {formatCurrency(effectivePreviousClose, displayCurrency, false)}
+                                                </text>
+                                            </g>
+                                        );
+                                    }}
+                                />
+                            )}
 
                             {/* 5. Vorbörse / Nachbörse Referenzlinie (1D wenn Vor-/Nachbörse aktiv) */}
                             {selectedRange === '1D' && showPrePost && effectiveExtendedHours && effectiveExtendedHours.price && effectiveExtendedHours.price >= domainMin && effectiveExtendedHours.price <= domainMax && (

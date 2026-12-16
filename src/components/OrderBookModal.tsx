@@ -5,7 +5,7 @@ import { X, Search, Trash2, ClipboardList, CheckCircle2, Clock, AlertCircle, Cal
 import { usePortfolio } from '../context/PortfolioContext';
 import { useExchangeRates } from '../context/ExchangeRateContext';
 import { convertToCHF } from '../utils/currency';
-import { calculateOrderFeesCHF } from '../utils/brokerFees';
+import { calculateOrderFeesCHF, BROKER_FEE_PRESETS } from '../utils/brokerFees';
 import { isSpotCryptoSymbol } from '../utils/market';
 import { Logo } from './Logo';
 import { ExecuteOrderModal } from './ExecuteOrderModal';
@@ -49,7 +49,7 @@ interface OrderBookModalProps {
 
 export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFilter }: OrderBookModalProps) {
     const navigate = useNavigate();
-    const { orderBook, updateOrderBookEntry, deleteOrderBookEntry, clearOrderBook, executeOrderBookEntry, stocks } = usePortfolio();
+    const { orderBook, updateOrderBookEntry, deleteOrderBookEntry, clearOrderBook, executeOrderBookEntry, stocks, positions, simulatorState } = usePortfolio();
     const { rates } = useExchangeRates();
     const [filter, setFilter] = useState<'all' | 'open' | 'executed' | 'expired'>(initialFilter || 'all');
     const [searchTerm, setSearchTerm] = useState('');
@@ -60,6 +60,26 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
     const [reactivateShares, setReactivateShares] = useState('');
     const [reactivateLimit, setReactivateLimit] = useState('');
     const [reactivateValidUntil, setReactivateValidUntil] = useState('');
+    const [reactivateBroker, setReactivateBroker] = useState('');
+    const [reactivateTranche, setReactivateTranche] = useState<'' | 1 | 2 | 3>('');
+
+    const brokerOptions = useMemo(() => {
+        const set = new Set<string>();
+        for (const p of BROKER_FEE_PRESETS) {
+            set.add(p.name);
+        }
+        for (const pos of positions) {
+            if (pos.broker && pos.broker.trim()) set.add(pos.broker.trim());
+        }
+        for (const o of orderBook || []) {
+            if (o.broker && o.broker.trim()) set.add(o.broker.trim());
+            if (o.executedBroker && o.executedBroker.trim()) set.add(o.executedBroker.trim());
+        }
+        if (simulatorState?.simBroker && simulatorState.simBroker.trim()) {
+            set.add(simulatorState.simBroker.trim());
+        }
+        return Array.from(set).sort((a, b) => a.localeCompare(b, 'de'));
+    }, [positions, orderBook, simulatorState?.simBroker]);
 
     useEffect(() => {
         if (isOpen) {
@@ -76,6 +96,8 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
             : '';
         setReactivateLimit(cleanLimit);
         setReactivateValidUntil(keepCurrentDate ? (order.validUntil || '') : getQuickValidUntil('weekend'));
+        setReactivateBroker((order.executedBroker || order.broker || '').trim());
+        setReactivateTranche(order.tranche || '');
     };
 
     const handleSaveReactivate = (order: OrderBookEntry) => {
@@ -104,15 +126,33 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
                 : (order.currency && order.currency !== 'CHF')
                     ? 0.15
                     : 0.075;
-        const recomputedFees = calculateOrderFeesCHF(newVolumeCHF, {
-            broker: order.executedBroker || order.broker,
-            feesConfig: order.feesConfig,
-            isCrypto: orderIsCrypto,
-            defaultStampDuty: defaultStamp
-        });
-        const feesCHF = recomputedFees
-            ? recomputedFees.totalFeesCHF
-            : (Number.isFinite(order.totalFeesCHF) ? order.totalFeesCHF : 0);
+        const prevBroker = (order.executedBroker || order.broker || '').trim();
+        const nextBroker = reactivateBroker.trim();
+        const brokerChanged = prevBroker.toLowerCase() !== nextBroker.toLowerCase();
+
+        let feesCHF = Number.isFinite(order.totalFeesCHF) ? order.totalFeesCHF : 0;
+        let nextFeesConfig = order.feesConfig;
+        if (brokerChanged && !nextBroker) {
+            feesCHF = 0;
+            nextFeesConfig = undefined;
+        } else {
+            const recomputedFees = calculateOrderFeesCHF(newVolumeCHF, {
+                broker: nextBroker || undefined,
+                feesConfig: order.feesConfig,
+                isCrypto: orderIsCrypto,
+                defaultStampDuty: defaultStamp,
+                forceBrokerPreset: brokerChanged && Boolean(nextBroker)
+            });
+            if (recomputedFees) {
+                feesCHF = recomputedFees.totalFeesCHF;
+                if (recomputedFees.feesConfig) {
+                    nextFeesConfig = {
+                        ...(brokerChanged ? {} : order.feesConfig),
+                        ...recomputedFees.feesConfig
+                    };
+                }
+            }
+        }
         const newTotalCHF = order.mode === 'buy'
             ? newVolumeCHF + feesCHF
             : Math.max(0, newVolumeCHF - feesCHF);
@@ -122,15 +162,13 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
             shares: parsedShares,
             limitPrice: parsedLimit,
             validUntil: reactivateValidUntil,
+            broker: nextBroker || undefined,
+            executedBroker: undefined,
+            tranche: reactivateTranche || undefined,
             volumeNative: Number(newVolumeNative.toFixed(2)),
             volumeCHF: Number(newVolumeCHF.toFixed(2)),
             totalFeesCHF: Number(feesCHF.toFixed(2)),
-            ...(recomputedFees?.feesConfig ? {
-                feesConfig: {
-                    ...order.feesConfig,
-                    ...recomputedFees.feesConfig
-                }
-            } : {}),
+            feesConfig: nextFeesConfig,
             totalInvestOrProceedsCHF: Number(newTotalCHF.toFixed(2)),
             executedAt: undefined,
             executedPrice: undefined,
@@ -222,6 +260,34 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
         });
     }, [enrichedOrders, filter, searchTerm]);
 
+    // Gleicher Titel + gleicher Modus (Kauf oder Verkauf) mit mehreren Tranchen in EINER Kachel bündeln
+    const groupedOrderCards = useMemo(() => {
+        const groups = new Map<string, typeof filteredOrders>();
+        for (const order of filteredOrders) {
+            const stockKey = (order.stockSymbol || order.stockId || order.stockName || order.id).trim().toLowerCase();
+            const key = `${stockKey}::${order.mode}`;
+            const existing = groups.get(key);
+            if (existing) {
+                existing.push(order);
+            } else {
+                groups.set(key, [order]);
+            }
+        }
+        return Array.from(groups.entries()).map(([key, items]) => {
+            if (items.length <= 1) {
+                return { key, items };
+            }
+            const sorted = [...items].sort((a, b) => {
+                const ta = a.tranche ?? 99;
+                const tb = b.tranche ?? 99;
+                if (ta !== tb) return ta - tb;
+                if (a.mode === 'buy') return b.limitPrice - a.limitPrice;
+                return a.limitPrice - b.limitPrice;
+            });
+            return { key, items: sorted };
+        });
+    }, [filteredOrders]);
+
     if (!isOpen) return null;
 
     const fmtMoney = (val: number | undefined, curr: string) => {
@@ -257,11 +323,450 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
         }
     };
 
-    if (!isOpen) return null;
+    const getTrancheBadgeClass = (trancheNum: number) => {
+        if (trancheNum === 1) return 'bg-sky-500/15 text-sky-600 dark:text-sky-300 border-sky-500/35';
+        if (trancheNum === 2) return 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border-indigo-500/35';
+        return 'bg-violet-500/15 text-violet-600 dark:text-violet-300 border-violet-500/35';
+    };
+
+    const renderEditForm = (order: (typeof enrichedOrders)[number], isExpired: boolean) => {
+        const liveLimit = Number(reactivateLimit.replace(',', '.'));
+        const liveGap = order.currentPrice > 0 && Number.isFinite(liveLimit) && liveLimit > 0
+            ? (order.mode === 'buy'
+                ? ((order.currentPrice - liveLimit) / liveLimit) * 100
+                : ((liveLimit - order.currentPrice) / liveLimit) * 100)
+            : null;
+        return (
+            <div className="p-3 rounded-xl border border-amber-500/40 bg-amber-500/8 space-y-2.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-xs font-bold text-amber-500 dark:text-amber-400 flex items-center gap-1.5">
+                            {isExpired ? (
+                                <>
+                                    <RotateCcw className="size-3.5 shrink-0" />
+                                    Auftrag reaktivieren
+                                </>
+                            ) : (
+                                <>
+                                    <Pencil className="size-3.5 shrink-0" />
+                                    Auftrag bearbeiten · Menge, Limit, Broker &amp; Tranche
+                                </>
+                            )}
+                        </span>
+                        {order.currentPrice > 0 && (
+                            <span className="h-6 px-2 py-0 inline-flex items-center gap-1.5 leading-none rounded-md bg-background/80 border border-border text-xs font-mono tabular-nums text-foreground">
+                                <span className="text-muted-foreground font-sans">Aktuell:</span>
+                                <strong>{fmtMoney(order.currentPrice, order.currency)}</strong>
+                                {liveGap !== null && (
+                                    <span className={cn("font-bold", liveGap <= 0 ? "text-emerald-400" : "text-red-400")}>
+                                        · Gap {liveGap > 0 ? '+' : ''}{liveGap.toFixed(1)}%
+                                    </span>
+                                )}
+                            </span>
+                        )}
+                    </div>
+                    <div className="flex items-center gap-1 flex-wrap">
+                        {([
+                            { id: 'weekend', label: 'Wochenende' },
+                            { id: '7d', label: '+7 T.' },
+                            { id: '14d', label: '+14 T.' },
+                            { id: '30d', label: '+30 T.' },
+                            { id: 'ultimo', label: 'Ultimo' },
+                            { id: 'unlimited', label: 'Unbefristet' }
+                        ] as const).map(p => {
+                            const presetVal = getQuickValidUntil(p.id);
+                            const isActive = reactivateValidUntil === presetVal;
+                            return (
+                                <button
+                                    key={p.id}
+                                    type="button"
+                                    onClick={() => setReactivateValidUntil(presetVal)}
+                                    className={cn(
+                                        "h-6 px-2 py-0 inline-flex items-center justify-center leading-normal rounded border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap",
+                                        isActive
+                                            ? "border-amber-500/60 bg-amber-500/20 text-amber-500 dark:text-amber-300 font-semibold"
+                                            : "border-border bg-background/80 hover:bg-muted text-muted-foreground hover:text-foreground"
+                                    )}
+                                >
+                                    {p.label}
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+                    <div className="sm:col-span-4 space-y-1">
+                        <label className="text-xs font-medium text-muted-foreground block">Stückzahl</label>
+                        <input
+                            type="number"
+                            min="0.0001"
+                            step="any"
+                            value={reactivateShares}
+                            onChange={(e) => setReactivateShares(e.target.value)}
+                            className="w-full h-8 px-2.5 py-0 rounded-lg border border-input bg-background text-foreground text-xs font-mono tabular-nums"
+                        />
+                    </div>
+                    <div className="sm:col-span-4 space-y-1">
+                        <label className="text-xs font-medium text-muted-foreground block">Limit {order.currency}</label>
+                        <input
+                            type="number"
+                            min="0.0001"
+                            step="any"
+                            value={reactivateLimit}
+                            onChange={(e) => setReactivateLimit(e.target.value)}
+                            className="w-full h-8 px-2.5 py-0 rounded-lg border border-input bg-background text-foreground text-xs font-mono tabular-nums"
+                        />
+                    </div>
+                    <div className="sm:col-span-4 space-y-1">
+                        <label className="text-xs font-medium text-muted-foreground block">
+                            {reactivateValidUntil ? 'Gültig bis' : 'Gültigkeit · Unbefristet'}
+                        </label>
+                        <input
+                            type="date"
+                            value={reactivateValidUntil}
+                            onChange={(e) => setReactivateValidUntil(e.target.value)}
+                            className="w-full h-8 px-2.5 py-0 rounded-lg border border-input bg-background text-foreground text-xs font-mono"
+                        />
+                    </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+                    <div className="sm:col-span-4 space-y-1">
+                        <label className="text-xs font-medium text-muted-foreground block">Broker / Bank · Gebühren automatisch</label>
+                        <select
+                            value={reactivateBroker}
+                            onChange={(e) => setReactivateBroker(e.target.value)}
+                            className="w-full h-8 px-2.5 py-0 rounded-lg border border-input bg-background text-foreground text-xs font-medium cursor-pointer"
+                        >
+                            <option value="">Ohne Broker · 0.00 CHF</option>
+                            {brokerOptions.map(b => (
+                                <option key={b} value={b}>{b}</option>
+                            ))}
+                        </select>
+                    </div>
+                    <div className="sm:col-span-5 space-y-1">
+                        <label className="text-xs font-medium text-muted-foreground block">Tranche</label>
+                        <div className="grid grid-cols-4 gap-1">
+                            {([
+                                { val: '' as const, label: 'Keine' },
+                                { val: 1 as const, label: '1. Tr.' },
+                                { val: 2 as const, label: '2. Tr.' },
+                                { val: 3 as const, label: '3. Tr.' }
+                            ]).map(opt => (
+                                <button
+                                    key={opt.label}
+                                    type="button"
+                                    onClick={() => setReactivateTranche(opt.val)}
+                                    className={cn(
+                                        "h-8 px-1.5 py-0 inline-flex items-center justify-center leading-normal rounded-lg border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap",
+                                        reactivateTranche === opt.val
+                                            ? "border-indigo-500/60 bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 font-semibold"
+                                            : "border-input bg-background hover:bg-muted text-muted-foreground hover:text-foreground"
+                                    )}
+                                >
+                                    {opt.label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                    <div className="sm:col-span-3 flex items-center gap-1.5">
+                        <button
+                            type="button"
+                            onClick={() => handleSaveReactivate(order)}
+                            disabled={!reactivateShares || !reactivateLimit}
+                            className="flex-1 h-8 px-3 py-0 inline-flex items-center justify-center gap-1 leading-normal rounded-lg bg-amber-500 hover:bg-amber-600 disabled:opacity-45 text-slate-950 font-bold text-xs transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                            {isExpired ? <RotateCcw className="size-3.5 shrink-0" /> : <Check className="size-3.5 shrink-0" />}
+                            <span>{isExpired ? 'Aktivieren' : 'Speichern'}</span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setReactivatingOrderId(null)}
+                            className="h-8 px-2.5 py-0 inline-flex items-center justify-center leading-none rounded-lg border border-border bg-background hover:bg-muted text-xs font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                        >
+                            Abbrechen
+                        </button>
+                    </div>
+                </div>
+            </div>
+        );
+    };
+
+    const renderOrderDetails = (order: (typeof enrichedOrders)[number], compactInGroup = false) => {
+        const isBuy = order.mode === 'buy';
+        const isBookedExecuted = order.status === 'executed';
+        const isExecuted = order.effectiveStatus === 'executed';
+        const isExpired = order.effectiveStatus === 'expired';
+        const isOpen = order.effectiveStatus === 'open';
+
+        return (
+            <>
+                {isExecuted && (
+                    <div className="flex flex-wrap items-center justify-between gap-2.5 p-2.5 sm:p-3 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-xs text-emerald-700 dark:text-emerald-200">
+                        <div className="flex items-center gap-2">
+                            <CheckCircle2 className="size-4 text-emerald-500 dark:text-emerald-400 shrink-0" />
+                            <span>
+                                {isBookedExecuted ? (
+                                    <>
+                                        <strong>Auftrag ausgeführt</strong> · Verbucht zu <strong>{fmtMoney(order.executedPrice || order.limitPrice, order.currency)}</strong>
+                                        {order.executedAt && <span className="ml-1 text-emerald-600 dark:text-emerald-300">· Am {formatDate(order.executedAt)}</span>}
+                                    </>
+                                ) : (
+                                    <>
+                                        <strong>Meldung:</strong> Limite von <strong>{fmtMoney(order.limitPrice, order.currency)}</strong> erreicht
+                                        {order.currentPrice > 0 && (
+                                            <span className="ml-1.5 text-emerald-600 dark:text-emerald-300">
+                                                · Aktuell {fmtMoney(order.currentPrice, order.currency)}
+                                                {isBuy && order.dayLow !== undefined && order.dayLow < order.currentPrice ? ` · Tagestief ${fmtMoney(order.dayLow, order.currency)}` : ''}
+                                                {!isBuy && order.dayHigh !== undefined && order.dayHigh > order.currentPrice ? ` · Tageshoch ${fmtMoney(order.dayHigh, order.currency)}` : ''}
+                                            </span>
+                                        )}
+                                    </>
+                                )}
+                            </span>
+                        </div>
+
+                        {!isBookedExecuted ? (
+                            <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                                <button
+                                    type="button"
+                                    onClick={() => reactivatingOrderId === order.id ? setReactivatingOrderId(null) : openReactivateForm(order, true)}
+                                    className="h-8 px-3 py-0 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-600 dark:text-amber-300 border border-amber-500/40 font-semibold inline-flex items-center gap-1.5 leading-normal transition-colors cursor-pointer whitespace-nowrap"
+                                    title="Limite neu beurteilen und anpassen, z. B. bei weiter laufendem Trend nachziehen"
+                                >
+                                    <Pencil className="size-3.5 shrink-0" />
+                                    <span>Limite anpassen</span>
+                                </button>
+                                <button
+                                    onClick={() => handleExecuteClick(order)}
+                                    className="h-8 px-3 py-0 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold inline-flex items-center gap-1.5 leading-normal shadow-xs transition-all active:scale-95 cursor-pointer whitespace-nowrap"
+                                >
+                                    {executedSuccessId === order.id ? (
+                                        <>
+                                            <Check className="size-3.5 shrink-0" />
+                                            <span>Ins Depot gebucht</span>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Rocket className="size-3.5 shrink-0" />
+                                            <span>Ins Depot übernehmen</span>
+                                        </>
+                                    )}
+                                </button>
+                            </div>
+                        ) : (
+                            <button
+                                type="button"
+                                onClick={() => handleExecuteClick(order)}
+                                className="text-xs text-emerald-600 dark:text-emerald-300 font-semibold flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 transition-colors cursor-pointer"
+                                title="Buchungsdaten & Broker ansehen oder anpassen"
+                            >
+                                <Check className="size-3 text-emerald-500 dark:text-emerald-400" />
+                                <span>Bereits im Depot verbucht{order.executedBroker ? ` · ${order.executedBroker}` : ''}</span>
+                            </button>
+                        )}
+                    </div>
+                )}
+
+                {isExpired && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 p-2 sm:p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-xs text-rose-500 dark:text-rose-300">
+                        <div className="flex items-center gap-2 min-w-0">
+                            <AlertCircle className="size-4 text-rose-400 shrink-0" />
+                            <span className="leading-snug">
+                                <strong>Abgelaufen am {formatDate(order.validUntil)}</strong> · Limite {fmtMoney(order.limitPrice, order.currency)} nicht erreicht.
+                            </span>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => reactivatingOrderId === order.id ? setReactivatingOrderId(null) : openReactivateForm(order)}
+                            className="h-7 px-3 py-0 inline-flex items-center justify-center gap-1.5 leading-none rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-500 dark:text-amber-300 border border-amber-500/40 font-semibold text-xs transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                            title="Auftrag mit neuer Stückzahl, neuem Limit und neuem Gültigkeitsdatum reaktivieren"
+                        >
+                            <RotateCcw className="size-3.5 shrink-0" />
+                            <span>Reaktivieren</span>
+                        </button>
+                    </div>
+                )}
+
+                {reactivatingOrderId === order.id && renderEditForm(order, isExpired)}
+
+                {!compactInGroup && isOpen && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 py-1.5 border-b border-border/30 text-xs">
+                        <div className="flex items-center gap-2 text-foreground flex-wrap">
+                            <Clock className="size-3.5 text-amber-400 shrink-0" />
+                            <span>
+                                <strong>Limit:</strong> {fmtMoney(order.limitPrice, order.currency)}
+                                {order.currentPrice > 0 ? (
+                                    <>
+                                        <span className="text-muted-foreground mx-1.5">•</span>
+                                        <span className="text-muted-foreground">Aktuell:</span> <strong>{fmtMoney(order.currentPrice, order.currency)}</strong>
+                                    </>
+                                ) : (
+                                    <span className="text-muted-foreground ml-1.5">· Wartet auf Kurssignal</span>
+                                )}
+                            </span>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => reactivatingOrderId === order.id ? setReactivatingOrderId(null) : openReactivateForm(order, true)}
+                            title="Gültigkeitsdatum, Limit, Broker oder Stückzahl bearbeiten"
+                            className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground font-medium shrink-0 transition-colors cursor-pointer"
+                        >
+                            <Calendar className="size-3.5" />
+                            <span>
+                                {order.validUntil ? (
+                                    <>Gültig bis: <strong className="text-foreground underline decoration-dotted underline-offset-2">{formatDate(order.validUntil)}</strong></>
+                                ) : (
+                                    <strong className="text-foreground underline decoration-dotted underline-offset-2">Unbefristet · bis Limite</strong>
+                                )}
+                            </span>
+                            <Pencil className="size-3 opacity-70" />
+                        </button>
+                    </div>
+                )}
+
+                <div className={cn(
+                    "grid grid-cols-2 sm:grid-cols-4 text-xs",
+                    compactInGroup ? "gap-1.5 sm:gap-2.5" : "gap-1.5 sm:gap-3 max-lg:landscape:gap-2"
+                )}>
+                    <div className={cn(
+                        "min-w-0 rounded-lg bg-muted/40 border border-border/70 flex flex-col justify-between",
+                        compactInGroup ? "p-2" : "p-2 sm:p-2.5 max-lg:landscape:p-1.5"
+                    )}>
+                        <div className="text-xs uppercase font-semibold text-muted-foreground tracking-wide mb-0.5">
+                            {order.status === 'executed' ? 'Ausführung' : 'Menge & Limite'}
+                        </div>
+                        <div className="font-mono font-bold text-xs sm:text-sm max-lg:landscape:text-xs text-foreground break-words tabular-nums">
+                            {order.executedShares || order.shares} Stk. à {fmtMoney(order.executedPrice || order.limitPrice, order.currency)}
+                        </div>
+                        {order.status === 'executed' && order.executedPrice && order.executedPrice !== order.limitPrice && (
+                            <div className="text-xs text-muted-foreground mt-0.5">
+                                Limit war {fmtMoney(order.limitPrice, order.currency)}
+                            </div>
+                        )}
+                    </div>
+                    <div className={cn(
+                        "min-w-0 rounded-lg bg-muted/40 border border-border/70 flex flex-col justify-between",
+                        compactInGroup ? "p-2" : "p-2 sm:p-2.5 max-lg:landscape:p-1.5"
+                    )}>
+                        <div className="text-xs uppercase font-semibold text-muted-foreground tracking-wide mb-0.5">Auftragsvolumen</div>
+                        <div className="font-mono font-bold text-xs sm:text-sm max-lg:landscape:text-xs text-foreground break-words tabular-nums">
+                            {fmtMoney(order.status === 'executed' && order.executedPrice ? ((order.executedShares || order.shares) * order.executedPrice) : order.volumeNative, order.currency)}
+                        </div>
+                        {order.currency !== 'CHF' && (
+                            <div className="text-xs text-muted-foreground mt-0.5 font-medium tabular-nums">
+                                ≈ {fmtMoney(order.status === 'executed' && order.executedTotalCHF ? order.executedTotalCHF : order.volumeCHF, 'CHF')}
+                            </div>
+                        )}
+                    </div>
+                    <div className={cn(
+                        "min-w-0 rounded-lg bg-muted/40 border border-border/70 flex flex-col justify-between",
+                        compactInGroup ? "p-2" : "p-2 sm:p-2.5 max-lg:landscape:p-1.5"
+                    )}>
+                        <div className="text-xs uppercase font-semibold text-muted-foreground tracking-wide mb-0.5">Gebühren CHF</div>
+                        <div className="font-mono font-bold text-xs sm:text-sm max-lg:landscape:text-xs text-foreground tabular-nums">
+                            {fmtMoney(order.totalFeesCHF, 'CHF')}
+                        </div>
+                    </div>
+                    <div className={cn(
+                        "min-w-0 rounded-lg bg-primary/10 border border-primary/30 flex flex-col justify-between",
+                        compactInGroup ? "p-2" : "p-2 sm:p-2.5 max-lg:landscape:p-1.5"
+                    )}>
+                        <div className="text-xs uppercase font-semibold text-primary tracking-wide mb-0.5">
+                            {isBuy ? 'Investition Total' : 'Erlös Total'}
+                        </div>
+                        <div className="font-mono font-bold text-xs sm:text-base max-lg:landscape:text-sm text-foreground tabular-nums">
+                            {fmtMoney(order.status === 'executed' && order.executedTotalCHF ? order.executedTotalCHF : order.totalInvestOrProceedsCHF, 'CHF')}
+                        </div>
+                    </div>
+                </div>
+
+                <div className={cn(
+                    "flex flex-wrap items-center justify-between gap-2 border-t border-border/40 text-xs",
+                    compactInGroup ? "pt-2" : "pt-2 sm:pt-2.5 max-lg:landscape:pt-1.5"
+                )}>
+                    <div className="flex items-center gap-3 text-muted-foreground text-xs">
+                        <span>Erstellt: {formatDate(order.createdAt)}</span>
+                        {order.status === 'executed' && order.executedAt && (
+                            <span className="text-emerald-400 font-semibold">
+                                • Ausgeführt am: {formatDate(order.executedAt)}
+                            </span>
+                        )}
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                        {onLoadIntoSimulator && (
+                            <button
+                                onClick={() => {
+                                    onLoadIntoSimulator(order);
+                                    onClose();
+                                }}
+                                className="h-8 px-2.5 py-0 rounded-lg bg-muted hover:bg-muted/80 text-foreground font-medium inline-flex items-center justify-center gap-1.5 leading-normal transition-colors border border-border/60 text-xs whitespace-nowrap cursor-pointer"
+                                title="In den Simulator laden"
+                            >
+                                <ArrowDownToLine className="size-3.5 text-blue-400 shrink-0" />
+                                <span>In Simulator laden</span>
+                            </button>
+                        )}
+
+                        {order.status !== 'executed' && !isExpired && (
+                            <button
+                                type="button"
+                                onClick={() => reactivatingOrderId === order.id ? setReactivatingOrderId(null) : openReactivateForm(order, true)}
+                                className="h-8 px-2.5 py-0 rounded-lg bg-muted hover:bg-muted/80 text-foreground border border-border/60 font-medium inline-flex items-center justify-center gap-1.5 leading-normal transition-colors text-xs whitespace-nowrap cursor-pointer"
+                                title="Gültigkeitsdatum, Limit, Broker, Tranche oder Stückzahl anpassen"
+                            >
+                                <Pencil className="size-3.5 text-amber-400 shrink-0" />
+                                <span>Bearbeiten</span>
+                            </button>
+                        )}
+
+                        {order.status !== 'executed' && (
+                            <button
+                                onClick={() => handleExecuteClick(order)}
+                                className="h-8 px-2.5 py-0 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-500 dark:text-emerald-400 border border-emerald-500/30 font-medium inline-flex items-center justify-center gap-1.5 leading-normal transition-colors text-xs whitespace-nowrap cursor-pointer"
+                                title="Manuell als ausgeführt ins Depot buchen"
+                            >
+                                <Check className="size-3.5 shrink-0" />
+                                <span>Jetzt ausführen</span>
+                            </button>
+                        )}
+
+                        {confirmDeleteId === order.id ? (
+                            <div className="flex items-center gap-1.5">
+                                <button
+                                    onClick={() => {
+                                        deleteOrderBookEntry(order.id);
+                                        setConfirmDeleteId(null);
+                                    }}
+                                    className="h-8 px-2.5 py-0 inline-flex items-center justify-center leading-normal rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition-colors cursor-pointer"
+                                >
+                                    Ja, löschen
+                                </button>
+                                <button
+                                    onClick={() => setConfirmDeleteId(null)}
+                                    className="h-8 px-2.5 py-0 inline-flex items-center justify-center leading-normal rounded-lg bg-muted hover:bg-muted/80 text-muted-foreground text-xs transition-colors cursor-pointer"
+                                >
+                                    Abbrechen
+                                </button>
+                            </div>
+                        ) : (
+                            <button
+                                onClick={() => setConfirmDeleteId(order.id)}
+                                className="h-8 w-8 inline-flex items-center justify-center rounded-lg hover:bg-rose-500/10 text-muted-foreground hover:text-rose-400 transition-colors cursor-pointer"
+                                title="Auftrag entfernen"
+                            >
+                                <Trash2 className="size-4" />
+                            </button>
+                        )}
+                    </div>
+                </div>
+            </>
+        );
+    };
 
     return createPortal(
         <div
-            className="fixed inset-0 bg-black/75 backdrop-blur-xs z-[2000] flex items-center justify-center pt-[max(env(safe-area-inset-top,0px),3.5rem)] pb-[max(env(safe-area-inset-bottom,0px),0.75rem)] pl-[max(env(safe-area-inset-left,0px),0.375rem)] pr-[max(env(safe-area-inset-right,0px),0.375rem)] max-lg:landscape:pt-1.5 max-lg:landscape:pb-[max(env(safe-area-inset-bottom,0px),0.35rem)] max-lg:landscape:pl-[max(env(safe-area-inset-left,0px),0.5rem)] max-lg:landscape:pr-[max(env(safe-area-inset-right,0px),0.5rem)] lg:p-6 overflow-hidden overscroll-none animate-in fade-in duration-150"
+            className="fixed inset-0 bg-black/75 backdrop-blur-xs z-[100000] flex items-center justify-center pt-[max(env(safe-area-inset-top,0px),3.5rem)] pb-[max(env(safe-area-inset-bottom,0px),0.75rem)] pl-[max(env(safe-area-inset-left,0px),0.375rem)] pr-[max(env(safe-area-inset-right,0px),0.375rem)] max-lg:landscape:pt-1.5 max-lg:landscape:pb-[max(env(safe-area-inset-bottom,0px),0.35rem)] max-lg:landscape:pl-[max(env(safe-area-inset-left,0px),0.5rem)] max-lg:landscape:pr-[max(env(safe-area-inset-right,0px),0.5rem)] lg:p-6 overflow-hidden overscroll-none animate-in fade-in duration-150"
             onClick={onClose}
         >
             <div
@@ -373,505 +878,328 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
                             </p>
                         </div>
                     ) : (
-                        filteredOrders.map(order => {
-                            const isBuy = order.mode === 'buy';
-                            const isBookedExecuted = order.status === 'executed';
-                            const isLimitHitOpen = order.status === 'open' && order.isLimitReached;
-                            const isExecuted = order.effectiveStatus === 'executed';
-                            const isExpired = order.effectiveStatus === 'expired';
-                            const isOpen = order.effectiveStatus === 'open';
+                        groupedOrderCards.map(group => {
+                            const items = group.items;
+                            const lead = items[0];
+                            const isBuy = lead.mode === 'buy';
+
+                            // Einzelauftrag: klassische Kachel mit optionalem Tranche-Badge
+                            if (items.length === 1) {
+                                const order = lead;
+                                const isBookedExecuted = order.status === 'executed';
+                                const isLimitHitOpen = order.status === 'open' && order.isLimitReached;
+                                const isExecuted = order.effectiveStatus === 'executed';
+                                const isExpired = order.effectiveStatus === 'expired';
+                                const isOpen = order.effectiveStatus === 'open';
+
+                                return (
+                                    <div
+                                        key={order.id}
+                                        className={`w-full min-w-0 overflow-hidden shrink-0 snap-start snap-always rounded-xl border border-l-4 p-2.5 sm:px-5 sm:py-4 max-lg:landscape:p-2.5 shadow-sm transition-all space-y-2 sm:space-y-3 max-lg:landscape:space-y-1.5 ${isExecuted
+                                            ? 'bg-emerald-50/40 dark:bg-slate-900/90 border-emerald-500/40 border-l-emerald-500'
+                                            : isExpired
+                                                ? 'bg-rose-50/30 dark:bg-slate-900/80 border-rose-500/35 border-l-rose-500 opacity-85'
+                                                : isBuy
+                                                    ? 'bg-card dark:bg-slate-900/90 border-slate-300/90 dark:border-slate-700/80 border-l-emerald-500/80 hover:border-slate-400 dark:hover:border-slate-600'
+                                                    : 'bg-card dark:bg-slate-900/90 border-slate-300/90 dark:border-slate-700/80 border-l-rose-500/80 hover:border-slate-400 dark:hover:border-slate-600'
+                                            }`}
+                                    >
+                                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-3 border-b border-border/50 pb-2 sm:pb-3 max-lg:landscape:pb-1.5 min-w-0">
+                                            <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-wrap">
+                                                <span
+                                                    className={`w-[64px] sm:w-[72px] h-7 sm:h-[34px] text-xs font-bold rounded-lg uppercase tracking-wider inline-flex items-center justify-center shrink-0 ${isBuy
+                                                        ? 'bg-emerald-500/15 text-emerald-500 dark:text-emerald-400 border border-emerald-500/30'
+                                                        : 'bg-rose-500/15 text-rose-500 dark:text-rose-400 border border-rose-500/30'
+                                                        }`}
+                                                >
+                                                    {isBuy ? 'Kauf' : 'Verkauf'}
+                                                </span>
+                                                <Logo
+                                                    url={order.stock?.logoUrl}
+                                                    alt={order.stockName || order.stockSymbol}
+                                                    fallback={order.stockSymbol?.slice(0, 2) || '••'}
+                                                    size="size-7 sm:size-[34px]"
+                                                    className="shrink-0 cursor-pointer hover:opacity-80 transition-opacity rounded-lg"
+                                                    onClick={() => handleStockClick(order)}
+                                                />
+                                                <div className="flex items-center gap-2 min-w-0">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleStockClick(order)}
+                                                        className="font-bold text-base sm:text-lg text-foreground hover:text-blue-500 hover:underline transition-colors cursor-pointer text-left truncate leading-tight"
+                                                        title={`${order.stockName || 'Aktie'} – Zur Aktie & Chart wechseln`}
+                                                    >
+                                                        <span>{order.stockName || 'Aktie'}</span>
+                                                    </button>
+                                                    {order.stockSymbol && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleStockClick(order)}
+                                                            className="font-mono text-xs sm:text-sm font-semibold text-muted-foreground bg-muted/80 hover:bg-blue-500/15 hover:text-blue-400 px-2 py-0.5 rounded-md transition-colors cursor-pointer shrink-0"
+                                                            title={`${order.stockSymbol} – Zur Aktie & Chart wechseln`}
+                                                        >
+                                                            {order.stockSymbol}
+                                                        </button>
+                                                    )}
+                                                </div>
+                                                {order.tranche && (
+                                                    <span className={cn(
+                                                        "inline-flex items-center px-2 py-0.5 text-xs font-semibold rounded-md border shrink-0 whitespace-nowrap",
+                                                        getTrancheBadgeClass(order.tranche)
+                                                    )}>
+                                                        {order.tranche}. Tranche
+                                                    </span>
+                                                )}
+                                                {order.stockIsin && (
+                                                    <span className="text-xs text-muted-foreground hidden lg:inline shrink-0">
+                                                        ISIN: {order.stockIsin}
+                                                    </span>
+                                                )}
+                                                {(order.executedBroker || order.broker) && (
+                                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-semibold rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 shrink-0">
+                                                        <Building2 className="size-3 shrink-0" />
+                                                        {order.executedBroker || order.broker}
+                                                    </span>
+                                                )}
+                                            </div>
+
+                                            <div className="flex items-center gap-1.5 flex-wrap sm:justify-end min-w-0 sm:shrink-0">
+                                                {isExecuted && (
+                                                    <span className={cn(
+                                                        "h-7 sm:h-[34px] px-2.5 sm:px-3 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 leading-normal bg-emerald-500/20 text-emerald-500 dark:text-emerald-400 border border-emerald-500/40 whitespace-nowrap",
+                                                        isLimitHitOpen && "animate-pulse"
+                                                    )}>
+                                                        <CheckCircle2 className="size-3.5 shrink-0" />
+                                                        {isBookedExecuted ? 'Ausgeführt' : 'Limite erreicht'}
+                                                    </span>
+                                                )}
+                                                {isExpired && (
+                                                    <div className="flex items-center gap-1.5 flex-wrap sm:justify-end">
+                                                        {order.currentPrice > 0 && (
+                                                            <span className="h-7 sm:h-[34px] px-2 sm:px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 font-mono bg-muted/60 text-foreground border border-border/70 leading-normal tabular-nums whitespace-nowrap">
+                                                                <span className="text-muted-foreground font-sans font-medium">Kurs:</span>
+                                                                {fmtMoney(order.currentPrice, order.currency)}
+                                                            </span>
+                                                        )}
+                                                        {order.currentPrice > 0 && order.limitPrice > 0 && (
+                                                            <span className={cn(
+                                                                "h-7 sm:h-[34px] px-2 sm:px-2.5 rounded-lg text-xs font-bold inline-flex items-center font-mono border shadow-2xs leading-normal tabular-nums whitespace-nowrap",
+                                                                order.isLimitReached
+                                                                    ? "bg-emerald-500/20 text-emerald-500 dark:text-emerald-400 border-emerald-500/40"
+                                                                    : "bg-red-500/15 text-red-500 dark:text-red-400 border-red-500/30"
+                                                            )}>
+                                                                Gap: {order.percentDistance > 0 ? '+' : ''}{order.percentDistance.toFixed(1)}%
+                                                            </span>
+                                                        )}
+                                                        <span className="h-7 sm:h-[34px] px-2 sm:px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 leading-normal bg-rose-500/20 text-rose-500 dark:text-rose-400 border border-rose-500/40 whitespace-nowrap">
+                                                            <AlertCircle className="size-3.5 shrink-0" />
+                                                            Abgelaufen
+                                                        </span>
+                                                    </div>
+                                                )}
+                                                {isOpen && (
+                                                    <div className="flex items-center gap-1.5 flex-wrap sm:justify-end">
+                                                        {order.currentPrice > 0 && order.limitPrice > 0 && (
+                                                            <span className={cn(
+                                                                "h-7 sm:h-[34px] px-2 sm:px-2.5 rounded-lg text-xs font-bold inline-flex items-center font-mono border shadow-2xs leading-normal tabular-nums whitespace-nowrap",
+                                                                order.isLimitReached
+                                                                    ? "bg-emerald-500/20 text-emerald-500 dark:text-emerald-400 border-emerald-500/40 animate-pulse"
+                                                                    : "bg-red-500/15 text-red-500 dark:text-red-400 border-red-500/30"
+                                                            )}>
+                                                                Gap: {order.percentDistance > 0 ? '+' : ''}{order.percentDistance.toFixed(1)}%
+                                                            </span>
+                                                        )}
+                                                        <span className="h-7 sm:h-[34px] px-2 sm:px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 leading-normal bg-amber-500/20 text-amber-600 dark:text-amber-300 border border-amber-500/40 whitespace-nowrap">
+                                                            <Clock className="size-3.5 text-amber-500 dark:text-amber-400 shrink-0" />
+                                                            Wartet auf Limite
+                                                        </span>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </div>
+
+                                        {renderOrderDetails(order, false)}
+                                    </div>
+                                );
+                            }
+
+                            // Mehrere Tranchen desselben Titels & Modus gemeinsam in EINER Kachel
+                            const anyExecuted = items.some(o => o.effectiveStatus === 'executed');
+                            const anyLimitHitOpen = items.some(o => o.status === 'open' && o.isLimitReached);
+                            const allExpired = items.every(o => o.effectiveStatus === 'expired');
+                            const totalSharesGroup = items.reduce((s, o) => s + (o.executedShares || o.shares || 0), 0);
+                            const totalChfGroup = items.reduce((s, o) => s + (o.status === 'executed' && o.executedTotalCHF ? o.executedTotalCHF : (o.totalInvestOrProceedsCHF || 0)), 0);
 
                             return (
                                 <div
-                                    key={order.id}
-                                    className={`w-full min-w-0 overflow-hidden shrink-0 snap-start snap-always rounded-xl border border-l-4 p-2.5 sm:px-5 sm:py-4 max-lg:landscape:p-2.5 shadow-sm transition-all space-y-2 sm:space-y-3 max-lg:landscape:space-y-1.5 ${isExecuted
+                                    key={group.key}
+                                    className={`w-full min-w-0 overflow-hidden shrink-0 snap-start snap-always rounded-xl border border-l-4 p-2.5 sm:px-5 sm:py-4 max-lg:landscape:p-2.5 shadow-sm transition-all space-y-2.5 sm:space-y-3 ${anyExecuted
                                         ? 'bg-emerald-50/40 dark:bg-slate-900/90 border-emerald-500/40 border-l-emerald-500'
-                                        : isExpired
+                                        : allExpired
                                             ? 'bg-rose-50/30 dark:bg-slate-900/80 border-rose-500/35 border-l-rose-500 opacity-85'
                                             : isBuy
                                                 ? 'bg-card dark:bg-slate-900/90 border-slate-300/90 dark:border-slate-700/80 border-l-emerald-500/80 hover:border-slate-400 dark:hover:border-slate-600'
                                                 : 'bg-card dark:bg-slate-900/90 border-slate-300/90 dark:border-slate-700/80 border-l-rose-500/80 hover:border-slate-400 dark:hover:border-slate-600'
                                         }`}
                                 >
-                                    {/* Top Status Header: auf Mobil sauber zweizeilig, ab sm einzeilig */}
-                                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-3 border-b border-border/50 pb-2 sm:pb-3 max-lg:landscape:pb-1.5 min-w-0">
+                                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-border/60 pb-2.5 min-w-0">
                                         <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-wrap">
                                             <span
                                                 className={`w-[64px] sm:w-[72px] h-7 sm:h-[34px] text-xs font-bold rounded-lg uppercase tracking-wider inline-flex items-center justify-center shrink-0 ${isBuy
-                                                    ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                                                    : 'bg-rose-500/15 text-rose-400 border border-rose-500/30'
+                                                    ? 'bg-emerald-500/15 text-emerald-500 dark:text-emerald-400 border border-emerald-500/30'
+                                                    : 'bg-rose-500/15 text-rose-500 dark:text-rose-400 border border-rose-500/30'
                                                     }`}
                                             >
                                                 {isBuy ? 'Kauf' : 'Verkauf'}
                                             </span>
                                             <Logo
-                                                url={order.stock?.logoUrl}
-                                                alt={order.stockName || order.stockSymbol}
-                                                fallback={order.stockSymbol?.slice(0, 2) || '••'}
+                                                url={lead.stock?.logoUrl}
+                                                alt={lead.stockName || lead.stockSymbol}
+                                                fallback={lead.stockSymbol?.slice(0, 2) || '••'}
                                                 size="size-7 sm:size-[34px]"
                                                 className="shrink-0 cursor-pointer hover:opacity-80 transition-opacity rounded-lg"
-                                                onClick={() => handleStockClick(order)}
+                                                onClick={() => handleStockClick(lead)}
                                             />
                                             <div className="flex items-center gap-2 min-w-0">
                                                 <button
                                                     type="button"
-                                                    onClick={() => handleStockClick(order)}
+                                                    onClick={() => handleStockClick(lead)}
                                                     className="font-bold text-base sm:text-lg text-foreground hover:text-blue-500 hover:underline transition-colors cursor-pointer text-left truncate leading-tight"
-                                                    title={`${order.stockName || 'Aktie'} – Zur Aktie & Chart wechseln`}
+                                                    title={`${lead.stockName || 'Aktie'} – Zur Aktie & Chart wechseln`}
                                                 >
-                                                    <span>{order.stockName || 'Aktie'}</span>
+                                                    <span>{lead.stockName || 'Aktie'}</span>
                                                 </button>
-                                                {order.stockSymbol && (
+                                                {lead.stockSymbol && (
                                                     <button
                                                         type="button"
-                                                        onClick={() => handleStockClick(order)}
+                                                        onClick={() => handleStockClick(lead)}
                                                         className="font-mono text-xs sm:text-sm font-semibold text-muted-foreground bg-muted/80 hover:bg-blue-500/15 hover:text-blue-400 px-2 py-0.5 rounded-md transition-colors cursor-pointer shrink-0"
-                                                        title={`${order.stockSymbol} – Zur Aktie & Chart wechseln`}
+                                                        title={`${lead.stockSymbol} – Zur Aktie & Chart wechseln`}
                                                     >
-                                                        {order.stockSymbol}
+                                                        {lead.stockSymbol}
                                                     </button>
                                                 )}
                                             </div>
-                                            {order.stockIsin && (
-                                                <span className="text-[11px] text-muted-foreground hidden lg:inline shrink-0">
-                                                    ISIN: {order.stockIsin}
-                                                </span>
-                                            )}
-                                            {(order.executedBroker || order.broker) && (
-                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-semibold rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 shrink-0">
-                                                    <Building2 className="size-3 shrink-0" />
-                                                    {order.executedBroker || order.broker}
-                                                </span>
-                                            )}
+                                            <span className="h-6 px-2.5 py-0 inline-flex items-center justify-center leading-normal text-xs font-bold rounded-full bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/35 shrink-0 whitespace-nowrap">
+                                                {items.length} Tranchen
+                                            </span>
                                         </div>
 
-                                        {/* Status Badge */}
-                                        <div className="flex items-center gap-1.5 flex-wrap sm:justify-end min-w-0 sm:shrink-0">
-                                            {isExecuted && (
-                                                <span className={cn(
-                                                    "h-7 sm:h-[34px] px-2.5 sm:px-3 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 leading-normal bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 whitespace-nowrap",
-                                                    isLimitHitOpen && "animate-pulse"
-                                                )}>
+                                        <div className="flex items-center gap-2 flex-wrap sm:justify-end text-xs shrink-0 tabular-nums">
+                                            {lead.currentPrice > 0 && (
+                                                <span className="h-7 px-2.5 py-0 inline-flex items-center gap-1 leading-normal rounded-lg bg-muted/60 border border-border/70 text-foreground font-mono font-semibold whitespace-nowrap">
+                                                    <span className="text-muted-foreground font-sans font-medium">Aktuell:</span>
+                                                    {fmtMoney(lead.currentPrice, lead.currency)}
+                                                </span>
+                                            )}
+                                            <span className="h-7 px-2.5 py-0 inline-flex items-center gap-1.5 leading-normal rounded-lg bg-primary/10 border border-primary/30 text-foreground font-mono font-bold whitespace-nowrap">
+                                                <span className="text-primary font-sans font-semibold">Gesamt:</span>
+                                                {totalSharesGroup.toLocaleString('de-CH', { maximumFractionDigits: 4 })} Stk. · {fmtMoney(totalChfGroup, 'CHF')}
+                                            </span>
+                                            {anyLimitHitOpen && (
+                                                <span className="h-7 px-2.5 py-0 rounded-lg text-xs font-bold inline-flex items-center gap-1 leading-normal bg-emerald-500/20 text-emerald-500 dark:text-emerald-400 border border-emerald-500/40 animate-pulse whitespace-nowrap">
                                                     <CheckCircle2 className="size-3.5 shrink-0" />
-                                                    {isBookedExecuted ? 'Ausgeführt' : 'Limite erreicht'}
+                                                    Limite erreicht
                                                 </span>
-                                            )}
-                                            {isExpired && (
-                                                <div className="flex items-center gap-1.5 flex-wrap sm:justify-end">
-                                                    {order.currentPrice > 0 && (
-                                                        <span className="h-7 sm:h-[34px] px-2 sm:px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 font-mono bg-muted/60 text-foreground border border-border/70 leading-normal tabular-nums whitespace-nowrap">
-                                                            <span className="text-muted-foreground font-sans font-medium">Kurs:</span>
-                                                            {fmtMoney(order.currentPrice, order.currency)}
-                                                        </span>
-                                                    )}
-                                                    {order.currentPrice > 0 && order.limitPrice > 0 && (
-                                                        <span className={cn(
-                                                            "h-7 sm:h-[34px] px-2 sm:px-2.5 rounded-lg text-xs font-bold inline-flex items-center font-mono border shadow-2xs leading-normal tabular-nums whitespace-nowrap",
-                                                            order.isLimitReached
-                                                                ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/40"
-                                                                : "bg-red-500/15 text-red-500 dark:text-red-400 border-red-500/30"
-                                                        )}>
-                                                            Gap: {order.percentDistance > 0 ? '+' : ''}{order.percentDistance.toFixed(1)}%
-                                                        </span>
-                                                    )}
-                                                    <span className="h-7 sm:h-[34px] px-2 sm:px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 leading-normal bg-rose-500/20 text-rose-400 border border-rose-500/40 whitespace-nowrap">
-                                                        <AlertCircle className="size-3.5 shrink-0" />
-                                                        Abgelaufen
-                                                    </span>
-                                                </div>
-                                            )}
-                                            {isOpen && (
-                                                <div className="flex items-center gap-1.5 flex-wrap sm:justify-end">
-                                                    {order.currentPrice > 0 && order.limitPrice > 0 && (
-                                                        <span className={cn(
-                                                            "h-7 sm:h-[34px] px-2 sm:px-2.5 rounded-lg text-xs font-bold inline-flex items-center font-mono border shadow-2xs leading-normal tabular-nums whitespace-nowrap",
-                                                            order.isLimitReached
-                                                                ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/40 animate-pulse"
-                                                                : "bg-red-500/15 text-red-500 dark:text-red-400 border-red-500/30"
-                                                        )}>
-                                                            Gap: {order.percentDistance > 0 ? '+' : ''}{order.percentDistance.toFixed(1)}%
-                                                        </span>
-                                                    )}
-                                                    <span className="h-7 sm:h-[34px] px-2 sm:px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 leading-normal bg-amber-500/20 text-amber-300 border border-amber-500/40 whitespace-nowrap">
-                                                        <Clock className="size-3.5 text-amber-400 shrink-0" />
-                                                        Wartet auf Limite
-                                                    </span>
-                                                </div>
                                             )}
                                         </div>
                                     </div>
 
-                                    {/* Live Monitoring Banner */}
-                                    {isExecuted && (
-                                        <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-xs text-emerald-200">
-                                            <div className="flex items-center gap-2">
-                                                <CheckCircle2 className="size-4 text-emerald-400 shrink-0" />
-                                                <span>
-                                                    {isBookedExecuted ? (
-                                                        <>
-                                                            <strong>Auftrag ausgeführt</strong> · Verbucht zu <strong>{fmtMoney(order.executedPrice || order.limitPrice, order.currency)}</strong>
-                                                            {order.executedAt && <span className="ml-1 text-emerald-300">· Am {formatDate(order.executedAt)}</span>}
-                                                        </>
-                                                    ) : (
-                                                        <>
-                                                            <strong>Meldung:</strong> Limite von <strong>{fmtMoney(order.limitPrice, order.currency)}</strong> erreicht
-                                                            {order.currentPrice > 0 && (
-                                                                <span className="ml-1.5 text-emerald-300">
-                                                                    · Aktuell {fmtMoney(order.currentPrice, order.currency)}
-                                                                    {isBuy && order.dayLow !== undefined && order.dayLow < order.currentPrice ? ` · Tagestief ${fmtMoney(order.dayLow, order.currency)}` : ''}
-                                                                    {!isBuy && order.dayHigh !== undefined && order.dayHigh > order.currentPrice ? ` · Tageshoch ${fmtMoney(order.dayHigh, order.currency)}` : ''}
+                                    <div className="space-y-2.5">
+                                        {items.map((order, idx) => {
+                                            const trancheDisplayNum = order.tranche || (idx + 1);
+                                            const isBookedExecuted = order.status === 'executed';
+                                            const isLimitHitOpen = order.status === 'open' && order.isLimitReached;
+                                            const isExecuted = order.effectiveStatus === 'executed';
+                                            const isExpired = order.effectiveStatus === 'expired';
+                                            const isOpen = order.effectiveStatus === 'open';
+                                            return (
+                                                <div
+                                                    key={order.id}
+                                                    className={cn(
+                                                        "rounded-xl border p-2.5 sm:p-3 space-y-2",
+                                                        isExecuted
+                                                            ? "bg-emerald-500/6 border-emerald-500/35"
+                                                            : isExpired
+                                                                ? "bg-rose-500/5 border-rose-500/30 opacity-90"
+                                                                : "bg-background/55 dark:bg-slate-950/55 border-slate-300/80 dark:border-slate-700/80"
+                                                    )}
+                                                >
+                                                    <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-border/40 text-xs">
+                                                        <div className="flex items-center gap-2 flex-wrap min-w-0">
+                                                            <span className={cn(
+                                                                "h-6 px-2 py-0 inline-flex items-center justify-center leading-normal rounded-md border text-xs font-bold whitespace-nowrap shrink-0",
+                                                                getTrancheBadgeClass(trancheDisplayNum)
+                                                            )}>
+                                                                {trancheDisplayNum}. Tranche
+                                                            </span>
+                                                            {(order.executedBroker || order.broker) && (
+                                                                <span className="h-6 px-2 py-0 inline-flex items-center gap-1 leading-normal text-xs font-semibold rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 shrink-0 whitespace-nowrap">
+                                                                    <Building2 className="size-3 shrink-0" />
+                                                                    {order.executedBroker || order.broker}
                                                                 </span>
                                                             )}
-                                                        </>
-                                                    )}
-                                                </span>
-                                            </div>
+                                                            <span className="font-mono font-semibold text-foreground whitespace-nowrap tabular-nums">
+                                                                Limit: {fmtMoney(order.limitPrice, order.currency)}
+                                                            </span>
+                                                            {isOpen && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => reactivatingOrderId === order.id ? setReactivatingOrderId(null) : openReactivateForm(order, true)}
+                                                                    title="Gültigkeitsdatum, Limit, Broker oder Tranche bearbeiten"
+                                                                    className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground transition-colors cursor-pointer whitespace-nowrap"
+                                                                >
+                                                                    <Calendar className="size-3 shrink-0" />
+                                                                    <span>
+                                                                        {order.validUntil ? (
+                                                                            <>Gültig bis <strong className="text-foreground underline decoration-dotted underline-offset-2">{formatDate(order.validUntil)}</strong></>
+                                                                        ) : (
+                                                                            <strong className="text-foreground underline decoration-dotted underline-offset-2">Unbefristet · bis Limite</strong>
+                                                                        )}
+                                                                    </span>
+                                                                </button>
+                                                            )}
+                                                        </div>
 
-                                            {!isBookedExecuted ? (
-                                                <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => reactivatingOrderId === order.id ? setReactivatingOrderId(null) : openReactivateForm(order, true)}
-                                                        className="h-8 px-3 py-0 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 font-semibold inline-flex items-center gap-1.5 leading-normal transition-colors cursor-pointer whitespace-nowrap"
-                                                        title="Limite neu beurteilen und anpassen, z. B. bei weiter laufendem Trend nachziehen"
-                                                    >
-                                                        <Pencil className="size-3.5 shrink-0" />
-                                                        <span>Limite anpassen</span>
-                                                    </button>
-                                                    <button
-                                                        onClick={() => handleExecuteClick(order)}
-                                                        className="h-8 px-3 py-0 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold inline-flex items-center gap-1.5 leading-normal shadow-xs transition-all active:scale-95 cursor-pointer whitespace-nowrap"
-                                                    >
-                                                        {executedSuccessId === order.id ? (
-                                                            <>
-                                                                <Check className="size-3.5 shrink-0" />
-                                                                <span>Ins Depot gebucht</span>
-                                                            </>
-                                                        ) : (
-                                                            <>
-                                                                <Rocket className="size-3.5 shrink-0" />
-                                                                <span>Ins Depot übernehmen</span>
-                                                            </>
-                                                        )}
-                                                    </button>
-                                                </div>
-                                            ) : (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleExecuteClick(order)}
-                                                    className="text-xs text-emerald-300 font-semibold flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 transition-colors cursor-pointer"
-                                                    title="Buchungsdaten & Broker ansehen oder anpassen"
-                                                >
-                                                    <Check className="size-3 text-emerald-400" />
-                                                    <span>Bereits im Depot verbucht{order.executedBroker ? ` · ${order.executedBroker}` : ''}</span>
-                                                </button>
-                                            )}
-                                        </div>
-                                    )}
-
-                                    {isExpired && (
-                                        <div className="flex flex-wrap items-center justify-between gap-2 p-2 sm:p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300">
-                                            <div className="flex items-center gap-2 min-w-0">
-                                                <AlertCircle className="size-4 text-rose-400 shrink-0" />
-                                                <span className="leading-snug">
-                                                    <strong>Abgelaufen am {formatDate(order.validUntil)}</strong> · Limite {fmtMoney(order.limitPrice, order.currency)} nicht erreicht.
-                                                </span>
-                                            </div>
-                                            <button
-                                                type="button"
-                                                onClick={() => reactivatingOrderId === order.id ? setReactivatingOrderId(null) : openReactivateForm(order)}
-                                                className="h-7 px-3 py-0 inline-flex items-center justify-center gap-1.5 leading-none rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 font-semibold text-xs transition-colors cursor-pointer shrink-0 whitespace-nowrap"
-                                                title="Auftrag mit neuer Stückzahl, neuem Limit und neuem Gültigkeitsdatum reaktivieren"
-                                            >
-                                                <RotateCcw className="size-3.5 shrink-0" />
-                                                <span>Reaktivieren</span>
-                                            </button>
-                                        </div>
-                                    )}
-
-                                    {/* Inline Reaktivieren-Formular */}
-                                    {reactivatingOrderId === order.id && (() => {
-                                        const liveLimit = Number(reactivateLimit.replace(',', '.'));
-                                        const liveGap = order.currentPrice > 0 && Number.isFinite(liveLimit) && liveLimit > 0
-                                            ? (order.mode === 'buy'
-                                                ? ((order.currentPrice - liveLimit) / liveLimit) * 100
-                                                : ((liveLimit - order.currentPrice) / liveLimit) * 100)
-                                            : null;
-                                        return (
-                                        <div className="p-3.5 rounded-xl border border-amber-500/40 bg-amber-500/8 space-y-3">
-                                            <div className="flex items-center justify-between gap-2 flex-wrap">
-                                                <div className="flex items-center gap-2.5 flex-wrap">
-                                                    <span className="text-xs font-bold text-amber-400 flex items-center gap-1.5">
-                                                        {isExpired ? (
-                                                            <>
-                                                                <RotateCcw className="size-3.5 shrink-0" />
-                                                                Auftrag reaktivieren · Neue Zahlen &amp; Gültigkeitsdatum
-                                                            </>
-                                                        ) : (
-                                                            <>
-                                                                <Pencil className="size-3.5 shrink-0" />
-                                                                Auftrag bearbeiten · Menge, Limit &amp; Gültigkeitsdatum
-                                                            </>
-                                                        )}
-                                                    </span>
-                                                    {order.currentPrice > 0 && (
-                                                        <span className="h-6 px-2 py-0 inline-flex items-center gap-1.5 leading-none rounded-md bg-background/80 border border-border text-xs font-mono tabular-nums text-foreground">
-                                                            <span className="text-muted-foreground font-sans">Aktuell:</span>
-                                                            <strong>{fmtMoney(order.currentPrice, order.currency)}</strong>
-                                                            {liveGap !== null && (
+                                                        <div className="flex items-center gap-1.5 flex-wrap sm:justify-end shrink-0">
+                                                            {order.currentPrice > 0 && order.limitPrice > 0 && !isBookedExecuted && (
                                                                 <span className={cn(
-                                                                    "font-bold",
-                                                                    liveGap <= 0 ? "text-emerald-400" : "text-red-400"
+                                                                    "h-6 px-2 py-0 rounded-md text-xs font-bold inline-flex items-center font-mono border leading-normal tabular-nums whitespace-nowrap",
+                                                                    order.isLimitReached
+                                                                        ? "bg-emerald-500/20 text-emerald-500 dark:text-emerald-400 border-emerald-500/40"
+                                                                        : "bg-red-500/15 text-red-500 dark:text-red-400 border-red-500/30"
                                                                 )}>
-                                                                    · Gap {liveGap > 0 ? '+' : ''}{liveGap.toFixed(1)}%
+                                                                    Gap: {order.percentDistance > 0 ? '+' : ''}{order.percentDistance.toFixed(1)}%
                                                                 </span>
                                                             )}
-                                                        </span>
-                                                    )}
-                                                </div>
-                                                <div className="flex items-center gap-1 flex-wrap">
-                                                    {([
-                                                        { id: 'weekend', label: 'Wochenende' },
-                                                        { id: '7d', label: '+7 T.' },
-                                                        { id: '14d', label: '+14 T.' },
-                                                        { id: '30d', label: '+30 T.' },
-                                                        { id: 'ultimo', label: 'Monatsende' },
-                                                        { id: 'unlimited', label: 'Unbefristet' }
-                                                    ] as const).map(p => {
-                                                        const isUnlimitedActive = p.id === 'unlimited' && reactivateValidUntil === '';
-                                                        return (
-                                                            <button
-                                                                key={p.id}
-                                                                type="button"
-                                                                onClick={() => setReactivateValidUntil(getQuickValidUntil(p.id))}
-                                                                className={cn(
-                                                                    "h-6 px-2 py-0 inline-flex items-center justify-center leading-normal rounded border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap",
-                                                                    isUnlimitedActive
-                                                                        ? "border-amber-500/60 bg-amber-500/20 text-amber-300 font-semibold"
-                                                                        : "border-border bg-background/80 hover:bg-muted text-muted-foreground hover:text-foreground"
-                                                                )}
-                                                            >
-                                                                {p.label}
-                                                            </button>
-                                                        );
-                                                    })}
-                                                </div>
-                                            </div>
-                                            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
-                                                <div className="sm:col-span-3 space-y-1">
-                                                    <label className="text-xs font-medium text-muted-foreground block">Stückzahl</label>
-                                                    <input
-                                                        type="number"
-                                                        min="0.0001"
-                                                        step="any"
-                                                        value={reactivateShares}
-                                                        onChange={(e) => setReactivateShares(e.target.value)}
-                                                        className="w-full h-8 px-2.5 py-0 rounded-lg border border-input bg-background text-foreground text-xs font-mono tabular-nums"
-                                                    />
-                                                </div>
-                                                <div className="sm:col-span-3 space-y-1">
-                                                    <label className="text-xs font-medium text-muted-foreground block">Limit {order.currency}</label>
-                                                    <input
-                                                        type="number"
-                                                        min="0.0001"
-                                                        step="any"
-                                                        value={reactivateLimit}
-                                                        onChange={(e) => setReactivateLimit(e.target.value)}
-                                                        className="w-full h-8 px-2.5 py-0 rounded-lg border border-input bg-background text-foreground text-xs font-mono tabular-nums"
-                                                    />
-                                                </div>
-                                                <div className="sm:col-span-3 space-y-1">
-                                                    <label className="text-xs font-medium text-muted-foreground block">
-                                                        {reactivateValidUntil ? 'Gültig bis' : 'Gültigkeit · Unbefristet'}
-                                                    </label>
-                                                    <input
-                                                        type="date"
-                                                        value={reactivateValidUntil}
-                                                        onChange={(e) => setReactivateValidUntil(e.target.value)}
-                                                        className="w-full h-8 px-2.5 py-0 rounded-lg border border-input bg-background text-foreground text-xs font-mono"
-                                                    />
-                                                </div>
-                                                <div className="sm:col-span-3 flex items-center gap-1.5">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => handleSaveReactivate(order)}
-                                                        disabled={!reactivateShares || !reactivateLimit}
-                                                        className="flex-1 h-8 px-3 py-0 inline-flex items-center justify-center gap-1 leading-normal rounded-lg bg-amber-500 hover:bg-amber-600 disabled:opacity-45 text-slate-950 font-bold text-xs transition-colors cursor-pointer whitespace-nowrap"
-                                                    >
-                                                        {isExpired ? <RotateCcw className="size-3.5 shrink-0" /> : <Check className="size-3.5 shrink-0" />}
-                                                        <span>{isExpired ? 'Aktivieren' : 'Speichern'}</span>
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setReactivatingOrderId(null)}
-                                                        className="h-8 px-2.5 py-0 inline-flex items-center justify-center leading-none rounded-lg border border-border bg-background hover:bg-muted text-xs font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-                                                    >
-                                                        Abbrechen
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        </div>
-                                        );
-                                    })()}
+                                                            {isExecuted && (
+                                                                <span className={cn(
+                                                                    "h-6 px-2 py-0 rounded-md text-xs font-bold inline-flex items-center gap-1 leading-normal bg-emerald-500/20 text-emerald-500 dark:text-emerald-400 border border-emerald-500/40 whitespace-nowrap",
+                                                                    isLimitHitOpen && "animate-pulse"
+                                                                )}>
+                                                                    <CheckCircle2 className="size-3 shrink-0" />
+                                                                    {isBookedExecuted ? 'Ausgeführt' : 'Limite erreicht'}
+                                                                </span>
+                                                            )}
+                                                            {isExpired && (
+                                                                <span className="h-6 px-2 py-0 rounded-md text-xs font-semibold inline-flex items-center gap-1 leading-normal bg-rose-500/20 text-rose-500 dark:text-rose-400 border border-rose-500/40 whitespace-nowrap">
+                                                                    <AlertCircle className="size-3 shrink-0" />
+                                                                    Abgelaufen
+                                                                </span>
+                                                            )}
+                                                            {isOpen && (
+                                                                <span className="h-6 px-2 py-0 rounded-md text-xs font-semibold inline-flex items-center gap-1 leading-normal bg-amber-500/20 text-amber-600 dark:text-amber-300 border border-amber-500/40 whitespace-nowrap">
+                                                                    <Clock className="size-3 text-amber-500 dark:text-amber-400 shrink-0" />
+                                                                    Wartet auf Limite
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    </div>
 
-                                    {isOpen && (
-                                        <div className="flex flex-wrap items-center justify-between gap-2 py-1.5 border-b border-border/30 text-xs">
-                                            <div className="flex items-center gap-2 text-foreground flex-wrap">
-                                                <Clock className="size-3.5 text-amber-400 shrink-0" />
-                                                <span>
-                                                    <strong>Limit:</strong> {fmtMoney(order.limitPrice, order.currency)}
-                                                    {order.currentPrice > 0 ? (
-                                                        <>
-                                                            <span className="text-muted-foreground mx-1.5">•</span>
-                                                            <span className="text-muted-foreground">Aktuell:</span> <strong>{fmtMoney(order.currentPrice, order.currency)}</strong>
-                                                        </>
-                                                    ) : (
-                                                        <span className="text-muted-foreground ml-1.5">(Wartet auf Kurssignal)</span>
-                                                    )}
-                                                </span>
-                                            </div>
-                                            <button
-                                                type="button"
-                                                onClick={() => reactivatingOrderId === order.id ? setReactivatingOrderId(null) : openReactivateForm(order, true)}
-                                                title="Gültigkeitsdatum, Limit oder Stückzahl bearbeiten"
-                                                className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground font-medium shrink-0 transition-colors cursor-pointer"
-                                            >
-                                                <Calendar className="size-3.5" />
-                                                <span>
-                                                    {order.validUntil ? (
-                                                        <>Gültig bis: <strong className="text-foreground underline decoration-dotted underline-offset-2">{formatDate(order.validUntil)}</strong></>
-                                                    ) : (
-                                                        <strong className="text-foreground underline decoration-dotted underline-offset-2">Unbefristet · bis Limite</strong>
-                                                    )}
-                                                </span>
-                                                <Pencil className="size-3 opacity-70" />
-                                            </button>
-                                        </div>
-                                    )}
-
-                                    {/* Metrics Grid */}
-                                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 sm:gap-3 max-lg:landscape:gap-2 text-xs">
-                                        <div className="min-w-0 p-2 sm:p-2.5 max-lg:landscape:p-1.5 rounded-lg bg-muted/40 border border-border/70 flex flex-col justify-between">
-                                            <div className="text-xs uppercase font-semibold text-muted-foreground tracking-wide mb-0.5 sm:mb-1 max-lg:landscape:mb-0.5">
-                                                {order.status === 'executed' ? 'Ausführung' : 'Menge & Limite'}
-                                            </div>
-                                            <div className="font-mono font-bold text-xs sm:text-sm max-lg:landscape:text-xs text-foreground break-words tabular-nums">
-                                                {order.executedShares || order.shares} Stk. à {fmtMoney(order.executedPrice || order.limitPrice, order.currency)}
-                                            </div>
-                                            {order.status === 'executed' && order.executedPrice && order.executedPrice !== order.limitPrice && (
-                                                <div className="text-xs text-muted-foreground mt-0.5">
-                                                    Limit war {fmtMoney(order.limitPrice, order.currency)}
+                                                    {renderOrderDetails(order, true)}
                                                 </div>
-                                            )}
-                                        </div>
-                                        <div className="min-w-0 p-2 sm:p-2.5 max-lg:landscape:p-1.5 rounded-lg bg-muted/40 border border-border/70 flex flex-col justify-between">
-                                            <div className="text-xs uppercase font-semibold text-muted-foreground tracking-wide mb-0.5 sm:mb-1 max-lg:landscape:mb-0.5">Auftragsvolumen</div>
-                                            <div className="font-mono font-bold text-xs sm:text-sm max-lg:landscape:text-xs text-foreground break-words tabular-nums">
-                                                {fmtMoney(order.status === 'executed' && order.executedPrice ? ((order.executedShares || order.shares) * order.executedPrice) : order.volumeNative, order.currency)}
-                                            </div>
-                                            {order.currency !== 'CHF' && (
-                                                <div className="text-xs text-muted-foreground mt-0.5 font-medium tabular-nums">
-                                                    ≈ {fmtMoney(order.status === 'executed' && order.executedTotalCHF ? order.executedTotalCHF : order.volumeCHF, 'CHF')}
-                                                </div>
-                                            )}
-                                        </div>
-                                        <div className="min-w-0 p-2 sm:p-2.5 max-lg:landscape:p-1.5 rounded-lg bg-muted/40 border border-border/70 flex flex-col justify-between">
-                                            <div className="text-xs uppercase font-semibold text-muted-foreground tracking-wide mb-0.5 sm:mb-1 max-lg:landscape:mb-0.5">Gebühren CHF</div>
-                                            <div className="font-mono font-bold text-xs sm:text-sm max-lg:landscape:text-xs text-foreground tabular-nums">
-                                                {fmtMoney(order.totalFeesCHF, 'CHF')}
-                                            </div>
-                                        </div>
-                                        <div className="min-w-0 p-2 sm:p-2.5 max-lg:landscape:p-1.5 rounded-lg bg-primary/10 border border-primary/30 flex flex-col justify-between">
-                                            <div className="text-xs uppercase font-semibold text-primary tracking-wide mb-0.5 sm:mb-1 max-lg:landscape:mb-0.5">
-                                                {isBuy ? 'Investition Total' : 'Erlös Total'}
-                                            </div>
-                                            <div className="font-mono font-bold text-xs sm:text-base max-lg:landscape:text-sm text-foreground tabular-nums">
-                                                {fmtMoney(order.status === 'executed' && order.executedTotalCHF ? order.executedTotalCHF : order.totalInvestOrProceedsCHF, 'CHF')}
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    {/* Bottom Action Footer */}
-                                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 sm:pt-2.5 max-lg:landscape:pt-1.5 border-t border-border/40 text-xs">
-                                        <div className="flex items-center gap-3 text-muted-foreground text-[11px]">
-                                            <span>Erstellt: {formatDate(order.createdAt)}</span>
-                                            {order.status === 'executed' && order.executedAt && (
-                                                <span className="text-emerald-400 font-semibold">
-                                                    • Ausgeführt am: {formatDate(order.executedAt)}
-                                                </span>
-                                            )}
-                                        </div>
-
-                                        <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                                            {/* Load into Simulator */}
-                                            {onLoadIntoSimulator && (
-                                                <button
-                                                    onClick={() => {
-                                                        onLoadIntoSimulator(order);
-                                                        onClose();
-                                                    }}
-                                                    className="px-2.5 py-1.5 rounded-lg bg-muted hover:bg-muted/80 text-foreground font-medium flex items-center gap-1.5 transition-colors border border-border/60 text-xs whitespace-nowrap"
-                                                    title="In den Simulator laden"
-                                                >
-                                                    <ArrowDownToLine className="size-3.5 text-blue-400 shrink-0" />
-                                                    <span>In Simulator laden</span>
-                                                </button>
-                                            )}
-
-                                            {/* Edit open order (Date, Limit, Shares) */}
-                                            {order.status !== 'executed' && !isExpired && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => reactivatingOrderId === order.id ? setReactivatingOrderId(null) : openReactivateForm(order, true)}
-                                                    className="px-2.5 py-1.5 rounded-lg bg-muted hover:bg-muted/80 text-foreground border border-border/60 font-medium flex items-center gap-1.5 transition-colors text-xs whitespace-nowrap cursor-pointer"
-                                                    title="Gültigkeitsdatum, Limit oder Stückzahl anpassen"
-                                                >
-                                                    <Pencil className="size-3.5 text-amber-400 shrink-0" />
-                                                    <span>Bearbeiten</span>
-                                                </button>
-                                            )}
-
-                                            {/* Manual Execute toggle if needed */}
-                                            {order.status !== 'executed' && (
-                                                <button
-                                                    onClick={() => handleExecuteClick(order)}
-                                                    className="px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-400 border border-emerald-500/30 font-medium flex items-center gap-1.5 transition-colors text-xs whitespace-nowrap cursor-pointer"
-                                                    title="Manuell als ausgeführt ins Depot buchen"
-                                                >
-                                                    <Check className="size-3.5 shrink-0" />
-                                                    <span>Jetzt ausführen</span>
-                                                </button>
-                                            )}
-
-                                            {/* Delete */}
-                                            {confirmDeleteId === order.id ? (
-                                                <div className="flex items-center gap-1.5">
-                                                    <button
-                                                        onClick={() => {
-                                                            deleteOrderBookEntry(order.id);
-                                                            setConfirmDeleteId(null);
-                                                        }}
-                                                        className="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition-colors"
-                                                    >
-                                                        Ja, löschen
-                                                    </button>
-                                                    <button
-                                                        onClick={() => setConfirmDeleteId(null)}
-                                                        className="px-2 py-1.5 rounded-lg bg-muted hover:bg-muted/80 text-muted-foreground text-xs transition-colors"
-                                                    >
-                                                        Abbrechen
-                                                    </button>
-                                                </div>
-                                            ) : (
-                                                <button
-                                                    onClick={() => setConfirmDeleteId(order.id)}
-                                                    className="p-1.5 rounded-lg hover:bg-rose-500/10 text-muted-foreground hover:text-rose-400 transition-colors"
-                                                    title="Auftrag entfernen"
-                                                >
-                                                    <Trash2 className="size-4" />
-                                                </button>
-                                            )}
-                                        </div>
+                                            );
+                                        })}
                                     </div>
                                 </div>
                             );

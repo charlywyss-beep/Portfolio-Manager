@@ -96,7 +96,9 @@ export function FairValueCalculator() {
                             ? 'Zurück zu Kauf / Verkauf'
                             : searchParams.get('from') === 'dividends'
                                 ? 'Zurück zu Dividenden'
-                                : 'Zurück';
+                                : searchParams.get('from') === 'exchange-rates'
+                                    ? 'Zurück zu Finanz Rechner'
+                                    : 'Zurück';
 
     const handleBack = () => {
         if (radarReturnSnapshot) {
@@ -121,6 +123,8 @@ export function FairValueCalculator() {
             navigate('/calculator');
         } else if (from === 'dividends') {
             navigate('/dividends');
+        } else if (from === 'exchange-rates') {
+            navigate('/exchange-rates');
         } else if (window.history.length > 1) {
             navigate(-1);
         } else {
@@ -2421,9 +2425,9 @@ export function FairValueCalculator() {
                         </div>
                     ) : (
                         // SELECTED STOCK DISPLAY (Stays sticky with header!)
-                        <div className="fair-value-stock-card flex items-center gap-2.5 sm:gap-3 lg:gap-2 p-1.5 sm:p-2 lg:py-1 lg:px-2.5 bg-card/90 backdrop-blur border border-border rounded-xl shadow-sm">
+                        <div className="fair-value-stock-card flex items-center gap-2.5 sm:gap-3 p-1.5 sm:p-2 lg:py-1.5 lg:px-3 bg-card/90 backdrop-blur border border-border rounded-xl shadow-sm">
                             {quote?.logoUrl || stocks.find(s => s.symbol === selectedSymbol)?.logoUrl ? (
-                                <div className="size-9 sm:size-10 lg:size-7 rounded-lg p-0.5 bg-white border border-border flex items-center justify-center overflow-hidden shrink-0">
+                                <div className="size-10 sm:size-12 rounded-lg p-1 bg-white border border-border flex items-center justify-center overflow-hidden shrink-0">
                                     <img
                                         src={quote?.logoUrl || stocks.find(s => s.symbol === selectedSymbol)?.logoUrl}
                                         alt="Logo"
@@ -2431,7 +2435,7 @@ export function FairValueCalculator() {
                                     />
                                 </div>
                             ) : (
-                                <div className="size-9 sm:size-10 lg:size-7 rounded-lg bg-primary/10 flex items-center justify-center text-primary font-bold border border-primary/20 text-xs sm:text-sm lg:text-xs shrink-0">
+                                <div className="size-10 sm:size-12 rounded-lg bg-primary/10 flex items-center justify-center text-primary font-bold border border-primary/20 text-sm shrink-0">
                                     {selectedSymbol?.slice(0, 2)}
                                 </div>
                             )}

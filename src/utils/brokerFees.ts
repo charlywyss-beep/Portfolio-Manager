@@ -429,11 +429,12 @@ export const calculateOrderFeesCHF = (
         };
         isCrypto?: boolean;
         defaultStampDuty?: number;
+        forceBrokerPreset?: boolean;
     }
 ): { totalFeesCHF: number; feesConfig?: { courtagePercent: number; courtageMin: number; stampDutyPercent: number; exchangeFee: number } } | null => {
     if (!Number.isFinite(volumeCHF) || volumeCHF <= 0) return null;
     const preset = findBrokerFeePreset(options.broker);
-    const existing = options.feesConfig;
+    const existing = options.forceBrokerPreset ? undefined : options.feesConfig;
 
     let courtagePercent = existing?.courtagePercent ?? 0;
     let courtageMin = existing?.courtageMin ?? 0;
@@ -441,9 +442,9 @@ export const calculateOrderFeesCHF = (
     let exchangeFee = existing?.exchangeFee ?? 0;
 
     // If order had stale 0-min fees on a known non-crypto broker (e.g. Cash before automatic tariff),
-    // upgrade cleanly to the broker preset
+    // or user explicitly changed broker in Auftragsbuch -> Bearbeiten, apply the broker preset cleanly
     if (preset && !options.isCrypto && preset.category !== 'crypto') {
-        const looksUnconfigured = !existing || (preset.courtageMin > 0 && (existing.courtageMin || 0) === 0);
+        const looksUnconfigured = Boolean(options.forceBrokerPreset) || !existing || (preset.courtageMin > 0 && (existing.courtageMin || 0) === 0);
         if (looksUnconfigured) {
             courtagePercent = preset.courtagePercent;
             courtageMin = preset.courtageMin;
@@ -452,7 +453,7 @@ export const calculateOrderFeesCHF = (
                 ? (existing?.stampDutyPercent && existing.stampDutyPercent > 0 ? existing.stampDutyPercent : (options.defaultStampDuty ?? 0.075))
                 : 0;
         }
-    } else if (!existing && preset && options.isCrypto) {
+    } else if ((!existing || options.forceBrokerPreset) && preset && options.isCrypto) {
         courtagePercent = preset.category === 'crypto' ? preset.courtagePercent : 0.25;
         courtageMin = 0;
         stampDutyPercent = 0;

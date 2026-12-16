@@ -1,7 +1,8 @@
 import { LandscapeBackButton } from '../components/LandscapeBackButton';
-import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useEffect, useMemo } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { usePortfolio } from '../context/PortfolioContext';
+import { usePortfolioData } from '../hooks/usePortfolioData';
 import { Plus, PieChart, BarChart3, Landmark, RefreshCw, ShieldCheck, ArrowLeft, ArrowRight, ChevronRight } from 'lucide-react';
 import { useCurrencyFormatter } from '../utils/currency';
 import { estimateMarketState } from '../utils/market';
@@ -11,10 +12,14 @@ import { AddFixedDepositModal } from '../components/AddFixedDepositModal';
 import { PositionTable } from '../components/PositionTable';
 import { VorsorgeSection } from '../components/VorsorgeSection';
 import { FixedDepositTable } from '../components/FixedDepositTable';
+import { PerformanceDetailsModal } from '../components/PerformanceDetailsModal';
 
 export function Portfolio() {
     const { positions: rawPositions, stocks, deletePosition, updatePosition, refreshAllPrices, isGlobalRefreshing, lastGlobalRefresh, updateSimulatorState } = usePortfolio();
+    const { positions: dataPositions } = usePortfolioData();
     const navigate = useNavigate();
+    const [searchParams, setSearchParams] = useSearchParams();
+    const [showPerformanceDetails, setShowPerformanceDetails] = useState(false);
     const [isAddChoiceModalOpen, setIsAddChoiceModalOpen] = useState(false);
     const [isAddFixedDepositModalOpen, setIsAddFixedDepositModalOpen] = useState(false);
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -34,6 +39,27 @@ export function Portfolio() {
     useEffect(() => {
         localStorage.setItem('portfolio_active_tab', activeTab);
     }, [activeTab]);
+
+    useEffect(() => {
+        if (searchParams.get('openPerformance') === 'true') {
+            setShowPerformanceDetails(true);
+            const next = new URLSearchParams(searchParams);
+            next.delete('openPerformance');
+            setSearchParams(next, { replace: true });
+        }
+    }, [searchParams, setSearchParams]);
+
+    const dailyMetricsByPositionId = useMemo(() => {
+        const map = new Map<string, { dailyGain: number; dailyGainPercent: number; hasMarketOpenedToday: boolean }>();
+        for (const p of dataPositions) {
+            map.set(p.id, {
+                dailyGain: p.dailyGain || 0,
+                dailyGainPercent: p.dailyGainPercent || 0,
+                hasMarketOpenedToday: Boolean(p.hasMarketOpenedToday)
+            });
+        }
+        return map;
+    }, [dataPositions]);
 
     // Force re-render every minute to update the "Updated X min ago" text
     // Also trigger auto-refresh after 5 minutes
@@ -85,10 +111,12 @@ export function Portfolio() {
         const gainLossTotal = currentValue - buyValue;
         const gainLossTotalPercent = buyValue !== 0 ? (gainLossTotal / buyValue) * 100 : 0;
 
-        // Daily performance
+        // Daily performance (exakt identisch zu Performance Details via usePortfolioData)
+        const dailyMetrics = dailyMetricsByPositionId.get(pos.id);
         const dailyChange = currentPrice - previousClose;
-        const dailyChangePercent = previousClose !== 0 ? (dailyChange / previousClose) * 100 : 0;
-        const dailyValueChange = pos.shares * dailyChange;
+        const dailyChangePercent = dailyMetrics ? dailyMetrics.dailyGainPercent : (previousClose !== 0 ? (dailyChange / previousClose) * 100 : 0);
+        const dailyValueChange = dailyMetrics ? dailyMetrics.dailyGain : (pos.shares * dailyChange);
+        const dailyGainCHF = convertToCHF(dailyValueChange, stock.currency);
 
         // Forex Calculations
         const currentFxRate = stock.currency === 'CHF' ? 1 : convertToCHF(1, stock.currency);
@@ -129,6 +157,8 @@ export function Portfolio() {
             dailyChange,
             dailyChangePercent,
             dailyValueChange,
+            dailyGainCHF,
+            hasMarketOpenedToday: dailyMetrics ? dailyMetrics.hasMarketOpenedToday : true,
             buyValueCHF,
             gainLossTotalCHF,
             forexImpactCHF
@@ -197,6 +227,10 @@ export function Portfolio() {
             }
             if (sortConfig.key === 'price') {
                 const diff = (a.stock.currentPrice || 0) - (b.stock.currentPrice || 0);
+                return sortConfig.direction === 'asc' ? diff : -diff;
+            }
+            if (sortConfig.key === 'dailyChange') {
+                const diff = (a.dailyChangePercent || 0) - (b.dailyChangePercent || 0);
                 return sortConfig.direction === 'asc' ? diff : -diff;
             }
             if (sortConfig.key === 'value') {
@@ -271,7 +305,7 @@ export function Portfolio() {
                             <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto sm:ml-auto iphone-landscape-portfolio-actions">
                                 <button
                                     type="button"
-                                    onClick={() => navigate('/?openPerformance=true')}
+                                    onClick={() => setShowPerformanceDetails(true)}
                                     className="group flex items-center justify-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-lg border border-blue-200 dark:border-blue-800 bg-white dark:bg-card text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/30 font-medium transition-all shadow-sm shrink-0 whitespace-nowrap active:scale-95 cursor-pointer iphone-landscape-btn"
                                     title="Performance Details aller Positionen öffnen"
                                 >
@@ -303,11 +337,12 @@ export function Portfolio() {
                                     value={sortConfig.key}
                                     onChange={(e) => handleSort(e.target.value)}
                                 >
-                                    <option value="market">🟢 Börsen geöffnet zuerst (A-Z)</option>
-                                    <option value="name">Name (A-Z, alle Börsen)</option>
-                                    <option value="value">Wert: Hoch-Tief</option>
-                                    <option value="performance">Performance: Beste (%)</option>
-                                    <option value="gainLoss">Gewinn / Verlust (+/-)</option>
+                                    <option value="market">🟢 Börsen geöffnet zuerst · A - Z</option>
+                                    <option value="name">Name · A - Z · alle Börsen</option>
+                                    <option value="value">Wert · Hoch - Tief</option>
+                                    <option value="performance">Performance · Beste %</option>
+                                    <option value="dailyChange">Tagesveränderung · %</option>
+                                    <option value="gainLoss">Gewinn / Verlust · + / -</option>
                                     <option value="invest">Investiertes Kapital</option>
                                     <option value="price">Aktueller Kurs</option>
                                     <option value="buyPrice">Ø Kaufkurs</option>
@@ -542,6 +577,12 @@ export function Portfolio() {
                     />
                 )
             }
+
+            <PerformanceDetailsModal
+                isOpen={showPerformanceDetails}
+                onClose={() => setShowPerformanceDetails(false)}
+                positions={dataPositions}
+            />
         </div >
     );
 }

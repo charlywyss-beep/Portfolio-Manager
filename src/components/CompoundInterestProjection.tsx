@@ -16,7 +16,9 @@ import {
     ListChecks,
     Info,
     X,
-    Calendar
+    Calendar,
+    Telescope,
+    ArrowRight
 } from 'lucide-react';
 import {
     ComposedChart,
@@ -33,6 +35,7 @@ import { usePortfolioData } from '../hooks/usePortfolioData';
 import { useExchangeRates } from '../context/ExchangeRateContext';
 import { convertToCHF } from '../utils/currency';
 import { isEtfAsset, getEtfDistributionType, ETF_PRESETS } from '../utils/fairValue';
+import { getStockLimits } from '../pages/DividendCalculator';
 import { CalculatorPresetSelect, type PresetSelectOption } from './CalculatorPresetSelect';
 import { Logo } from './Logo';
 
@@ -54,7 +57,11 @@ interface SavedCompoundState {
     reinvest: boolean;
     dipEnabled: boolean;
     dipAmount: number;
+    dipInputMode?: 'chf' | 'shares';
+    dipShares?: number;
     dipDropPct: number;
+    dipTargetMode?: 'pct' | 'price';
+    dipTargetPrice?: string;
     dipDelayMonths: number;
     showTable: boolean;
     showChart?: boolean;
@@ -76,6 +83,7 @@ interface SourcePresetMeta {
     isAccumulating: boolean;
     hasDividend: boolean;
     shares?: number;
+    buyPriceNative?: number;
     currentPriceNative?: number;
     currency?: string;
     fxToChf?: number;
@@ -164,17 +172,17 @@ const INTERVAL_META: Record<ContributionInterval, { label: string; short: string
 };
 
 const ACCUMULATING_RETURN_PRESETS = [
-    { label: 'Konservativ 5 %', priceGrowth: 5.0 },
-    { label: 'CHF-Realistisch 6.5 %', priceGrowth: 6.5 },
-    { label: 'Welt-ETF 8 %', priceGrowth: 8.0 },
-    { label: 'Wachstum 10 %', priceGrowth: 10.0 }
+    { label: 'Konservativ 5 %', shortLabel: 'Konservativ', priceGrowth: 5.0 },
+    { label: 'CHF-Realistisch 6.5 %', shortLabel: 'Realistisch', priceGrowth: 6.5 },
+    { label: 'Welt-ETF 8 %', shortLabel: 'Welt-ETF', priceGrowth: 8.0 },
+    { label: 'Wachstum 10 %', shortLabel: 'Wachstum', priceGrowth: 10.0 }
 ];
 
 const DISTRIBUTING_GROWTH_PRESETS = [
-    { label: 'Vorsichtig 2 %', priceGrowth: 2.0 },
-    { label: 'CHF-Realistisch 3 %', priceGrowth: 3.0 },
-    { label: 'Normal 4.5 %', priceGrowth: 4.5 },
-    { label: 'Stark 6.5 %', priceGrowth: 6.5 }
+    { label: 'Vorsichtig 2 %', shortLabel: 'Vorsichtig', priceGrowth: 2.0 },
+    { label: 'CHF-Realistisch 3 %', shortLabel: 'Realistisch', priceGrowth: 3.0 },
+    { label: 'Normal 4.5 %', shortLabel: 'Normal', priceGrowth: 4.5 },
+    { label: 'Stark 6.5 %', shortLabel: 'Stark', priceGrowth: 6.5 }
 ];
 
 const YEAR_PRESETS = [1, 3, 5, 10, 15, 20, 30];
@@ -192,7 +200,19 @@ const DIP_DELAY_PRESETS = [
     { months: 24, label: '24 Mt.' }
 ];
 
-export function CompoundInterestProjection() {
+import type { LinkedSelectionEvent } from '../pages/ExchangeRates';
+
+interface CompoundInterestProjectionProps {
+    isLinked?: boolean;
+    linkedSelection?: LinkedSelectionEvent | null;
+    onEmitLinkedSelection?: (evt: Omit<LinkedSelectionEvent, 'key'>) => void;
+}
+
+export function CompoundInterestProjection({
+    isLinked = true,
+    linkedSelection,
+    onEmitLinkedSelection
+}: CompoundInterestProjectionProps = {}) {
     const { positions, totals } = usePortfolioData();
     const { rates } = useExchangeRates();
 
@@ -240,15 +260,28 @@ export function CompoundInterestProjection() {
 
     // Optional Rücksetzer / Einmal-Zukauf Simulator
     const [dipEnabled, setDipEnabled] = useState<boolean>(Boolean(initial.dipEnabled));
+    const [dipInputMode, setDipInputMode] = useState<'chf' | 'shares'>(
+        initial.dipInputMode === 'shares' ? 'shares' : 'chf'
+    );
     const [dipAmountStr, setDipAmountStr] = useState<string>(
         String(typeof initial.dipAmount === 'number' && Number.isFinite(initial.dipAmount) ? initial.dipAmount : 20000)
+    );
+    const [dipSharesStr, setDipSharesStr] = useState<string>(
+        String(typeof initial.dipShares === 'number' && Number.isFinite(initial.dipShares) ? initial.dipShares : 250)
+    );
+    const [dipTargetMode, setDipTargetMode] = useState<'pct' | 'price'>(
+        initial.dipTargetMode === 'price' ? 'price' : 'pct'
     );
     const [dipDropPctStr, setDipDropPctStr] = useState<string>(
         String(typeof initial.dipDropPct === 'number' && Number.isFinite(initial.dipDropPct) ? initial.dipDropPct : 9)
     );
+    const [dipTargetPriceStr, setDipTargetPriceStr] = useState<string>(
+        typeof initial.dipTargetPrice === 'string' ? initial.dipTargetPrice : ''
+    );
     const [dipDelayMonths, setDipDelayMonths] = useState<number>(
         typeof initial.dipDelayMonths === 'number' && Number.isFinite(initial.dipDelayMonths) ? initial.dipDelayMonths : 6
     );
+    const [activeDipLimitModel, setActiveDipLimitModel] = useState<'A' | 'B' | 'C' | null>(null);
 
     const [showTable, setShowTable] = useState<boolean>(typeof initial.showTable === 'boolean' ? initial.showTable : true);
     const [showChart, setShowChart] = useState<boolean>(typeof initial.showChart === 'boolean' ? initial.showChart : true);
@@ -261,9 +294,10 @@ export function CompoundInterestProjection() {
     const contributionAmount = Math.max(0, parseDecimalInput(contributionStr));
     const years = Math.min(50, Math.max(1, Math.round(parseDecimalInput(yearsStr) || 1)));
     const dividendYield = Math.min(25, Math.max(0, parseDecimalInput(dividendYieldStr)));
-    const priceAppreciation = Math.min(35, Math.max(-20, parseDecimalInput(priceAppreciationStr)));
-    const dipAmount = Math.max(0, parseDecimalInput(dipAmountStr));
-    const dipDropPct = Math.min(60, Math.max(0, parseDecimalInput(dipDropPctStr)));
+    const priceAppreciation = Math.min(50, Math.max(-50, parseDecimalInput(priceAppreciationStr)));
+    const rawDipAmountInput = Math.max(0, parseDecimalInput(dipAmountStr));
+    const rawDipSharesInput = Math.max(0, parseDecimalInput(dipSharesStr));
+    const rawDipDropPctInput = Math.min(60, Math.max(0, parseDecimalInput(dipDropPctStr)));
 
     useEffect(() => {
         setHasMounted(true);
@@ -322,8 +356,12 @@ export function CompoundInterestProjection() {
                 priceAppreciation,
                 reinvest,
                 dipEnabled,
-                dipAmount,
-                dipDropPct,
+                dipAmount: rawDipAmountInput,
+                dipInputMode,
+                dipShares: rawDipSharesInput,
+                dipDropPct: rawDipDropPctInput,
+                dipTargetMode,
+                dipTargetPrice: dipTargetPriceStr,
                 dipDelayMonths,
                 showTable,
                 showChart,
@@ -343,8 +381,12 @@ export function CompoundInterestProjection() {
         priceAppreciation,
         reinvest,
         dipEnabled,
-        dipAmount,
-        dipDropPct,
+        rawDipAmountInput,
+        dipInputMode,
+        rawDipSharesInput,
+        rawDipDropPctInput,
+        dipTargetMode,
+        dipTargetPriceStr,
         dipDelayMonths,
         showTable,
         showChart,
@@ -522,7 +564,12 @@ export function CompoundInterestProjection() {
                 suggestedGrowth = marketYield >= 4.0 ? 3.5 : marketYield >= 2.0 ? 5.5 : 8.0;
             }
 
-            const fxToChf = p.currentValue > 0 ? valChf / p.currentValue : 1;
+            const isGBp = p.stock.currency === 'GBp';
+            const currentPriceNative = isGBp ? p.stock.currentPrice / 100 : p.stock.currentPrice;
+            const buyPriceNative = isGBp ? p.buyPriceAvg / 100 : p.buyPriceAvg;
+            const fxToChf = currentPriceNative > 0 && p.shares > 0
+                ? valChf / (currentPriceNative * p.shares)
+                : 1;
             const id = `pos:${p.id}`;
             const meta: SourcePresetMeta = {
                 id,
@@ -539,8 +586,9 @@ export function CompoundInterestProjection() {
                 isAccumulating,
                 hasDividend: !isAccumulating && (divChf > 0 || marketYield > 0),
                 shares: p.shares,
-                currentPriceNative: p.stock.currentPrice,
-                currency: p.stock.currency === 'GBp' ? 'GBP' : p.stock.currency,
+                buyPriceNative,
+                currentPriceNative,
+                currency: isGBp ? 'GBP' : p.stock.currency,
                 fxToChf,
                 positionId: p.id,
                 stockId: p.stock.id,
@@ -614,6 +662,105 @@ export function CompoundInterestProjection() {
         ? customMultiSource
         : (selectedSourceId ? (sourceMetaMap.get(selectedSourceId) || null) : null);
 
+    // Einmal-Zukauf: unterstützt sowohl CHF-Betrag als auch Stückzahl zu Zielkurs (und Rabatt % oder direkten Zielkurs)
+    const dipUnitPriceNative = activeSource?.currentPriceNative && activeSource.currentPriceNative > 0
+        ? activeSource.currentPriceNative
+        : 0;
+    const dipFxToChf = activeSource?.fxToChf && activeSource.fxToChf > 0
+        ? activeSource.fxToChf
+        : 0;
+    const canUseDipShareMode = Boolean(dipUnitPriceNative > 0 && dipFxToChf > 0 && activeSource?.currency);
+    const effectiveDipTargetMode: 'pct' | 'price' = canUseDipShareMode ? dipTargetMode : 'pct';
+    const enteredDipTargetPrice = Math.max(0, parseDecimalInput(dipTargetPriceStr));
+    const dipTargetPriceNativeCalc = effectiveDipTargetMode === 'price' && enteredDipTargetPrice > 0
+        ? enteredDipTargetPrice
+        : (dipUnitPriceNative > 0 ? dipUnitPriceNative * (1 - rawDipDropPctInput / 100) : 0);
+    const dipDropPct = effectiveDipTargetMode === 'price' && dipUnitPriceNative > 0 && enteredDipTargetPrice > 0
+        ? Math.min(60, Math.max(0, ((dipUnitPriceNative - enteredDipTargetPrice) / dipUnitPriceNative) * 100))
+        : rawDipDropPctInput;
+    const effectiveDipInputMode: 'chf' | 'shares' = canUseDipShareMode ? dipInputMode : 'chf';
+    const dipTargetPriceChf = dipTargetPriceNativeCalc > 0 && dipFxToChf > 0
+        ? dipTargetPriceNativeCalc * dipFxToChf
+        : 0;
+    const dipAmount = effectiveDipInputMode === 'shares' && dipTargetPriceChf > 0
+        ? rawDipSharesInput * dipTargetPriceChf
+        : rawDipAmountInput;
+
+    // Bei Titelwechsel den direkten Zielkurs sauber auf den neuen Titel aktualisieren
+    useEffect(() => {
+        setActiveDipLimitModel(null);
+        if (!canUseDipShareMode || dipTargetMode !== 'price') return;
+        const nextTarget = dipUnitPriceNative * (1 - rawDipDropPctInput / 100);
+        setDipTargetPriceStr(nextTarget > 0 ? nextTarget.toFixed(2) : '');
+    }, [selectedSourceId]);
+
+    // Kauflimits A / B / C / M und zugehöriger Fairer Wert (A / B / C) für den geladenen Einzeltitel
+    const dipLimitPresets = useMemo(() => {
+        if (!activeSource?.positionId) return null;
+        const pos = positions.find(p => p.id === activeSource.positionId);
+        const stock = pos?.stock;
+        if (!stock) return null;
+        const limits: any = getStockLimits(stock, rates);
+        const isGBp = stock.currency === 'GBp';
+        const norm = (v: number | null | undefined) =>
+            v && v > 0 ? (isGBp ? v / 100 : v) : 0;
+        const fvA = norm(limits.fvA);
+        const fvB = norm(limits.fvB);
+        const fvC = norm(limits.fvC);
+        const fwMode = stock.fairValueParams?.valuationMode || 'conservative';
+        const defaultFwVal = limits.activeType === 'fairValue' && stock.targetPrice && stock.targetPrice > 0
+            ? norm(stock.targetPrice)
+            : (fwMode === 'quality'
+                ? (fvB || fvA)
+                : fwMode === 'risk'
+                    ? (fvC || fvA)
+                    : fvA);
+        const activeFwVal = activeDipLimitModel === 'A'
+            ? (fvA || defaultFwVal)
+            : activeDipLimitModel === 'B'
+                ? (fvB || defaultFwVal)
+                : activeDipLimitModel === 'C'
+                    ? (fvC || defaultFwVal)
+                    : defaultFwVal;
+        const activeFwLabel = activeDipLimitModel ? `Fairer Wert ${activeDipLimitModel}` : 'Fairer Wert · FW';
+        const activeFwShort = activeDipLimitModel ? `FW ${activeDipLimitModel}` : 'FW';
+        const activeFwTone: 'blue' | 'purple' | 'amber' | 'sky' =
+            activeDipLimitModel === 'A' ? 'blue'
+            : activeDipLimitModel === 'B' ? 'purple'
+            : activeDipLimitModel === 'C' ? 'amber'
+            : 'sky';
+        return {
+            letters: [
+                { key: 'A' as const, label: 'A', value: norm(limits.limitA), title: 'Kauflimit A · Sicherheit', tone: 'blue' as const },
+                { key: 'B' as const, label: 'B', value: norm(limits.limitB), title: 'Kauflimit B · Qualität', tone: 'purple' as const },
+                { key: 'C' as const, label: 'C', value: norm(limits.limitC), title: 'Kauflimit C · Risiko', tone: 'amber' as const },
+                { key: 'M' as const, label: 'M', value: norm(limits.savedManualLimit), title: 'Kauflimit M · Manuell', tone: 'pink' as const }
+            ],
+            fairValue: {
+                key: 'FW' as const,
+                label: activeFwShort,
+                value: activeFwVal,
+                title: activeFwLabel,
+                tone: activeFwTone
+            }
+        };
+    }, [activeSource?.positionId, positions, rates, activeDipLimitModel]);
+
+    const applyDipTargetPrice = (targetVal: number, limitKey?: 'A' | 'B' | 'C' | 'M' | 'FW') => {
+        if (!(targetVal > 0)) return;
+        if (limitKey === 'A' || limitKey === 'B' || limitKey === 'C') {
+            setActiveDipLimitModel(limitKey);
+        } else if (limitKey === 'M') {
+            setActiveDipLimitModel(null);
+        }
+        setDipTargetMode('price');
+        setDipTargetPriceStr(targetVal.toFixed(2));
+        if (dipUnitPriceNative > 0) {
+            const pct = Math.min(60, Math.max(0, ((dipUnitPriceNative - targetVal) / dipUnitPriceNative) * 100));
+            setDipDropPctStr(pct.toFixed(1));
+        }
+    };
+
     const applyMetaToInputs = (meta: SourcePresetMeta, toastLabel: string) => {
         setInitialCapitalStr(String(Math.round(meta.currentValueChf)));
         setOriginalInvested(meta.costBasisChf > 0 ? Math.round(meta.costBasisChf) : null);
@@ -636,7 +783,43 @@ export function CompoundInterestProjection() {
         const meta = sourceMetaMap.get(sourceId);
         if (!meta) return;
         applyMetaToInputs(meta, meta.symbol ? `${meta.symbol} geladen` : `${meta.label} geladen`);
+        if (isLinked && onEmitLinkedSelection) {
+            if (meta.stockId) {
+                onEmitLinkedSelection({
+                    source: 'compound',
+                    kind: 'stock',
+                    stockId: meta.stockId
+                });
+            } else if (sourceId.startsWith('group:')) {
+                onEmitLinkedSelection({
+                    source: 'compound',
+                    kind: 'aggregate',
+                    aggregatePresetId: sourceId,
+                    aggregateLabel: meta.label,
+                    capitalCHF: meta.currentValueChf,
+                    annualIncomeCHF: meta.annualDividendChf,
+                    yieldPct: meta.dividendYield
+                });
+            }
+        }
     };
+
+    // Synchronisation von unteren Rechnern (schützt aktive Multi-Auswahl & Depot-Gruppen!)
+    useEffect(() => {
+        if (!linkedSelection || !isLinked || linkedSelection.source === 'compound') return;
+        if (linkedSelection.kind !== 'stock' || !linkedSelection.stockId) return;
+        const isProtectedGroupOrMulti =
+            selectedSourceId.startsWith('group:') ||
+            selectedSourceId === 'custom:multi' ||
+            selectedPositionIds.length > 1;
+        if (isProtectedGroupOrMulti) return;
+        const matchMeta = positionMetas.find(m => m.stockId === linkedSelection.stockId);
+        if (!matchMeta || matchMeta.id === selectedSourceId) return;
+        setSelectedSourceId(matchMeta.id);
+        setSelectedPositionIds([]);
+        setIsMultiPickerOpen(false);
+        applyMetaToInputs(matchMeta, matchMeta.symbol ? `${matchMeta.symbol} geladen` : `${matchMeta.label} geladen`);
+    }, [linkedSelection?.key]);
 
     const handleReloadActiveSource = () => {
         if (!activeSource) return;
@@ -665,6 +848,13 @@ export function CompoundInterestProjection() {
         if (picked.length === 1) {
             setSelectedSourceId(picked[0].id);
             applyMetaToInputs(picked[0], picked[0].symbol ? `${picked[0].symbol} geladen` : `${picked[0].label} geladen`);
+            if (isLinked && onEmitLinkedSelection && picked[0].stockId) {
+                onEmitLinkedSelection({
+                    source: 'compound',
+                    kind: 'stock',
+                    stockId: picked[0].stockId
+                });
+            }
             return;
         }
 
@@ -692,6 +882,17 @@ export function CompoundInterestProjection() {
             isAccumulating: picked.every(m => m.isAccumulating),
             hasDividend: sumDiv > 0
         }, `${picked.length} Titel kombiniert`);
+        if (isLinked && onEmitLinkedSelection) {
+            onEmitLinkedSelection({
+                source: 'compound',
+                kind: 'aggregate',
+                aggregatePresetId: 'custom:multi',
+                aggregateLabel: `Multi-Auswahl · ${picked.length} Titel`,
+                capitalCHF: sumVal,
+                annualIncomeCHF: sumDiv,
+                yieldPct: mktYield
+            });
+        }
     };
 
     const toggleMultiPosition = (posId: string) => {
@@ -751,8 +952,12 @@ export function CompoundInterestProjection() {
         setPriceAppreciationStr('6');
         setReinvest(false);
         setDipEnabled(false);
+        setDipInputMode('chf');
         setDipAmountStr('20000');
+        setDipSharesStr('250');
+        setDipTargetMode('pct');
         setDipDropPctStr('9');
+        setDipTargetPriceStr('');
         setDipDelayMonths(6);
         setDipYears(1);
     };
@@ -985,7 +1190,7 @@ export function CompoundInterestProjection() {
         };
 
         // Dedicated Sofort vs. Monatlich gestaffelt vs. Rücksetzer comparison (isolated on dipAmount)
-        const effRateAnnual = Math.max(0.0001, (priceAppreciation + (reinvest ? dividendYield : 0)) / 100);
+        const rawEffRateAnnual = (priceAppreciation + (reinvest ? dividendYield : 0)) / 100;
         const flatSim = { capital: dipAmount, paidDiv: 0, total: dipAmount };
         const sofortSim = dipYears === 0
             ? flatSim
@@ -1004,8 +1209,8 @@ export function CompoundInterestProjection() {
         const dipEnd = dipSim.total;
         const dipDiff = Math.round(dipEnd) - Math.round(sofortEnd);
         const staggeredDiffVsSofort = Math.round(staggeredEnd) - Math.round(sofortEnd);
-        const breakEvenMonths = dipDropPct > 0 && effRateAnnual > 0
-            ? (12 * Math.log(dipMultiplier)) / Math.log(1 + effRateAnnual)
+        const breakEvenMonths = dipDropPct > 0 && rawEffRateAnnual > 0.001
+            ? Math.min(240, (12 * Math.log(dipMultiplier)) / Math.log(1 + rawEffRateAnnual))
             : 0;
 
         // Sparplan-Vergleich bei gleicher Jahressumme: Monatlich vs. Quartalsweise vs. Jährlich
@@ -1033,7 +1238,9 @@ export function CompoundInterestProjection() {
         let dipTargetPriceNative: number | null = null;
         if (activeSource?.currentPriceNative && activeSource.currentPriceNative > 0 && activeSource.fxToChf && activeSource.fxToChf > 0) {
             const dipAmountNative = dipAmount / activeSource.fxToChf;
-            const targetPrice = activeSource.currentPriceNative * (1 - dipDropPct / 100);
+            const targetPrice = dipTargetPriceNativeCalc > 0
+                ? dipTargetPriceNativeCalc
+                : activeSource.currentPriceNative * (1 - dipDropPct / 100);
             dipTargetPriceNative = targetPrice;
             sharesAtCurrent = dipAmountNative / activeSource.currentPriceNative;
             sharesAtDip = targetPrice > 0 ? dipAmountNative / targetPrice : null;
@@ -1144,7 +1351,7 @@ export function CompoundInterestProjection() {
     const totalSinceOriginalCost = originalInvested && originalInvested > 0
         ? finalRow.capital - (originalInvested + (finalRow.invested - initialCapital))
         : null;
-    const yieldOnInvestedPct = finalRow.invested > 0 && finalRow.yearlyGrowth > 0
+    const yieldOnInvestedPct = finalRow.invested > 0
         ? (finalRow.yearlyGrowth / finalRow.invested) * 100
         : 0;
 
@@ -1164,6 +1371,16 @@ export function CompoundInterestProjection() {
 
     const activeGrowthPresets = isEffectivelyAccumulating ? ACCUMULATING_RETURN_PRESETS : DISTRIBUTING_GROWTH_PRESETS;
     const growthPresetMatch = (target: number) => Math.abs(priceAppreciation - target) < 0.05;
+    const actualGrowthPresetValue = existingProfitPct !== null
+        ? Math.min(50, Math.max(-50, Number(existingProfitPct.toFixed(1))))
+        : null;
+    const matchedFixedGrowthPreset = activeGrowthPresets.find(p => growthPresetMatch(p.priceGrowth)) || null;
+    const isActualGrowthSelected = !matchedFixedGrowthPreset && actualGrowthPresetValue !== null && growthPresetMatch(actualGrowthPresetValue);
+    const activeGrowthShortLabel = matchedFixedGrowthPreset
+        ? matchedFixedGrowthPreset.shortLabel
+        : isActualGrowthSelected
+            ? 'Aktuell'
+            : 'Eigene';
 
     return (
         <div className="p-4 sm:p-5 rounded-xl bg-card border border-border shadow-sm space-y-4">
@@ -1390,7 +1607,7 @@ export function CompoundInterestProjection() {
                                         url={activeSource.logoUrl}
                                         alt={activeSource.label}
                                         fallback={(activeSource.symbol || activeSource.label).slice(0, 2)}
-                                        size="size-9"
+                                        size="size-10 sm:size-12"
                                     />
                                 </Link>
                             ) : (
@@ -1398,7 +1615,7 @@ export function CompoundInterestProjection() {
                                     url={activeSource.logoUrl}
                                     alt={activeSource.label}
                                     fallback={(activeSource.symbol || activeSource.label).slice(0, 2)}
-                                    size="size-9"
+                                    size="size-10 sm:size-12"
                                     className="shrink-0"
                                 />
                             )
@@ -1486,39 +1703,59 @@ export function CompoundInterestProjection() {
                         </div>
                     </div>
                     {activeSource.currentPriceNative && activeSource.currentPriceNative > 0 && activeSource.currency ? (
-                        <div className="lg:justify-self-center px-3 py-1.5 rounded-lg bg-background/80 dark:bg-slate-900/80 border border-slate-300/80 dark:border-slate-600/70 inline-flex items-center gap-2 flex-wrap tabular-nums shrink-0">
-                            <span className="text-xs font-semibold text-muted-foreground">Aktueller Kurs</span>
-                            <span className="text-sm sm:text-base font-extrabold font-mono text-foreground whitespace-nowrap">
-                                {formatNumber(activeSource.currentPriceNative, 2)} {activeSource.currency}
-                            </span>
-                            {activeSource.currency !== 'CHF' && activeSource.fxToChf && activeSource.fxToChf > 0 && (
-                                <span className="text-xs sm:text-sm font-mono font-semibold text-blue-600 dark:text-blue-400 whitespace-nowrap">
-                                    · {formatNumber(activeSource.currentPriceNative * activeSource.fxToChf, 2)} CHF
-                                </span>
+                        <div className="lg:justify-self-center px-3 py-1.5 rounded-lg bg-background/80 dark:bg-slate-900/80 border border-slate-300/80 dark:border-slate-600/70 inline-flex items-center gap-2.5 flex-wrap tabular-nums shrink-0">
+                            {activeSource.buyPriceNative && activeSource.buyPriceNative > 0 && (
+                                <>
+                                    <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
+                                        <span className="text-xs font-semibold text-muted-foreground">Ø Kaufkurs</span>
+                                        <span className="text-sm sm:text-base font-bold font-mono text-foreground">
+                                            {formatNumber(activeSource.buyPriceNative, 2)} {activeSource.currency}
+                                        </span>
+                                    </span>
+                                    <span className="text-muted-foreground/60 font-semibold">→</span>
+                                </>
                             )}
+                            <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
+                                <span className="text-xs font-semibold text-muted-foreground">Aktuell</span>
+                                <span className="text-sm sm:text-base font-extrabold font-mono text-foreground">
+                                    {formatNumber(activeSource.currentPriceNative, 2)} {activeSource.currency}
+                                </span>
+                                {activeSource.currency !== 'CHF' && activeSource.fxToChf && activeSource.fxToChf > 0 && (
+                                    <span className="text-xs sm:text-sm font-mono font-semibold text-blue-600 dark:text-blue-400">
+                                        · {formatNumber(activeSource.currentPriceNative * activeSource.fxToChf, 2)} CHF
+                                    </span>
+                                )}
+                            </span>
                         </div>
                     ) : (
                         <div className="hidden lg:block" />
                     )}
-                    <div className="flex items-center lg:justify-end gap-3 flex-wrap tabular-nums text-xs sm:text-sm shrink-0">
+                    <div className="flex items-center lg:justify-end gap-2 flex-wrap tabular-nums text-xs sm:text-sm shrink-0">
                         {originalInvested && originalInvested > 0 && existingProfitChf !== null && existingProfitPct !== null && (
-                            <>
-                                <span className="text-muted-foreground">
-                                    Einsatz: <strong className="text-foreground font-mono">{formatCHF(originalInvested)}</strong>
+                            <div
+                                className="px-3 py-1.5 rounded-lg bg-background/80 dark:bg-slate-900/80 border border-slate-300/80 dark:border-slate-600/70 inline-flex items-center gap-2.5 flex-wrap"
+                                title={`Ursprünglicher Einsatz: ${formatNumber(originalInvested, 0)} CHF\nHeutiger Marktwert · Startkapital: ${formatNumber(initialCapital, 0)} CHF\nDifferenz durch Kurs & Wechselkurs: ${existingProfitChf >= 0 ? '+' : '-'}${formatNumber(Math.abs(existingProfitChf), 0)} CHF · ${existingProfitPct >= 0 ? '+' : ''}${existingProfitPct.toFixed(1)} %`}
+                            >
+                                <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
+                                    <span className="text-xs font-semibold text-muted-foreground">Einsatz</span>
+                                    <strong className="text-sm font-extrabold font-mono text-foreground">
+                                        {formatNumber(originalInvested, 0)} CHF
+                                    </strong>
                                 </span>
+                                <span className="text-muted-foreground/50">·</span>
                                 <span className={cn(
-                                    "font-bold font-mono",
-                                    existingProfitChf >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-500"
+                                    "font-bold font-mono text-xs sm:text-sm whitespace-nowrap",
+                                    existingProfitChf >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-500 dark:text-rose-400"
                                 )}>
-                                    Bisher {formatSignedCHF(existingProfitChf)} · {existingProfitPct.toFixed(1)} %
+                                    {existingProfitChf >= 0 ? '+' : '-'}{formatNumber(Math.abs(existingProfitChf), 0)} CHF · {existingProfitPct >= 0 ? '+' : ''}{existingProfitPct.toFixed(1)} %
                                 </span>
-                            </>
+                            </div>
                         )}
                         <button
                             type="button"
                             onClick={handleReloadActiveSource}
                             title={`Aktuelle Werte für ${activeSource.symbol || activeSource.label}\naus dem Bestand neu einlesen`}
-                            className="h-7 px-2.5 py-0 rounded-lg border border-blue-500/45 bg-blue-500/15 hover:bg-blue-500/25 text-blue-600 dark:text-blue-300 text-xs font-semibold inline-flex items-center justify-center gap-1.5 leading-none transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                            className="h-8 px-2.5 py-0 rounded-lg border border-blue-500/45 bg-blue-500/15 hover:bg-blue-500/25 text-blue-600 dark:text-blue-300 text-xs font-semibold inline-flex items-center justify-center gap-1.5 leading-normal transition-colors cursor-pointer shrink-0 whitespace-nowrap"
                         >
                             <RefreshCw className={cn("size-3.5", isReloadingSource && "animate-spin")} />
                             <span>Neu laden</span>
@@ -1542,7 +1779,7 @@ export function CompoundInterestProjection() {
                                 ? `Setzt jährliches Wachstum auf ${formatNumber(preset.priceGrowth, 1)} % p.a.`
                                 : `Setzt Kursgewinn p.a. direkt auf ${formatNumber(preset.priceGrowth, 1)} %\nZusammen mit ${formatNumber(dividendYield, 2)} % Dividende\n= ${formatNumber(preset.priceGrowth + dividendYield, 2)} % Gesamtrendite p.a.`}
                             className={cn(
-                                "h-7 px-2.5 py-0 rounded-lg border text-xs font-semibold inline-flex items-center justify-center leading-none transition-colors cursor-pointer whitespace-nowrap",
+                                "h-7 px-2.5 py-0 rounded-lg border text-xs font-semibold inline-flex items-center justify-center leading-normal transition-colors cursor-pointer whitespace-nowrap",
                                 growthPresetMatch(preset.priceGrowth)
                                     ? "bg-blue-600 text-white border-blue-500 shadow-xs"
                                     : "bg-white hover:bg-slate-50 border-slate-300 dark:bg-slate-900/75 dark:hover:bg-slate-800 dark:border-slate-600/70 text-foreground"
@@ -1551,6 +1788,25 @@ export function CompoundInterestProjection() {
                             {preset.label}
                         </button>
                     ))}
+                    {actualGrowthPresetValue !== null && existingProfitPct !== null && (
+                        <button
+                            type="button"
+                            onClick={() => handleApplyGrowthPreset(actualGrowthPresetValue)}
+                            title={`Übernimmt die bisherige Entwicklung seit Einsatz · ${existingProfitPct >= 0 ? '+' : ''}${existingProfitPct.toFixed(1)} % als Kursentwicklung p.a.`}
+                            className={cn(
+                                "h-7 px-2.5 py-0 rounded-lg border text-xs font-semibold font-mono tabular-nums inline-flex items-center justify-center leading-normal transition-colors cursor-pointer whitespace-nowrap",
+                                growthPresetMatch(actualGrowthPresetValue)
+                                    ? (actualGrowthPresetValue >= 0
+                                        ? "bg-emerald-600 text-white border-emerald-500 shadow-xs"
+                                        : "bg-rose-600 text-white border-rose-500 shadow-xs")
+                                    : (actualGrowthPresetValue >= 0
+                                        ? "bg-emerald-500/10 hover:bg-emerald-500/20 border-emerald-500/50 text-emerald-700 dark:text-emerald-300"
+                                        : "bg-rose-500/10 hover:bg-rose-500/20 border-rose-500/50 text-rose-600 dark:text-rose-300")
+                            )}
+                        >
+                            Aktuell {actualGrowthPresetValue >= 0 ? '+' : ''}{actualGrowthPresetValue.toFixed(1)} %
+                        </button>
+                    )}
                 </div>
                 <div className="flex items-center gap-1.5 flex-wrap">
                     <span className="text-xs font-semibold text-muted-foreground mr-0.5">Laufzeit:</span>
@@ -1577,9 +1833,17 @@ export function CompoundInterestProjection() {
                 {/* 1. Startkapital */}
                 <div className="space-y-1 lg:col-span-2">
                     <div className="h-5 flex items-center justify-between gap-1">
-                        <label className="text-xs font-semibold text-foreground leading-none">
+                        <label className="text-xs font-semibold text-foreground leading-none whitespace-nowrap">
                             Startkapital CHF
                         </label>
+                        {activeSource && originalInvested && originalInvested > 0 && existingProfitChf !== null && (
+                            <span
+                                className="text-xs font-medium text-blue-600 dark:text-blue-400 leading-none whitespace-nowrap"
+                                title={`Heutiger Marktwert inkl. Kurs- und Wechselkursschwankung: ${formatNumber(initialCapital, 0)} CHF\nUrsprünglicher Einsatz: ${formatNumber(originalInvested, 0)} CHF\nDifferenz: ${existingProfitChf >= 0 ? '+' : '-'}${formatNumber(Math.abs(existingProfitChf), 0)} CHF`}
+                            >
+                                Wert heute
+                            </span>
+                        )}
                     </div>
                     <div className="relative">
                         <input
@@ -1739,6 +2003,21 @@ export function CompoundInterestProjection() {
                         </label>
                     </div>
                     <div className="relative">
+                        <span className={cn(
+                            "absolute left-2.5 top-1/2 -translate-y-1/2 inline-flex items-center gap-1 text-xs font-semibold pointer-events-none select-none whitespace-nowrap",
+                            isActualGrowthSelected
+                                ? (priceAppreciation >= 0
+                                    ? "text-emerald-700 dark:text-emerald-400"
+                                    : "text-rose-600 dark:text-rose-400")
+                                : matchedFixedGrowthPreset
+                                    ? "text-blue-600 dark:text-blue-400"
+                                    : "text-muted-foreground"
+                        )}>
+                            {(matchedFixedGrowthPreset || isActualGrowthSelected) && (
+                                <Check className="size-3.5 shrink-0" />
+                            )}
+                            <span>{activeGrowthShortLabel}</span>
+                        </span>
                         <input
                             type="text"
                             inputMode="decimal"
@@ -1746,7 +2025,17 @@ export function CompoundInterestProjection() {
                             onChange={(e) => setPriceAppreciationStr(e.target.value)}
                             onKeyDown={preventArrowStep}
                             onFocus={(e) => e.target.select()}
-                            className="w-full h-9 pl-2.5 pr-7 text-sm font-mono font-semibold rounded-lg border border-slate-300 dark:border-slate-600/75 bg-background/70 dark:bg-slate-900/80 text-foreground text-right focus:outline-none focus:ring-2 focus:ring-primary/30"
+                            className={cn(
+                                "w-full h-9 pl-[96px] pr-7 text-sm font-mono font-semibold rounded-lg border text-right focus:outline-none focus:ring-2 focus:ring-primary/30 transition-colors",
+                                isActualGrowthSelected
+                                    ? (priceAppreciation >= 0
+                                        ? "bg-emerald-50/70 dark:bg-emerald-500/[0.08] border-emerald-500/60 dark:border-emerald-400/60 text-emerald-700 dark:text-emerald-300"
+                                        : "bg-rose-50/70 dark:bg-rose-500/[0.08] border-rose-500/60 dark:border-rose-400/60 text-rose-600 dark:text-rose-300")
+                                    : matchedFixedGrowthPreset
+                                        ? "bg-blue-50/50 dark:bg-blue-500/[0.08] border-blue-500/50 dark:border-blue-400/50 text-foreground"
+                                        : "bg-background/70 dark:bg-slate-900/80 border-slate-300 dark:border-slate-600/75 text-foreground",
+                                !isActualGrowthSelected && priceAppreciation < 0 && "text-rose-600 dark:text-rose-400"
+                            )}
                         />
                         <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground pointer-events-none">
                             %
@@ -1878,22 +2167,22 @@ export function CompoundInterestProjection() {
                         </div>
                         <ul className="space-y-1.5 text-foreground/90 leading-relaxed list-disc pl-4">
                             <li>
-                                <strong>Einmal-Zukauf CHF:</strong> Zusätzlicher einmaliger Anlagebetrag.
+                                <strong>Einmal-Zukauf CHF / Stk.:</strong> Zusätzlicher einmaliger Zukauf – wahlweise als CHF-Betrag oder direkt als Stückzahl zum Zielkurs, z. B. 250 Stk. zu 27.61 USD.
                             </li>
                             <li>
-                                <strong>Rücksetzer-Rabatt %:</strong> Erwarteter Kursrückgang in Prozent – der berechnete Zielkurs steht direkt über dem Feld.
+                                <strong>Rücksetzer % / Zielkurs:</strong> Erwarteter Kursrückgang in Prozent oder direkt als Zielkurs in Titelwährung eingeben – der jeweils andere Wert rechnet sofort mit.
                             </li>
                             <li>
                                 <strong>Wartezeit bis Rücksetzer:</strong> Monate bis zum erwarteten Rücksetzer wählen.
                             </li>
                             <li>
-                                <strong>Laufzeit:</strong> Wie viele Jahre der einmalige Betrag nach dem Kauf arbeitet (0 bis 10 Jahre). Der Zukauf wird nur einmal gerechnet, nicht jedes Jahr. Gilt nur für die Vergleichskacheln hier, die Hauptkacheln unten nutzen weiter das Feld Jahre.
+                                <strong>Laufzeit:</strong> Wie viele Jahre der einmalige Betrag nach dem Kauf arbeitet – 0 bis 10 Jahre. Der Zukauf wird nur einmal gerechnet, nicht jedes Jahr. Gilt nur für die Vergleichskacheln hier, die Hauptkacheln unten nutzen weiter das Feld Jahre.
                             </li>
                             <li>
                                 <strong>Sofort kaufen / Monatlich / Rücksetzer / Fazit:</strong> Die vier Kacheln darunter vergleichen denselben Betrag bei Sofortkauf, monatlich verteilt über 12 Monate und Kauf nach Rücksetzer. Im Fazit steht zudem, bis zu wie vielen Monaten sich das Warten maximal lohnt.
                             </li>
                             <li>
-                                <strong>Häkchen oben links:</strong> Schaltet den Einmal-Zukauf zusätzlich zu Startkapital und Sparrate ein (in den 4 Hauptkacheln, der Jahresübersicht und im Chart) oder wieder aus.
+                                <strong>Häkchen oben links:</strong> Schaltet den Einmal-Zukauf zusätzlich zu Startkapital und Sparrate in den 4 Hauptkacheln, der Jahresübersicht und im Chart ein oder wieder aus.
                             </li>
                         </ul>
                     </div>
@@ -1901,48 +2190,285 @@ export function CompoundInterestProjection() {
 
                 {dipEnabled && (
                     <div className="px-3 pb-3 pt-2 border-t border-border/60 space-y-3">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto] gap-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto] gap-3 items-end">
                             <div className="space-y-1">
-                                <label className="text-xs font-semibold text-foreground block">Einmal-Zukauf CHF</label>
-                                <div className="relative">
-                                    <input
-                                        type="text"
-                                        inputMode="decimal"
-                                        value={dipAmountStr}
-                                        onChange={(e) => setDipAmountStr(e.target.value)}
-                                        onKeyDown={preventArrowStep}
-                                        onFocus={(e) => e.target.select()}
-                                        className="w-full h-8 pl-2.5 pr-11 text-sm font-mono font-semibold rounded-lg border border-slate-300 dark:border-slate-600/75 bg-background/70 dark:bg-slate-900/80 text-foreground text-right focus:outline-none focus:ring-2 focus:ring-primary/30"
-                                    />
-                                    <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground pointer-events-none">
-                                        CHF
-                                    </span>
+                                <div className="min-h-6 flex flex-wrap items-center justify-between gap-2">
+                                    <div className="inline-flex items-center gap-1.5 shrink-0">
+                                        <label className="text-xs font-semibold text-foreground whitespace-nowrap">
+                                            Einmal-Zukauf
+                                        </label>
+                                        <div className="h-6 inline-flex items-center rounded-md border border-slate-300 dark:border-slate-600/75 bg-background/80 p-0.5 shrink-0">
+                                            <button
+                                                type="button"
+                                                aria-pressed={effectiveDipInputMode === 'chf'}
+                                                onClick={() => {
+                                                    if (effectiveDipInputMode === 'shares' && dipAmount > 0) {
+                                                        setDipAmountStr(String(Math.round(dipAmount)));
+                                                    }
+                                                    setDipInputMode('chf');
+                                                }}
+                                                className={cn(
+                                                    "h-full px-1.5 py-0 inline-flex items-center justify-center leading-normal text-xs font-semibold rounded transition-colors cursor-pointer whitespace-nowrap",
+                                                    effectiveDipInputMode === 'chf'
+                                                        ? "bg-blue-100 dark:bg-blue-500/25 text-blue-800 dark:text-blue-300"
+                                                        : "text-muted-foreground hover:text-foreground"
+                                                )}
+                                            >
+                                                CHF
+                                            </button>
+                                            <button
+                                                type="button"
+                                                disabled={!canUseDipShareMode}
+                                                aria-pressed={effectiveDipInputMode === 'shares'}
+                                                title={canUseDipShareMode
+                                                    ? 'Einmal-Zukauf als Stückzahl zum Zielkurs eingeben'
+                                                    : 'Stückzahl nur bei geladenem Einzeltitel verfügbar'}
+                                                onClick={() => {
+                                                    if (!canUseDipShareMode) return;
+                                                    if (effectiveDipInputMode === 'chf' && dipTargetPriceChf > 0 && rawDipAmountInput > 0) {
+                                                        setDipSharesStr(String(Math.max(1, Math.round(rawDipAmountInput / dipTargetPriceChf))));
+                                                    }
+                                                    setDipInputMode('shares');
+                                                }}
+                                                className={cn(
+                                                    "h-full px-1.5 py-0 inline-flex items-center justify-center leading-normal text-xs font-semibold rounded transition-colors whitespace-nowrap",
+                                                    !canUseDipShareMode
+                                                        ? "text-muted-foreground/40 cursor-not-allowed"
+                                                        : effectiveDipInputMode === 'shares'
+                                                            ? "bg-amber-100 dark:bg-amber-500/25 text-amber-900 dark:text-amber-300 cursor-pointer"
+                                                            : "text-muted-foreground hover:text-foreground cursor-pointer"
+                                                )}
+                                            >
+                                                Stk.
+                                            </button>
+                                        </div>
+                                    </div>
+                                    {effectiveDipInputMode === 'shares' && dipAmount > 0 ? (
+                                        <span
+                                            className="text-xs font-mono font-semibold text-blue-600 dark:text-blue-400 tabular-nums whitespace-nowrap"
+                                            title={`${formatNumber(rawDipSharesInput, rawDipSharesInput % 1 === 0 ? 0 : 2)} Stk. × ${formatNumber(dipTargetPriceNativeCalc, 2)} ${activeSource?.currency || ''}`}
+                                        >
+                                            = {formatNumber(Math.round(dipAmount), 0)} CHF
+                                        </span>
+                                    ) : effectiveDipInputMode === 'chf' && simulation.dipComparison.sharesAtDip !== null && dipAmount > 0 ? (
+                                        <span className="text-xs font-mono text-muted-foreground tabular-nums whitespace-nowrap">
+                                            ≈ {formatNumber(simulation.dipComparison.sharesAtDip, 1)} Stk.
+                                        </span>
+                                    ) : null}
                                 </div>
+                                {effectiveDipInputMode === 'shares' ? (
+                                    <div className="relative">
+                                        <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-medium text-amber-600 dark:text-amber-400 pointer-events-none select-none whitespace-nowrap">
+                                            zu Zielkurs
+                                        </span>
+                                        <input
+                                            type="text"
+                                            inputMode="decimal"
+                                            value={dipSharesStr}
+                                            onChange={(e) => setDipSharesStr(e.target.value)}
+                                            onKeyDown={preventArrowStep}
+                                            onFocus={(e) => e.target.select()}
+                                            aria-label="Einmal-Zukauf Stückzahl"
+                                            className="w-full h-8 pl-[76px] pr-11 text-sm font-mono font-semibold rounded-lg border border-amber-500/60 dark:border-amber-400/60 bg-amber-50/40 dark:bg-amber-500/[0.07] text-foreground text-right focus:outline-none focus:ring-2 focus:ring-amber-500/30"
+                                        />
+                                        <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground pointer-events-none">
+                                            Stk.
+                                        </span>
+                                    </div>
+                                ) : (
+                                    <div className="relative">
+                                        <input
+                                            type="text"
+                                            inputMode="decimal"
+                                            value={dipAmountStr}
+                                            onChange={(e) => setDipAmountStr(e.target.value)}
+                                            onKeyDown={preventArrowStep}
+                                            onFocus={(e) => e.target.select()}
+                                            aria-label="Einmal-Zukauf Betrag in CHF"
+                                            className="w-full h-8 pl-2.5 pr-11 text-sm font-mono font-semibold rounded-lg border border-slate-300 dark:border-slate-600/75 bg-background/70 dark:bg-slate-900/80 text-foreground text-right focus:outline-none focus:ring-2 focus:ring-primary/30"
+                                        />
+                                        <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground pointer-events-none">
+                                            CHF
+                                        </span>
+                                    </div>
+                                )}
                             </div>
 
                             <div className="space-y-1">
-                                <div className="flex items-center justify-between gap-1">
-                                    <label className="text-xs font-semibold text-foreground">Rücksetzer-Rabatt %</label>
-                                    {simulation.dipComparison.dipTargetPriceNative !== null && activeSource?.currency && (
-                                        <span className="text-xs font-mono font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
-                                            Zielkurs ~{formatNumber(simulation.dipComparison.dipTargetPriceNative, 2)} {activeSource.currency}
+                                <div className="min-h-6 flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1.5">
+                                    <div className="inline-flex items-center gap-2 flex-wrap shrink-0">
+                                        <label className="text-xs font-semibold text-foreground whitespace-nowrap">
+                                            {effectiveDipTargetMode === 'price' ? 'Zielkurs' : 'Rücksetzer'}
+                                        </label>
+                                        <div className="h-6 inline-flex items-center rounded-md border border-slate-300 dark:border-slate-600/75 bg-background/80 p-0.5 shrink-0">
+                                            <button
+                                                type="button"
+                                                aria-pressed={effectiveDipTargetMode === 'pct'}
+                                                onClick={() => {
+                                                    if (effectiveDipTargetMode === 'price') {
+                                                        setDipDropPctStr(dipDropPct.toFixed(1));
+                                                    }
+                                                    setDipTargetMode('pct');
+                                                }}
+                                                className={cn(
+                                                    "h-full px-1.5 py-0 inline-flex items-center justify-center leading-normal text-xs font-semibold rounded transition-colors cursor-pointer whitespace-nowrap",
+                                                    effectiveDipTargetMode === 'pct'
+                                                        ? "bg-blue-100 dark:bg-blue-500/25 text-blue-800 dark:text-blue-300"
+                                                        : "text-muted-foreground hover:text-foreground"
+                                                )}
+                                            >
+                                                %
+                                            </button>
+                                            <button
+                                                type="button"
+                                                disabled={!canUseDipShareMode}
+                                                aria-pressed={effectiveDipTargetMode === 'price'}
+                                                title={canUseDipShareMode
+                                                    ? `Zielkurs direkt in ${activeSource?.currency} eingeben`
+                                                    : 'Direkter Zielkurs nur bei geladenem Einzeltitel verfügbar'}
+                                                onClick={() => {
+                                                    if (!canUseDipShareMode) return;
+                                                    const nextTarget = dipUnitPriceNative * (1 - dipDropPct / 100);
+                                                    setDipTargetPriceStr(nextTarget > 0 ? nextTarget.toFixed(2) : '');
+                                                    setDipTargetMode('price');
+                                                }}
+                                                className={cn(
+                                                    "h-full px-1.5 py-0 inline-flex items-center justify-center leading-normal text-xs font-semibold rounded transition-colors whitespace-nowrap",
+                                                    !canUseDipShareMode
+                                                        ? "text-muted-foreground/40 cursor-not-allowed"
+                                                        : effectiveDipTargetMode === 'price'
+                                                            ? "bg-amber-100 dark:bg-amber-500/25 text-amber-900 dark:text-amber-300 cursor-pointer"
+                                                            : "text-muted-foreground hover:text-foreground cursor-pointer"
+                                                )}
+                                            >
+                                                {activeSource?.currency || 'Kurs'}
+                                            </button>
+                                        </div>
+                                        {canUseDipShareMode && dipLimitPresets && (
+                                            <>
+                                                <div
+                                                    className="inline-flex items-center gap-1.5 shrink-0"
+                                                    title="Kauflimit A / B / C / M oder Fairer Wert direkt als Zielkurs übernehmen"
+                                                >
+                                                    {[
+                                                        ...dipLimitPresets.letters,
+                                                        {
+                                                            key: 'FW' as const,
+                                                            label: dipLimitPresets.fairValue.label,
+                                                            value: dipLimitPresets.fairValue.value,
+                                                            title: dipLimitPresets.fairValue.title,
+                                                            tone: dipLimitPresets.fairValue.tone
+                                                        }
+                                                    ].map(chip => {
+                                                        const hasVal = chip.value > 0;
+                                                        const isActive = hasVal && effectiveDipTargetMode === 'price' && Math.abs(dipTargetPriceNativeCalc - chip.value) < 0.015;
+                                                        const idleCls =
+                                                            chip.tone === 'blue' ? 'bg-blue-500/15 hover:bg-blue-500/25 border-blue-500/45 text-blue-700 dark:text-blue-300'
+                                                            : chip.tone === 'purple' ? 'bg-purple-500/15 hover:bg-purple-500/25 border-purple-500/45 text-purple-700 dark:text-purple-300'
+                                                            : chip.tone === 'amber' ? 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/45 text-amber-700 dark:text-amber-300'
+                                                            : chip.tone === 'pink' ? 'bg-pink-500/15 hover:bg-pink-500/25 border-pink-500/45 text-pink-700 dark:text-pink-300'
+                                                            : 'bg-sky-500/15 hover:bg-sky-500/25 border-sky-500/45 text-sky-700 dark:text-sky-300';
+                                                        const activeCls =
+                                                            chip.tone === 'blue' ? 'bg-blue-100 dark:bg-blue-500/30 border-blue-500 dark:border-blue-400 text-blue-900 dark:text-blue-200 ring-1 ring-blue-400/50'
+                                                            : chip.tone === 'purple' ? 'bg-purple-100 dark:bg-purple-500/30 border-purple-500 dark:border-purple-400 text-purple-900 dark:text-purple-200 ring-1 ring-purple-400/50'
+                                                            : chip.tone === 'amber' ? 'bg-amber-100 dark:bg-amber-500/30 border-amber-500 dark:border-amber-400 text-amber-900 dark:text-amber-200 ring-1 ring-amber-400/50'
+                                                            : chip.tone === 'pink' ? 'bg-pink-100 dark:bg-pink-500/30 border-pink-500 dark:border-pink-400 text-pink-900 dark:text-pink-200 ring-1 ring-pink-400/50'
+                                                            : 'bg-sky-100 dark:bg-sky-500/30 border-sky-500 dark:border-sky-400 text-sky-900 dark:text-sky-200 ring-1 ring-sky-400/50';
+                                                        return (
+                                                            <button
+                                                                key={chip.key}
+                                                                type="button"
+                                                                disabled={!hasVal}
+                                                                aria-pressed={isActive}
+                                                                onClick={() => hasVal && applyDipTargetPrice(chip.value, chip.key)}
+                                                                title={hasVal
+                                                                    ? `${chip.title} · ${formatNumber(chip.value, 2)} ${activeSource?.currency} als Zielkurs laden`
+                                                                    : `${chip.title} nicht hinterlegt`}
+                                                                className={cn(
+                                                                    "h-6 min-w-[26px] px-1.5 py-0 rounded-md border inline-flex items-center justify-center leading-normal text-xs font-bold transition-colors whitespace-nowrap",
+                                                                    !hasVal
+                                                                        ? "border-slate-300/60 dark:border-slate-700/70 bg-background/40 text-muted-foreground/35 cursor-not-allowed"
+                                                                        : isActive
+                                                                            ? cn(activeCls, "cursor-pointer")
+                                                                            : cn(idleCls, "cursor-pointer")
+                                                                )}
+                                                            >
+                                                                {chip.label}
+                                                            </button>
+                                                        );
+                                                    })}
+                                                </div>
+                                                {activeSource?.stockId && (
+                                                    <Link
+                                                        to={`/fair-value?stock=${encodeURIComponent(String(activeSource.stockId))}&from=exchange-rates`}
+                                                        title={`Fairer Wert & Kauflimits für ${activeSource.label} öffnen`}
+                                                        className="h-6 px-2.5 py-0 rounded-md border border-blue-500/45 bg-blue-500/15 hover:bg-blue-500/25 text-blue-700 dark:text-blue-300 text-xs font-semibold inline-flex items-center justify-center gap-1.5 leading-normal transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                                                    >
+                                                        <Telescope className="size-3.5 shrink-0" />
+                                                        <span>Fairer Wert</span>
+                                                        <ArrowRight className="size-3 shrink-0" />
+                                                    </Link>
+                                                )}
+                                            </>
+                                        )}
+                                    </div>
+                                    {effectiveDipTargetMode === 'price' ? (
+                                        dipUnitPriceNative > 0 && dipTargetPriceNativeCalc > dipUnitPriceNative + 0.005 ? (
+                                            <span className="text-xs font-mono font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums whitespace-nowrap">
+                                                +{formatNumber(((dipTargetPriceNativeCalc - dipUnitPriceNative) / dipUnitPriceNative) * 100, 1)} % über Kurs
+                                            </span>
+                                        ) : (
+                                            <span className="text-xs font-mono font-semibold text-amber-600 dark:text-amber-400 tabular-nums whitespace-nowrap">
+                                                Rabatt -{formatNumber(dipDropPct, 1)} %
+                                            </span>
+                                        )
+                                    ) : simulation.dipComparison.dipTargetPriceNative !== null && activeSource?.currency ? (
+                                        <span className="text-xs font-mono font-semibold text-amber-600 dark:text-amber-400 tabular-nums whitespace-nowrap">
+                                            Zielkurs {formatNumber(simulation.dipComparison.dipTargetPriceNative, 2)} {activeSource.currency}
                                         </span>
-                                    )}
+                                    ) : null}
                                 </div>
-                                <div className="relative">
-                                    <input
-                                        type="text"
-                                        inputMode="decimal"
-                                        value={dipDropPctStr}
-                                        onChange={(e) => setDipDropPctStr(e.target.value)}
-                                        onKeyDown={preventArrowStep}
-                                        onFocus={(e) => e.target.select()}
-                                        className="w-full h-8 pl-2.5 pr-7 text-sm font-mono font-semibold rounded-lg border border-slate-300 dark:border-slate-600/75 bg-background/70 dark:bg-slate-900/80 text-foreground text-right focus:outline-none focus:ring-2 focus:ring-primary/30"
-                                    />
-                                    <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground pointer-events-none">
-                                        %
-                                    </span>
-                                </div>
+                                {effectiveDipTargetMode === 'price' ? (
+                                    <div className="relative">
+                                        <input
+                                            type="text"
+                                            inputMode="decimal"
+                                            value={dipTargetPriceStr}
+                                            onChange={(e) => {
+                                                const raw = e.target.value;
+                                                setDipTargetPriceStr(raw);
+                                                const p = parseDecimalInput(raw);
+                                                if (p > 0 && dipUnitPriceNative > 0) {
+                                                    const nextPct = Math.min(60, Math.max(0, ((dipUnitPriceNative - p) / dipUnitPriceNative) * 100));
+                                                    setDipDropPctStr(nextPct.toFixed(1));
+                                                }
+                                            }}
+                                            onKeyDown={preventArrowStep}
+                                            onFocus={(e) => e.target.select()}
+                                            aria-label="Zielkurs für Einmal-Zukauf"
+                                            className="w-full h-8 pl-2.5 pr-11 text-sm font-mono font-semibold rounded-lg border border-amber-500/60 dark:border-amber-400/60 bg-amber-50/40 dark:bg-amber-500/[0.07] text-foreground text-right focus:outline-none focus:ring-2 focus:ring-amber-500/30"
+                                        />
+                                        <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground pointer-events-none">
+                                            {activeSource?.currency}
+                                        </span>
+                                    </div>
+                                ) : (
+                                    <div className="relative">
+                                        <input
+                                            type="text"
+                                            inputMode="decimal"
+                                            value={dipDropPctStr}
+                                            onChange={(e) => setDipDropPctStr(e.target.value)}
+                                            onKeyDown={preventArrowStep}
+                                            onFocus={(e) => e.target.select()}
+                                            aria-label="Rücksetzer-Rabatt in Prozent"
+                                            className="w-full h-8 pl-2.5 pr-7 text-sm font-mono font-semibold rounded-lg border border-slate-300 dark:border-slate-600/75 bg-background/70 dark:bg-slate-900/80 text-foreground text-right focus:outline-none focus:ring-2 focus:ring-primary/30"
+                                        />
+                                        <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground pointer-events-none">
+                                            %
+                                        </span>
+                                    </div>
+                                )}
                             </div>
 
                             <div className="space-y-1">
@@ -2082,7 +2608,9 @@ export function CompoundInterestProjection() {
                                                         {formatCHF(simulation.dipComparison.dipEnd - Math.round(dipAmount))}
                                                     </span>
                                                     {simulation.dipComparison.sharesAtDip !== null
-                                                        ? ` · ≈ ${formatNumber(simulation.dipComparison.sharesAtDip, 1)} Stk.`
+                                                        ? (effectiveDipInputMode === 'shares'
+                                                            ? ` · ${formatNumber(rawDipSharesInput, rawDipSharesInput % 1 === 0 ? 0 : 2)} Stk.`
+                                                            : ` · ≈ ${formatNumber(simulation.dipComparison.sharesAtDip, 1)} Stk.`)
                                                         : dipDropPct > 0
                                                             ? ` · ${formatNumber((1 / Math.max(0.1, 1 - dipDropPct / 100) - 1) * 100, 1)} % mehr Anteile`
                                                             : ''}
@@ -2123,7 +2651,9 @@ export function CompoundInterestProjection() {
                                                     ? (simulation.dipComparison.diff < 0
                                                         ? `Warten lohnt nur bis zu ~${simulation.dipComparison.breakEvenMonths} ${simulation.dipComparison.breakEvenMonths === 1 ? 'Monat' : 'Monaten'} · Sofort kaufen`
                                                         : `Warten lohnt bis zu ~${simulation.dipComparison.breakEvenMonths} ${simulation.dipComparison.breakEvenMonths === 1 ? 'Monat' : 'Monaten'}`)
-                                                    : 'Ohne Rabatt lohnt sich Warten nicht · Sofort kaufen'}
+                                                    : dipDropPct > 0 && simulation.dipComparison.diff > 0
+                                                        ? 'Bei stagnierendem oder fallendem Kurs lohnt sich Warten auf den Zielkurs'
+                                                        : 'Ohne Rabatt lohnt sich Warten nicht · Sofort kaufen'}
                                         </div>
                                     </div>
                                 </div>
@@ -2424,12 +2954,24 @@ export function CompoundInterestProjection() {
                                     </button>
                                 </span>
                                 <span
-                                    className="text-sm sm:text-[15px] font-mono font-bold text-blue-600 dark:text-blue-400 tabular-nums shrink-0"
+                                    className={cn(
+                                        "text-xs sm:text-sm font-mono font-bold tabular-nums shrink-0 whitespace-nowrap",
+                                        isActualGrowthSelected && priceAppreciation < 0
+                                            ? "text-rose-600 dark:text-rose-400"
+                                            : isActualGrowthSelected && priceAppreciation >= 0
+                                                ? "text-emerald-600 dark:text-emerald-400"
+                                                : "text-blue-600 dark:text-blue-400"
+                                    )}
                                     title={hasSavings
-                                        ? `Faktor auf eingesetztes Kapital\nOhne Sparrate: × ${factorWithoutSavings.toFixed(2)}\nMit Sparrate: × ${factorWithSavings.toFixed(2)}`
-                                        : 'Faktor auf das eingesetzte Kapital\nEndkapital geteilt durch alle Einzahlungen'}
+                                        ? `${activeGrowthShortLabel} · Faktor auf eingesetztes Kapital\nOhne Sparrate: × ${factorWithoutSavings.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 3 })}\nMit Sparrate: × ${factorWithSavings.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 3 })}`
+                                        : `${activeGrowthShortLabel} · Faktor auf das eingesetzte Kapital\nEndkapital geteilt durch alle Einzahlungen`}
                                 >
-                                    × {(hasSavings ? factorWithSavings : factorWithoutSavings).toFixed(2)}
+                                    <span className="font-sans font-semibold">{activeGrowthShortLabel}</span>
+                                    {' · × '}
+                                    {(hasSavings ? factorWithSavings : factorWithoutSavings).toLocaleString('de-CH', {
+                                        minimumFractionDigits: 2,
+                                        maximumFractionDigits: 3
+                                    })}
                                 </span>
                             </div>
 
@@ -2589,7 +3131,12 @@ export function CompoundInterestProjection() {
                                         </div>
                                         {activeDipAmount > 0 && (
                                             <div className="text-amber-600 dark:text-amber-400 font-medium">
-                                                Einmal-Zukauf: <strong className="font-mono">{formatCHF(activeDipAmount)}</strong>
+                                                Einmal-Zukauf: <strong className="font-mono">{formatNumber(activeDipAmount, 0)} CHF</strong>
+                                                {effectiveDipInputMode === 'shares' && rawDipSharesInput > 0 && activeSource?.currency && (
+                                                    <span className="font-mono">
+                                                        {' '}· {formatNumber(rawDipSharesInput, rawDipSharesInput % 1 === 0 ? 0 : 2)} Stk. zu {formatNumber(dipTargetPriceNativeCalc, 2)} {activeSource.currency}
+                                                    </span>
+                                                )}
                                             </div>
                                         )}
                                     </div>
@@ -2814,11 +3361,21 @@ export function CompoundInterestProjection() {
                                 <Info className="size-3.5" />
                             </button>
                         </span>
-                        <span className="text-sm sm:text-[15px] font-mono font-bold text-purple-600 dark:text-purple-400 tabular-nums shrink-0">
+                        <span className={cn(
+                            "text-sm sm:text-[15px] font-mono font-bold tabular-nums shrink-0",
+                            yieldOnInvestedPct < 0
+                                ? "text-rose-500 dark:text-rose-400"
+                                : "text-purple-600 dark:text-purple-400"
+                        )}>
                             {yieldOnInvestedPct.toFixed(1)} % / Einz.
                         </span>
                     </div>
-                    <div className="mt-1.5 text-xl sm:text-2xl font-extrabold text-purple-600 dark:text-purple-400 tabular-nums leading-tight">
+                    <div className={cn(
+                        "mt-1.5 text-xl sm:text-2xl font-extrabold tabular-nums leading-tight",
+                        finalRow.yearlyGrowth < 0
+                            ? "text-rose-500 dark:text-rose-400"
+                            : "text-purple-600 dark:text-purple-400"
+                    )}>
                         {finalRow.yearlyGrowth < 0 ? `-${formatCHF(Math.abs(finalRow.yearlyGrowth))}` : formatCHF(finalRow.yearlyGrowth)}
                     </div>
                     <div className="mt-2 text-xs text-foreground/80 tabular-nums">
@@ -2946,9 +3503,9 @@ export function CompoundInterestProjection() {
                                     )}
                                 </li>
                                 <li>
-                                    <strong>Faktor × {factorVal.toFixed(2)}:</strong> Endkapital geteilt durch alle Einzahlungen (
-                                    <span className="font-mono">{formatCHF(finalRow.capital)} ÷ {formatCHF(finalRow.invested)} = × {factorVal.toFixed(2)}</span>
-                                    ). Zeigt, mit welchem Faktor sich dein eingesetztes Geld vermehrt.
+                                    <strong>{activeGrowthShortLabel} · Faktor × {factorVal.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 3 })}:</strong> Endkapital geteilt durch alle Einzahlungen –{' '}
+                                    <span className="font-mono">{formatCHF(finalRow.capital)} ÷ {formatCHF(finalRow.invested)} = × {factorVal.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 3 })}</span>
+                                    . Zeigt, mit welchem Faktor sich dein eingesetztes Geld vermehrt.
                                 </li>
                                 <li>
                                     <strong>Eingezahlt {formatCHF(finalRow.invested)}:</strong> Startkapital{' '}

@@ -1569,19 +1569,19 @@ export function MarketOverviewPage() {
         <div className="px-0 py-2 space-y-2 bg-gradient-to-br from-background via-background to-muted/20 min-h-screen iphone-landscape-page-root market-overview-page">
             {/* Sticky Header Section */}
             <div className="sticky top-0 z-50 bg-background pb-1 -mt-2 iphone-landscape-portfolio-header-wrap">
-                <div className="border border-border dark:border-slate-700/80 bg-card rounded-xl">
-                    <div className="w-full pl-12 pr-3 py-2 md:pl-14 xl:px-4 iphone-landscape-portfolio-header-content">
+                <div className="border-b bg-card rounded-t-xl">
+                    <div className="w-full pl-14 pr-4 py-4 md:px-6 md:pl-14 xl:pl-6 iphone-landscape-portfolio-header-content">
                         <div className="flex items-center justify-between gap-3 iphone-landscape-portfolio-header-row">
-                            <div className="flex items-center gap-2.5 iphone-landscape-portfolio-title-group">
+                            <div className="flex items-center gap-3 iphone-landscape-portfolio-title-group">
                                 <LandscapeBackButton />
-                                <div className="p-2.5 rounded-xl bg-gradient-to-br from-blue-500/20 to-indigo-500/20 text-blue-600 dark:text-blue-400 shrink-0 iphone-landscape-portfolio-icon">
-                                    <Globe className="size-5" />
+                                <div className="p-3 rounded-xl bg-gradient-to-br from-blue-500/20 to-indigo-500/20 text-blue-600 dark:text-blue-400 shrink-0 iphone-landscape-portfolio-icon">
+                                    <Globe className="size-6" />
                                 </div>
                                 <div>
-                                    <h1 className="text-2xl font-bold tracking-tight text-foreground whitespace-nowrap leading-tight iphone-landscape-portfolio-title">
+                                    <h1 className="text-3xl font-bold tracking-tight text-foreground whitespace-nowrap iphone-landscape-portfolio-title">
                                         Marktübersicht
                                     </h1>
-                                    <p className="iphone-landscape-portfolio-subtitle text-xs text-muted-foreground hidden md:block">
+                                    <p className="iphone-landscape-portfolio-subtitle text-muted-foreground hidden md:block">
                                         Rohstoffe, Währungen, Indizes &amp; Top-Märkte auf einen Blick
                                     </p>
                                 </div>
@@ -1757,14 +1757,14 @@ export function MarketOverviewPage() {
                                 <div className="min-w-0">
                                     <div className="flex items-center gap-2 flex-wrap">
                                         <h2 className="text-sm sm:text-base font-bold text-foreground tracking-tight leading-tight">
-                                            Wochenstart- & Nacht-Radar
+                                            Frühstart- & Nacht-Radar
                                         </h2>
-                                        <span className={cn("text-[10px] sm:text-[11px] font-bold px-2 py-0.5 rounded-full border leading-none inline-flex items-center gap-1", marketPhase.badgeClass)}>
+                                        <span className={cn("text-xs font-bold px-2 py-0.5 rounded-full border leading-none inline-flex items-center gap-1", marketPhase.badgeClass)}>
                                             <span className="size-1.5 rounded-full bg-current animate-pulse" />
                                             {marketPhase.label}
                                         </span>
                                         <InfoHelp
-                                            title="Wochenstart- & Nacht-Radar"
+                                            title="Frühstart- & Nacht-Radar"
                                             items={[
                                                 {
                                                     term: "Was zeigt dieses Radar?",
@@ -1962,14 +1962,14 @@ export function MarketOverviewPage() {
                                 <div className="min-w-0">
                                     <div className="flex items-center gap-2 flex-wrap">
                                         <h2 className="text-sm sm:text-base font-bold text-foreground tracking-tight leading-tight">
-                                            Rohstoffe Wochenstart- & Nacht-Radar
+                                            Rohstoffe Frühstart- & Nacht-Radar
                                         </h2>
                                         <span className={cn("h-6 px-2.5 py-0 text-xs font-bold rounded-full border leading-normal inline-flex items-center gap-1.5 whitespace-nowrap", marketPhase.badgeClass)}>
                                             <span className="size-1.5 rounded-full bg-current animate-pulse" />
                                             {marketPhase.label}
                                         </span>
                                         <InfoHelp
-                                            title="Rohstoffe Wochenstart- & Nacht-Radar"
+                                            title="Rohstoffe Frühstart- & Nacht-Radar"
                                             items={[
                                                 {
                                                     term: "Was zeigt dieses Radar?",

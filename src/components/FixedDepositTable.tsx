@@ -74,6 +74,7 @@ export function FixedDepositTable({ searchTerm, setIsAddFixedDepositModalOpen, s
                                                     url={fd.logoUrl}
                                                     alt={fd.bankName}
                                                     fallback={fd.bankName.slice(0, 2).toUpperCase()}
+                                                    size="size-8 md:size-10 [@media(max-height:520px)]:size-8"
                                                 />
                                                 <div className="flex flex-col">
                                                     <span className="text-sm font-semibold whitespace-pre-line">{fd.bankName}</span>

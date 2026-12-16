@@ -906,7 +906,7 @@ export function EditDividendPage() {
                         <img
                             src={logoUrl}
                             alt="Logo"
-                            className="size-9 sm:size-10 rounded-full bg-white object-contain p-1 border border-border shrink-0"
+                            className="size-10 sm:size-12 rounded-lg bg-white object-contain p-1 border border-border shrink-0"
                             onError={(e) => (e.currentTarget.style.display = 'none')}
                         />
                     )}

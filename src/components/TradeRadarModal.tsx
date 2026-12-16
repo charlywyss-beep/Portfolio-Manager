@@ -1104,7 +1104,7 @@ export function TradeRadarModal({
                                                         url={item.stock.logoUrl}
                                                         alt={item.stock.name}
                                                         fallback={item.stock.symbol.slice(0, 2)}
-                                                        size="size-8"
+                                                        size="size-8 md:size-10 [@media(max-height:520px)]:size-8"
                                                     />
                                                     <div className="min-w-0 flex-1">
                                                         <button

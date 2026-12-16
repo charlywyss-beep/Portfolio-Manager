@@ -9,9 +9,11 @@ import { StockPickerSelect, buildStockPickerItems, type StockPickerItem } from '
 import { getStockLimits } from '../pages/DividendCalculator';
 import { getWithholdingTaxRate } from '../utils/tax';
 import { getStampDutyPercentForAsset, type TargetSellTransferPayload } from '../utils/targetSellCalculator';
+import { calculateOrderFeesCHF } from '../utils/brokerFees';
 import { isSpotCryptoSymbol } from '../utils/market';
 import { fetchStockQuotes } from '../services/yahoo-finance';
 import type { Stock } from '../types';
+import type { LinkedSelectionEvent } from '../pages/ExchangeRates';
 
 type Currency = 'CHF' | 'USD' | 'GBP' | 'EUR';
 
@@ -107,12 +109,16 @@ interface ShareCalculatorProps {
     onTransferToTargetCalc?: (payload: TargetSellTransferPayload) => void;
     syncFromGain?: {
         stockId: string;
+        selectStock?: boolean;
         shares?: number;
         price?: number;
         currency?: string;
         key: number;
     } | null;
-    onSyncToGain?: (evt: { stockId: string; shares?: number; price?: number; currency?: string }) => void;
+    onSyncToGain?: (evt: { stockId: string; selectStock?: boolean; shares?: number; price?: number; currency?: string }) => void;
+    isLinked?: boolean;
+    linkedSelection?: LinkedSelectionEvent | null;
+    onEmitLinkedSelection?: (evt: Omit<LinkedSelectionEvent, 'key'>) => void;
 }
 
 const preventArrowStep = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -134,7 +140,16 @@ const formatPriceInput = (val: number) => {
     return val >= 10 ? val.toFixed(2) : Number(val.toFixed(4)).toString();
 };
 
-export function ShareCalculator({ className, transferredBudget, onTransferToTargetCalc, syncFromGain, onSyncToGain }: ShareCalculatorProps) {
+const formatUltimoDate = (): string => {
+    const now = new Date();
+    const end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    const target = end.getDate() === now.getDate()
+        ? new Date(now.getFullYear(), now.getMonth() + 2, 0)
+        : end;
+    return `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, '0')}-${String(target.getDate()).padStart(2, '0')}`;
+};
+
+export function ShareCalculator({ className, transferredBudget, onTransferToTargetCalc, syncFromGain, onSyncToGain, isLinked = true, linkedSelection, onEmitLinkedSelection }: ShareCalculatorProps) {
     const navigate = useNavigate();
     const { stocks, positions, watchlists, simulatorState, updateSimulatorState, addOrderBookEntry } = usePortfolio();
     const { rates } = useExchangeRates();
@@ -154,7 +169,8 @@ export function ShareCalculator({ className, transferredBudget, onTransferToTarg
     // Inline-Panel für direkte Übernahme ins Auftragsbuch
     const [showOrderBookForm, setShowOrderBookForm] = useState<boolean>(false);
     const [orderBookMode, setOrderBookMode] = useState<'buy' | 'sell'>('buy');
-    const [orderBookValidUntil, setOrderBookValidUntil] = useState<string>(() => formatDateOffset(29));
+    const [orderBookValidUntil, setOrderBookValidUntil] = useState<string>(() => formatDateOffset(30));
+    const [orderBookTranche, setOrderBookTranche] = useState<'' | 1 | 2 | 3>('');
     const [orderBookCustomName, setOrderBookCustomName] = useState<string>('');
     const [orderBookSavedFlash, setOrderBookSavedFlash] = useState<boolean>(false);
 
@@ -339,6 +355,27 @@ export function ShareCalculator({ className, transferredBudget, onTransferToTarg
         setFractionalMode(isCrypto);
         setSharesEdit(null);
         setPrice(formatPriceInput(curPrice));
+        if (isLinked && onEmitLinkedSelection) {
+            const amtNum = parseFloat(amount);
+            const nextInChf = nextCur !== 'CHF' && budgetInChf;
+            const nextFx = nextCur === 'CHF' ? 1 : (rates[nextCur] || 1);
+            let nextShares: number | undefined = undefined;
+            if (Number.isFinite(amtNum) && amtNum > 0 && curPrice > 0) {
+                const effAmt = nextInChf ? amtNum * nextFx : amtNum;
+                const sh = isCrypto
+                    ? Math.floor((effAmt / curPrice) * 100000 + 1e-9) / 100000
+                    : Math.floor(effAmt / curPrice + 1e-9);
+                if (sh > 0) nextShares = sh;
+            }
+            onEmitLinkedSelection({
+                source: 'share',
+                kind: 'stock',
+                stockId: stock.id,
+                shares: nextShares,
+                price: curPrice > 0 ? curPrice : undefined,
+                currency: nextCur
+            });
+        }
     };
 
     const handleSelectCurrency = (nextCur: Currency) => {
@@ -389,7 +426,7 @@ export function ShareCalculator({ className, transferredBudget, onTransferToTarg
             const parsed = parseFloat(cleaned);
             if (Number.isFinite(parsed) && parsed > 0) {
                 syncAmountFromShares(parsed, priceNum, isChfConverted, fxRateChfToCur);
-                if (onSyncToGain && selectedStock) {
+                if (isLinked && onSyncToGain && selectedStock) {
                     onSyncToGain({ stockId: selectedStock.id, shares: parsed, price: priceNum > 0 ? priceNum : undefined, currency });
                 }
             }
@@ -403,7 +440,7 @@ export function ShareCalculator({ className, transferredBudget, onTransferToTarg
         }
         const parsedWhole = parseInt(digits, 10);
         syncAmountFromShares(parsedWhole, priceNum, isChfConverted, fxRateChfToCur);
-        if (onSyncToGain && selectedStock && parsedWhole > 0) {
+        if (isLinked && onSyncToGain && selectedStock && parsedWhole > 0) {
             onSyncToGain({ stockId: selectedStock.id, shares: parsedWhole, price: priceNum > 0 ? priceNum : undefined, currency });
         }
     };
@@ -427,7 +464,7 @@ export function ShareCalculator({ className, transferredBudget, onTransferToTarg
     const handleAmountChange = (val: string) => {
         setSharesEdit(null);
         setAmount(val);
-        if (onSyncToGain && selectedStock) {
+        if (isLinked && onSyncToGain && selectedStock) {
             const nextShares = computeSharesForValues(val, priceNum);
             if (nextShares !== undefined) {
                 onSyncToGain({ stockId: selectedStock.id, shares: nextShares, price: priceNum > 0 ? priceNum : undefined, currency });
@@ -452,7 +489,7 @@ export function ShareCalculator({ className, transferredBudget, onTransferToTarg
 
     const handlePriceChange = (val: string) => {
         setPrice(val);
-        if (onSyncToGain && selectedStock) {
+        if (isLinked && onSyncToGain && selectedStock) {
             const nextPrice = parseFloat(val);
             if (Number.isFinite(nextPrice) && nextPrice > 0) {
                 const fixedShares = sharesEdit !== null && sharesEdit !== '' && sharesEdit !== '.'
@@ -466,9 +503,9 @@ export function ShareCalculator({ className, transferredBudget, onTransferToTarg
         }
     };
 
-    // Live 2-way sync from Gewinn Rechner (Zielkurs) when both cards show the same stock
+    // Live 2-way sync from Gewinn Rechner when coupled (shares & price on same stock)
     useEffect(() => {
-        if (!syncFromGain || !selectedStock || selectedStock.id !== syncFromGain.stockId) return;
+        if (!syncFromGain || !isLinked || !selectedStock || selectedStock.id !== syncFromGain.stockId) return;
         const nextPrice = syncFromGain.price && syncFromGain.price > 0 ? syncFromGain.price : priceNum;
         if (syncFromGain.price && syncFromGain.price > 0) {
             setPrice(formatPriceInput(syncFromGain.price));
@@ -488,6 +525,25 @@ export function ShareCalculator({ className, transferredBudget, onTransferToTarg
             }
         }
     }, [syncFromGain?.key]);
+
+    // Gemeinsamer Titel-Sync von den anderen gekoppelten Rechnern
+    useEffect(() => {
+        if (!linkedSelection || !isLinked || linkedSelection.source === 'share') return;
+        if (linkedSelection.kind !== 'stock' || !linkedSelection.stockId) return;
+        if (linkedSelection.stockId === selectedStockId) return;
+        const stock = stocks.find(s => s.id === linkedSelection.stockId);
+        if (!stock) return;
+        const nextCur = normalizeCurrency(stock.currency);
+        const curPrice = normalizeStockPrice(stock.currentPrice, stock.currency);
+        const nextPrice = linkedSelection.price && linkedSelection.price > 0 ? linkedSelection.price : curPrice;
+        const isCrypto = isSpotCryptoSymbol(stock.symbol);
+        setSelectedStockId(stock.id);
+        setCurrency(nextCur);
+        if (nextCur === 'CHF') setBudgetInChf(false);
+        setFractionalMode(isCrypto);
+        setSharesEdit(null);
+        setPrice(nextPrice > 0 ? formatPriceInput(nextPrice) : '');
+    }, [linkedSelection?.key]);
 
     // Bei eigener Stückzahl: Betrag folgt automatisch Kurs-, Währungs- und Umrechnungsänderungen
     useEffect(() => {
@@ -664,8 +720,31 @@ export function ShareCalculator({ className, transferredBudget, onTransferToTarg
                 ? selectedQuickAsset.symbol
                 : (orderBookCustomName.trim().toUpperCase().slice(0, 12) || 'MANUELL');
 
+        const ownedPos = selectedStock
+            ? positions.find(p => String(p.stockId) === String(selectedStock.id) && p.shares > 0)
+            : undefined;
+        const resolvedBroker = (ownedPos?.broker || simulatorState.simBroker || '').trim();
+        const isCryptoAsset = Boolean(isSpotCryptoSymbol(stockSymbol) || fractionalMode);
+        const defaultStamp = isCryptoAsset
+            ? 0
+            : selectedStock
+                ? getStampDutyPercentForAsset(selectedStock)
+                : (currency === 'CHF' ? 0.075 : currency === 'GBP' ? 0.65 : 0.15);
+        const feeCalc = resolvedBroker
+            ? calculateOrderFeesCHF(volumeCHF, {
+                broker: resolvedBroker,
+                isCrypto: isCryptoAsset,
+                defaultStampDuty: defaultStamp,
+                forceBrokerPreset: true
+            })
+            : null;
+        const totalFeesCHF = feeCalc ? feeCalc.totalFeesCHF : 0;
+        const totalInvestOrProceedsCHF = orderBookMode === 'buy'
+            ? Number((volumeCHF + totalFeesCHF).toFixed(2))
+            : Number(Math.max(0, volumeCHF - totalFeesCHF).toFixed(2));
+
         addOrderBookEntry({
-            validUntil: orderBookValidUntil || formatDateOffset(29),
+            validUntil: orderBookValidUntil,
             mode: orderBookMode,
             stockId: selectedStock ? selectedStock.id : 'new',
             stockName,
@@ -676,8 +755,11 @@ export function ShareCalculator({ className, transferredBudget, onTransferToTarg
             currency,
             volumeNative,
             volumeCHF,
-            totalFeesCHF: 0,
-            totalInvestOrProceedsCHF: volumeCHF,
+            totalFeesCHF,
+            totalInvestOrProceedsCHF,
+            broker: resolvedBroker || undefined,
+            tranche: orderBookTranche || undefined,
+            feesConfig: feeCalc?.feesConfig,
             dividendPerShare: 0,
             distributionPolicy: selectedStock?.distributionPolicy || 'accumulating',
             grossYield: 0,
@@ -731,7 +813,7 @@ export function ShareCalculator({ className, transferredBudget, onTransferToTarg
                         <button
                             type="button"
                             onClick={handleClear}
-                            className="h-7 w-7 inline-flex items-center justify-center rounded-lg border border-border bg-card hover:bg-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer shrink-0"
+                            className="h-7 w-7 inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700/80 bg-card hover:bg-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer shrink-0"
                             title="Eingaben leeren"
                             aria-label="Eingaben leeren"
                         >
@@ -957,11 +1039,11 @@ export function ShareCalculator({ className, transferredBudget, onTransferToTarg
                                 <button
                                     type="button"
                                     onClick={handleTransferToTargetCalc}
-                                    title="Stückzahl und gewählten Kurs direkt links in den Zielkurs-Rechner übernehmen"
+                                    title="Stückzahl und gewählten Kurs direkt links in den Verkaufsziel-Rechner übernehmen"
                                     className="h-5 px-1.5 py-0 inline-flex items-center justify-center gap-0.5 leading-normal text-xs font-semibold rounded border border-primary/40 bg-primary/10 hover:bg-primary/20 text-primary transition-colors cursor-pointer whitespace-nowrap shrink-0"
                                 >
                                     <ArrowLeft className="size-3 shrink-0" />
-                                    <span>Zielkurs</span>
+                                    <span>Verkaufsziel</span>
                                 </button>
                             )}
                         </div>
@@ -1016,28 +1098,69 @@ export function ShareCalculator({ className, transferredBudget, onTransferToTarg
                         )}
 
                         <div className="flex flex-wrap items-center gap-1.5">
-                            <label className="text-xs text-muted-foreground shrink-0">Gültig bis</label>
+                            <label className="text-xs text-muted-foreground shrink-0">
+                                {orderBookValidUntil ? 'Gültig bis' : 'Unbefristet · bis Limite'}
+                            </label>
                             <input
                                 type="date"
                                 value={orderBookValidUntil}
                                 onChange={(e) => setOrderBookValidUntil(e.target.value)}
                                 className="h-7 px-2 text-xs font-mono tabular-nums rounded-lg bg-background text-foreground border border-input focus:outline-none focus:ring-2 focus:ring-primary/20"
                             />
-                            <div className="flex items-center gap-1">
+                            <div className="flex items-center gap-1 flex-wrap">
                                 {[
-                                    { label: '+7 T.', days: 7 },
-                                    { label: '+14 T.', days: 14 },
-                                    { label: '+29 T.', days: 29 }
-                                ].map(preset => (
-                                    <button
-                                        key={preset.days}
-                                        type="button"
-                                        onClick={() => setOrderBookValidUntil(formatDateOffset(preset.days))}
-                                        className="h-7 px-2 py-0 inline-flex items-center justify-center leading-none text-xs font-medium rounded-lg border border-border bg-background hover:bg-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer whitespace-nowrap"
-                                    >
-                                        {preset.label}
-                                    </button>
-                                ))}
+                                    { label: '+7 T.', val: formatDateOffset(7) },
+                                    { label: '+14 T.', val: formatDateOffset(14) },
+                                    { label: '+30 T.', val: formatDateOffset(30) },
+                                    { label: 'Ultimo', val: formatUltimoDate() },
+                                    { label: 'Unbefristet', val: '' }
+                                ].map(preset => {
+                                    const isActive = orderBookValidUntil === preset.val;
+                                    return (
+                                        <button
+                                            key={preset.label}
+                                            type="button"
+                                            onClick={() => setOrderBookValidUntil(preset.val)}
+                                            className={cn(
+                                                "h-7 px-2 py-0 inline-flex items-center justify-center leading-normal text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap",
+                                                isActive
+                                                    ? "border-blue-500/60 bg-blue-500/15 text-blue-600 dark:text-blue-400 font-semibold"
+                                                    : "border-border bg-background hover:bg-muted text-muted-foreground hover:text-foreground"
+                                            )}
+                                        >
+                                            {preset.label}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-1.5 pt-0.5">
+                            <span className="text-xs text-muted-foreground shrink-0">Tranche</span>
+                            <div className="flex items-center gap-1 flex-wrap">
+                                {([
+                                    { val: '' as const, label: 'Keine' },
+                                    { val: 1 as const, label: '1. Tranche' },
+                                    { val: 2 as const, label: '2. Tranche' },
+                                    { val: 3 as const, label: '3. Tranche' }
+                                ]).map(opt => {
+                                    const isSelected = orderBookTranche === opt.val;
+                                    return (
+                                        <button
+                                            key={opt.label}
+                                            type="button"
+                                            onClick={() => setOrderBookTranche(opt.val)}
+                                            className={cn(
+                                                "h-7 px-2 py-0 inline-flex items-center justify-center leading-normal text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap",
+                                                isSelected
+                                                    ? "border-indigo-500/60 bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 font-semibold"
+                                                    : "border-border bg-background hover:bg-muted text-muted-foreground hover:text-foreground"
+                                            )}
+                                        >
+                                            {opt.label}
+                                        </button>
+                                    );
+                                })}
                             </div>
                         </div>
 

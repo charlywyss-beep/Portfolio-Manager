@@ -1330,32 +1330,17 @@ export function DividendPlanner() {
                                             <td className="px-3 py-1.5 xl:py-3 xl:px-4 h-[60px] xl:h-auto sticky left-0 z-20 group-hover:bg-muted/30 transition-colors shadow-[5px_0_5px_-5px_rgba(0,0,0,0.1)] w-[180px] min-w-[180px] max-w-[220px] sm:w-[220px] sm:min-w-[220px] sm:max-w-[260px] xl:w-auto xl:min-w-[340px] xl:max-w-none touch-pan-y align-middle">
                                                 <div className="absolute inset-0 bg-card -z-10" />
                                                 <div className="relative flex items-center gap-2 xl:gap-3">
-                                                    <div
-                                                        className="cursor-pointer hover:scale-110 transition-transform p-0.5 shrink-0"
+                                                    <Logo
+                                                        url={stock.logoUrl}
+                                                        alt={stock.name}
+                                                        fallback={stock.symbol.slice(0, 2)}
+                                                        size="size-8 md:size-10 [@media(max-height:520px)]:size-8"
+                                                        className="cursor-pointer hover:scale-105 transition-transform"
                                                         onClick={(e) => {
                                                             e.stopPropagation();
                                                             navigate(`/stock/${stock.id}?from=dividends`);
                                                         }}
-                                                    >
-                                                        {stock.logoUrl ? (
-                                                            <div className="size-8 rounded-full overflow-hidden bg-background border border-border shadow-sm flex-shrink-0">
-                                                                <img
-                                                                    src={stock.logoUrl}
-                                                                    alt={stock.symbol}
-                                                                    className="w-full h-full object-contain p-0.5"
-                                                                    onError={(e) => {
-                                                                        (e.target as HTMLImageElement).style.display = 'none';
-                                                                        (e.target as HTMLImageElement).parentElement!.innerText = stock.symbol.slice(0, 2);
-                                                                        (e.target as HTMLImageElement).parentElement!.className = "size-8 rounded-full bg-primary/10 flex items-center justify-center text-xs font-bold text-primary border border-primary/20 flex-shrink-0";
-                                                                    }}
-                                                                />
-                                                            </div>
-                                                        ) : (
-                                                            <div className="size-8 rounded-full bg-primary/10 flex items-center justify-center text-xs font-bold text-primary border border-primary/20 flex-shrink-0">
-                                                                {stock.symbol.slice(0, 2)}
-                                                            </div>
-                                                        )}
-                                                    </div>
+                                                    />
                                                     <div className="flex flex-col min-w-0 flex-1 justify-center">
                                                         <div
                                                             className="font-bold text-[13px] xl:text-sm text-foreground block leading-tight cursor-pointer hover:text-primary transition-colors"
@@ -1797,6 +1782,7 @@ export function DividendPlanner() {
                                                             url={data.logoUrl}
                                                             alt={data.name}
                                                             fallback="BK"
+                                                            size="size-8 md:size-10 [@media(max-height:520px)]:size-8"
                                                         />
                                                         <div>
                                                             <div className="font-semibold text-xs xl:text-sm">{data.name}</div>

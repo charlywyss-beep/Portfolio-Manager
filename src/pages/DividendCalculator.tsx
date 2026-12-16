@@ -1267,7 +1267,22 @@ export function DividendCalculator() {
         d.setDate(d.getDate() + diff);
         return d.toISOString().split('T')[0];
     };
+    const toLocalDateStr = (d: Date) =>
+        `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const getOffsetDateStr = (days: number) => {
+        const d = new Date();
+        return toLocalDateStr(new Date(d.getFullYear(), d.getMonth(), d.getDate() + days));
+    };
+    const getUltimoDateStr = () => {
+        const d = new Date();
+        const end = new Date(d.getFullYear(), d.getMonth() + 1, 0);
+        if (end.getDate() === d.getDate()) {
+            return toLocalDateStr(new Date(d.getFullYear(), d.getMonth() + 2, 0));
+        }
+        return toLocalDateStr(end);
+    };
     const [orderValidUntil, setOrderValidUntil] = useState<string>(getEndOfWeekDate);
+    const [orderTranche, setOrderTranche] = useState<'' | 1 | 2 | 3>('');
     const [dividendInputMode, setDividendInputMode] = useState<'annual' | 'periodic'>('annual');
     const [yieldInputMode, setYieldInputMode] = useState<'annual' | 'periodic'>('annual');
     const [cryptoAmountText, setCryptoAmountText] = useState<string>('');
@@ -1443,9 +1458,8 @@ export function DividendCalculator() {
             simFrequency: order.dividendFrequency || 'annually',
             fees: finalLoadedFees
         });
-        if (order.validUntil) {
-            setOrderValidUntil(order.validUntil);
-        }
+        setOrderValidUntil(order.validUntil || '');
+        setOrderTranche(order.tranche || '');
     };
 
     const handleSaveToOrderBook = () => {
@@ -1485,7 +1499,8 @@ export function DividendCalculator() {
             annualDividendCHF,
             annualDividendNative: annualDivNative,
             feesConfig: { ...fees },
-            broker: (simBroker || '').trim() || undefined
+            broker: (simBroker || '').trim() || undefined,
+            tranche: orderTranche || undefined
         });
 
         setShowOrderBookSavedFeedback(true);
@@ -2638,6 +2653,13 @@ export function DividendCalculator() {
 
     const handleBack = () => {
         const from = searchParams.get('from');
+        if (from === 'stock') {
+            const returnTo = searchParams.get('returnTo');
+            if (returnTo && returnTo.startsWith('/stock/')) {
+                navigate(returnTo);
+                return;
+            }
+        }
         if (from === 'watchlist') {
             navigate('/watchlist');
         } else if (from === 'portfolio') {
@@ -2657,7 +2679,7 @@ export function DividendCalculator() {
     };
 
     return (
-        <div className="p-3 sm:p-4 md:p-6 space-y-4 sm:space-y-6 bg-gradient-to-br from-background via-background to-muted/20 animate-in fade-in duration-500 overflow-x-hidden iphone-landscape-page-root">
+        <div className="p-3 sm:p-4 md:p-6 space-y-4 sm:space-y-6 bg-gradient-to-br from-background via-background to-muted/20 animate-in fade-in duration-500 overflow-x-clip iphone-landscape-page-root">
             {/* Sticky Header - Consistent Design */}
             <div className="sticky top-0 z-50 bg-background pb-4 -mt-3 -mx-3 px-3 sm:-mt-4 sm:-mx-4 sm:px-4 md:-mt-6 md:-mx-6 md:px-6 iphone-landscape-portfolio-header-wrap">
                 <div className="border-b bg-card rounded-t-xl -mx-3 sm:-mx-4 md:-mx-6">
@@ -4505,72 +4527,74 @@ export function DividendCalculator() {
                                     )}
                                 </button>
 
-                                {/* Auftragsbuch Action & Gültigkeit */}
+                                {/* Auftragsbuch Action, Tranche & Gültigkeit */}
                                 <div className="p-2.5 rounded-lg bg-blue-950/20 border border-blue-500/25 space-y-2">
-                                    <div className="flex items-center justify-between text-xs">
-                                        <span className="text-muted-foreground font-medium flex items-center gap-1.5">
-                                            <Calendar size={13} className="text-blue-400" />
-                                            Gültig bis:
+                                    <div className="flex items-center justify-between gap-2 text-xs">
+                                        <span className="text-muted-foreground font-medium flex items-center gap-1.5 whitespace-nowrap">
+                                            <Calendar size={13} className="text-blue-400 shrink-0" />
+                                            {orderValidUntil ? 'Gültig bis:' : 'Unbefristet · bis Limite'}
                                         </span>
                                         <input
                                             type="date"
                                             value={orderValidUntil}
                                             onChange={e => setOrderValidUntil(e.target.value)}
-                                            className="px-2 py-0.5 text-xs bg-background border border-border rounded font-mono text-foreground focus:outline-hidden focus:border-primary"
+                                            className="h-7 px-2 py-0 text-xs bg-background border border-slate-300 dark:border-slate-700/80 rounded-md font-mono text-foreground focus:outline-hidden focus:border-primary"
                                         />
                                     </div>
-                                    <div className="flex items-center gap-1 text-[10px] flex-wrap">
-                                        <button
-                                            type="button"
-                                            onClick={() => setOrderValidUntil(getEndOfWeekDate())}
-                                            className="px-2 py-0.5 rounded bg-blue-600/30 hover:bg-blue-600/50 text-blue-200 font-semibold hover:text-white border border-blue-500/30 transition-colors"
-                                        >
-                                            Wochenende
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                const d = new Date();
-                                                d.setDate(d.getDate() + 7);
-                                                setOrderValidUntil(d.toISOString().split('T')[0]);
-                                            }}
-                                            className="px-1.5 py-0.5 rounded bg-muted hover:bg-muted/80 text-muted-foreground hover:text-foreground transition-colors"
-                                        >
-                                            +7 T.
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                const d = new Date();
-                                                d.setDate(d.getDate() + 14);
-                                                setOrderValidUntil(d.toISOString().split('T')[0]);
-                                            }}
-                                            className="px-1.5 py-0.5 rounded bg-muted hover:bg-muted/80 text-muted-foreground hover:text-foreground transition-colors"
-                                        >
-                                            +14 T.
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                const d = new Date();
-                                                d.setDate(d.getDate() + 30);
-                                                setOrderValidUntil(d.toISOString().split('T')[0]);
-                                            }}
-                                            className="px-1.5 py-0.5 rounded bg-muted hover:bg-muted/80 text-muted-foreground hover:text-foreground transition-colors"
-                                        >
-                                            +30 T.
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                const d = new Date();
-                                                const ultimo = new Date(d.getFullYear(), d.getMonth() + 1, 0);
-                                                setOrderValidUntil(ultimo.toISOString().split('T')[0]);
-                                            }}
-                                            className="px-1.5 py-0.5 rounded bg-muted hover:bg-muted/80 text-muted-foreground hover:text-foreground transition-colors"
-                                        >
-                                            Ultimo
-                                        </button>
+                                    <div className="flex items-center gap-1 flex-wrap">
+                                        {([
+                                            { label: 'Wochenende', val: getEndOfWeekDate() },
+                                            { label: '+7 T.', val: getOffsetDateStr(7) },
+                                            { label: '+14 T.', val: getOffsetDateStr(14) },
+                                            { label: '+30 T.', val: getOffsetDateStr(30) },
+                                            { label: 'Ultimo', val: getUltimoDateStr() },
+                                            { label: 'Unbefristet', val: '' }
+                                        ]).map(preset => {
+                                            const isActive = orderValidUntil === preset.val;
+                                            return (
+                                                <button
+                                                    key={preset.label}
+                                                    type="button"
+                                                    onClick={() => setOrderValidUntil(preset.val)}
+                                                    className={cn(
+                                                        "h-7 px-2 py-0 inline-flex items-center justify-center leading-normal text-xs font-medium rounded-md border transition-colors cursor-pointer whitespace-nowrap",
+                                                        isActive
+                                                            ? "bg-blue-600/25 border-blue-500/50 text-blue-500 dark:text-blue-300 font-semibold"
+                                                            : "bg-muted/70 hover:bg-muted border-slate-300/70 dark:border-slate-700/80 text-muted-foreground hover:text-foreground"
+                                                    )}
+                                                >
+                                                    {preset.label}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                    <div className="flex items-center justify-between gap-2 flex-wrap pt-1 border-t border-blue-500/15">
+                                        <span className="text-xs text-muted-foreground font-medium whitespace-nowrap">Tranche</span>
+                                        <div className="flex items-center gap-1 flex-wrap">
+                                            {([
+                                                { val: '' as const, label: 'Keine' },
+                                                { val: 1 as const, label: '1. Tranche' },
+                                                { val: 2 as const, label: '2. Tranche' },
+                                                { val: 3 as const, label: '3. Tranche' }
+                                            ]).map(opt => {
+                                                const isSelected = orderTranche === opt.val;
+                                                return (
+                                                    <button
+                                                        key={opt.label}
+                                                        type="button"
+                                                        onClick={() => setOrderTranche(opt.val)}
+                                                        className={cn(
+                                                            "h-7 px-2 py-0 inline-flex items-center justify-center leading-normal text-xs font-medium rounded-md border transition-colors cursor-pointer whitespace-nowrap",
+                                                            isSelected
+                                                                ? "bg-indigo-500/20 border-indigo-500/50 text-indigo-600 dark:text-indigo-300 font-semibold"
+                                                                : "bg-muted/70 hover:bg-muted border-slate-300/70 dark:border-slate-700/80 text-muted-foreground hover:text-foreground"
+                                                        )}
+                                                    >
+                                                        {opt.label}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
                                     </div>
                                     <button
                                         onClick={handleSaveToOrderBook}

@@ -1359,14 +1359,14 @@ function WatchlistTable({
                         <th
                             onClick={() => handleSort('aktie_toggle')}
                             className="px-2.5 sm:px-3 xl:px-4 py-0 xl:py-2 h-12 xl:h-auto font-semibold text-foreground xl:text-muted-foreground text-sm xl:text-xs uppercase tracking-wider sticky top-0 left-0 z-40 bg-card shadow-[5px_0_5px_-5px_rgba(0,0,0,0.1)] w-[56%] md:w-[40%] xl:w-auto xl:min-w-[360px] touch-pan-y align-middle cursor-pointer select-none overflow-hidden"
-                            title="Klick: Wechselt zwischen Geöffnet (A-Z / Z-A) und rein Alphabetisch"
+                            title="Klick: Wechselt zwischen Geöffnet zuerst und A - Z"
                         >
-                            <div className="flex items-center justify-between gap-1.5 w-full">
-                                <div className="flex items-center gap-1 hover:text-foreground min-w-0">
+                            <div className="flex items-center justify-between sm:justify-start gap-2 sm:gap-3 w-full">
+                                <div className="flex items-center gap-1.5 hover:text-foreground shrink-0">
                                     <span>Aktie</span>
                                     {sortConfig.key === 'name' && (
-                                        <span className="font-bold text-xs text-primary shrink-0">
-                                            {sortConfig.direction === 'asc' ? 'A-Z ↑' : 'Z-A ↓'}
+                                        <span className="font-bold text-xs text-primary shrink-0 whitespace-nowrap">
+                                            {sortConfig.direction === 'asc' ? 'A - Z ↑' : 'Z - A ↓'}
                                         </span>
                                     )}
                                 </div>
@@ -1377,12 +1377,12 @@ function WatchlistTable({
                                         handleSort('market');
                                     }}
                                     className={cn(
-                                        "h-6 xl:h-7 px-2 py-0 rounded-md text-xs font-semibold transition-all border shrink-0 inline-flex items-center justify-center gap-1 leading-none cursor-pointer normal-case tracking-normal whitespace-nowrap",
+                                        "h-6 xl:h-7 px-2.5 py-0 rounded-md text-xs font-semibold transition-all border shrink-0 inline-flex items-center justify-center gap-1.5 leading-normal cursor-pointer normal-case tracking-normal whitespace-nowrap",
                                         sortConfig.key === 'market'
-                                            ? "bg-emerald-500/20 text-emerald-500 dark:text-emerald-400 border-emerald-500/40 shadow-xs"
-                                            : "bg-muted/60 text-muted-foreground border-border hover:bg-muted hover:text-foreground"
+                                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/40 shadow-xs"
+                                            : "bg-muted/60 text-muted-foreground border-slate-300 dark:border-slate-700/80 hover:bg-muted hover:text-foreground"
                                     )}
-                                    title="Geöffnete Börsen zuerst (A-Z)"
+                                    title="Geöffnete Börsen zuerst · A - Z"
                                 >
                                     <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
                                     <span className="sm:hidden">Offen</span>
@@ -1432,7 +1432,7 @@ function WatchlistTable({
                                             url={stock.logoUrl}
                                             alt={stock.name}
                                             fallback={stock.symbol.slice(0, 2)}
-                                            size="size-8 xl:size-10"
+                                            size="size-8 md:size-10 [@media(max-height:520px)]:size-8"
                                         />
                                         <div className="flex flex-col min-w-0 flex-1 justify-center">
                                             <div onClick={() => onNavigate(stock.id)} className="cursor-pointer">

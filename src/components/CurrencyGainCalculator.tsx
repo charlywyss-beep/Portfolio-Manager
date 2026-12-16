@@ -1,5 +1,5 @@
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Calculator, X, RotateCcw, ArrowRight, ArrowLeft, Coins, BookOpen, Check } from 'lucide-react';
 import { cn } from '../utils';
@@ -7,14 +7,18 @@ import { usePortfolio } from '../context/PortfolioContext';
 import { useExchangeRates } from '../context/ExchangeRateContext';
 import { convertToCHF } from '../utils/currency';
 import { getWithholdingTaxRate } from '../utils/tax';
+import { calculateOrderFeesCHF } from '../utils/brokerFees';
+import { isSpotCryptoSymbol } from '../utils/market';
 import {
     TARGET_SELL_TRANSFER_KEY,
     getStampDutyPercentForAsset,
     solveTargetSellPrice,
+    evaluateTargetSellAtPrice,
     type TargetSellFees,
     type TargetSellTransferPayload
 } from '../utils/targetSellCalculator';
 import { StockPickerSelect, buildStockPickerItems } from './StockPickerSelect';
+import type { LinkedSelectionEvent } from '../pages/ExchangeRates';
 
 interface CurrencyGainCalculatorProps {
     className?: string;
@@ -24,12 +28,16 @@ interface CurrencyGainCalculatorProps {
     } | null;
     syncFromShare?: {
         stockId: string;
+        selectStock?: boolean;
         shares?: number;
         price?: number;
         currency?: string;
         key: number;
     } | null;
-    onSyncToShare?: (evt: { stockId: string; shares?: number; price?: number; currency?: string }) => void;
+    onSyncToShare?: (evt: { stockId: string; selectStock?: boolean; shares?: number; price?: number; currency?: string }) => void;
+    isLinked?: boolean;
+    linkedSelection?: LinkedSelectionEvent | null;
+    onEmitLinkedSelection?: (evt: Omit<LinkedSelectionEvent, 'key'>) => void;
 }
 
 type CalculatorMode = 'rate' | 'value' | 'target';
@@ -177,7 +185,16 @@ const convertBetweenCurrencies = (
     return targetRate && targetRate > 0 ? inChf * targetRate : inChf;
 };
 
-export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFromShare, onSyncToShare }: CurrencyGainCalculatorProps) {
+const formatUltimoDate = (): string => {
+    const now = new Date();
+    const end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    const target = end.getDate() === now.getDate()
+        ? new Date(now.getFullYear(), now.getMonth() + 2, 0)
+        : end;
+    return `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, '0')}-${String(target.getDate()).padStart(2, '0')}`;
+};
+
+export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFromShare, onSyncToShare, isLinked = true, linkedSelection, onEmitLinkedSelection }: CurrencyGainCalculatorProps) {
     const navigate = useNavigate();
     const { positions, stocks, watchlists, simulatorState, updateSimulatorState, addOrderBookEntry } = usePortfolio();
     const { rates } = useExchangeRates();
@@ -201,6 +218,10 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
     const [targetShares, setTargetShares] = useState<string>(initial.targetShares || '');
     const [targetBuyPrice, setTargetBuyPrice] = useState<string>(initial.targetBuyPrice || '');
     const [targetReturnPct, setTargetReturnPct] = useState<string>(initial.targetReturnPct || '25');
+    // Direkt editierbarer Ziel-Verkaufskurs im Zielkurs-Modus (leer = automatisch aus Zielrendite berechnet)
+    const [customTargetSellPrice, setCustomTargetSellPrice] = useState<string>('');
+    // Frei wählbare Stückzahl im Kurs-Modus für Teilverkäufe (z. B. 50 von 100 Stk.)
+    const [rateShares, setRateShares] = useState<string>('');
     const [targetCurrency, setTargetCurrency] = useState<string>(initial.targetCurrency || '');
     const [targetDividendPerShare, setTargetDividendPerShare] = useState<number>(initial.targetDividendPerShare || 0);
     const [targetTaxRate, setTargetTaxRate] = useState<number>(initial.targetTaxRate || 0);
@@ -208,11 +229,13 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
     const [targetFees, setTargetFees] = useState<TargetSellFees | null>(initial.targetFees || null);
     const [targetCustomMeta, setTargetCustomMeta] = useState<CustomTransferMeta | null>(initial.targetCustomMeta || null);
 
-    // Inline Orderbook panel state for Zielkurs mode (Buy & Sell simultaneously)
+    // Inline Orderbook panel state (Zielkurs: Buy & Sell; Kurs/Steigerung: Sell)
     const [showOrderBookForm, setShowOrderBookForm] = useState(false);
     const [orderBookChoice, setOrderBookChoice] = useState<'both' | 'buy' | 'sell'>('both');
-    const [orderBookValidUntil, setOrderBookValidUntil] = useState<string>(() => formatDateOffset(29));
+    const [orderBookValidUntil, setOrderBookValidUntil] = useState<string>(() => formatDateOffset(30));
+    const [orderBookTranche, setOrderBookTranche] = useState<'' | 1 | 2 | 3>('');
     const [orderBookSavedLabel, setOrderBookSavedLabel] = useState<string | null>(null);
+    const orderFormRef = useRef<HTMLDivElement | null>(null);
 
     // Dividend projection toggle & horizon
     const [includeDividend, setIncludeDividend] = useState<boolean>(Boolean(initial.includeDividend));
@@ -256,12 +279,13 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
         if (!targetReturnPct) {
             setTargetReturnPct('25');
         }
+        setCustomTargetSellPrice('');
         setShowOrderBookForm(false);
     }, [transferredTargetBuy]);
 
-    // Live 2-way sync from Aktien-Kauf Rechner when both cards show the same stock in Zielkurs mode
+    // Live 2-way sync from Aktien-Kauf Rechner when coupled (shares & price on same stock)
     useEffect(() => {
-        if (!syncFromShare || mode !== 'target') return;
+        if (!syncFromShare || !isLinked || mode !== 'target') return;
         const currentStockId = selectedEntry?.stock.id || selectedWatchStock?.id || '';
         if (!currentStockId || currentStockId !== syncFromShare.stockId) return;
         if (syncFromShare.price !== undefined && Number.isFinite(syncFromShare.price) && syncFromShare.price > 0) {
@@ -272,8 +296,31 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
         }
     }, [syncFromShare?.key]);
 
+    // Gemeinsamer Titel-Sync von den anderen gekoppelten Rechnern
+    useEffect(() => {
+        if (!linkedSelection || !isLinked || linkedSelection.source === 'gain') return;
+        if (linkedSelection.kind !== 'stock' || !linkedSelection.stockId) return;
+        const currentStockId = selectedEntry?.stock.id || selectedWatchStock?.id || '';
+        if (currentStockId === linkedSelection.stockId) return;
+        const owned = ownedOptions.find(o => o.stock.id === linkedSelection.stockId);
+        if (owned) {
+            handleSelectPosition(owned.position.id, true);
+        } else {
+            const watchStock = stocks.find(s => s.id === linkedSelection.stockId);
+            if (watchStock) {
+                handleSelectEntry(`stock:${watchStock.id}`, true);
+                if (linkedSelection.price !== undefined && Number.isFinite(linkedSelection.price) && linkedSelection.price > 0) {
+                    setTargetBuyPrice(formatPriceInput(linkedSelection.price));
+                }
+                if (linkedSelection.shares !== undefined && Number.isFinite(linkedSelection.shares) && linkedSelection.shares > 0) {
+                    setTargetShares(String(Number(linkedSelection.shares.toFixed(5))));
+                }
+            }
+        }
+    }, [linkedSelection?.key]);
+
     const emitSyncToShare = (nextSharesRaw: string, nextPriceRaw: string) => {
-        if (!onSyncToShare) return;
+        if (!isLinked || !onSyncToShare) return;
         const currentStockId = selectedEntry?.stock.id || selectedWatchStock?.id || '';
         if (!currentStockId) return;
         const sh = parseFloat(nextSharesRaw);
@@ -397,12 +444,35 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
         return 0;
     };
 
-    // Annual gross dividend of selected position in selectedCurrency
+    // Effective share count for Kurs / Steigerung modes (allows partial sells e.g. 50 of 100 shares)
+    const effectiveRateShares = useMemo(() => {
+        if (!selectedEntry) return 0;
+        const parsed = parseFloat(rateShares.replace(',', '.'));
+        if (rateShares.trim() !== '' && Number.isFinite(parsed) && parsed > 0) {
+            return parsed;
+        }
+        return selectedEntry.position.shares;
+    }, [selectedEntry, rateShares]);
+
+    // Annual gross dividend of selected position:
+    // - in Kurs → % mode: scaled to chosen partial sell shares
+    // - in Wert + % mode: scaled proportionally to entered Einstandswert (so partial sells in Kurs → % never distort Wert + %)
     const annualDividendTotal = useMemo(() => {
         if (!selectedEntry) return 0;
-        const { position, stock } = selectedEntry;
-        return getAnnualDivPerShareForStock(stock) * position.shares;
-    }, [selectedEntry, rates]);
+        const { stock, position } = selectedEntry;
+        const divPerShare = getAnnualDivPerShareForStock(stock);
+        if (mode === 'value') {
+            const fullAnnual = divPerShare * position.shares;
+            const buyPriceNorm = normalizeStockPrice(position.buyPriceAvg, stock.currency);
+            const fullCostBasis = position.shares * buyPriceNorm;
+            const enteredAmount = parseFloat(amount.replace(',', '.'));
+            if (Number.isFinite(enteredAmount) && enteredAmount > 0 && fullCostBasis > 0) {
+                return fullAnnual * (enteredAmount / fullCostBasis);
+            }
+            return fullAnnual;
+        }
+        return divPerShare * effectiveRateShares;
+    }, [selectedEntry, mode, amount, effectiveRateShares, rates]);
 
     // Weighted holding duration in years (if purchase date(s) exist)
     const holdingYears = useMemo(() => {
@@ -528,8 +598,25 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
         ? annualDividendTotal * effectiveDividendYears
         : 0;
 
+    const customTargetSellPriceNum = parseFloat(customTargetSellPrice.replace(',', '.'));
+    const hasCustomTargetSellPrice = customTargetSellPrice.trim() !== '' && Number.isFinite(customTargetSellPriceNum) && customTargetSellPriceNum > 0;
+
     const targetSolution = useMemo(() => {
         if (mode !== 'target') return null;
+        if (hasCustomTargetSellPrice) {
+            return evaluateTargetSellAtPrice({
+                shares: targetSharesNum,
+                buyPrice: targetBuyPriceNum,
+                sellPrice: customTargetSellPriceNum,
+                currency: activeTargetCurrency,
+                rates,
+                fees: effectiveTargetFees,
+                annualDividendCHFNet: targetAnnualDivCHFNet,
+                annualDividendCHFGross: targetAnnualDivCHFGross,
+                includeDividend: activeDividendMode,
+                dividendYears: effectiveDividendYears
+            });
+        }
         return solveTargetSellPrice({
             shares: targetSharesNum,
             buyPrice: targetBuyPriceNum,
@@ -544,6 +631,8 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
         });
     }, [
         mode,
+        hasCustomTargetSellPrice,
+        customTargetSellPriceNum,
         targetSharesNum,
         targetBuyPriceNum,
         activeTargetCurrency,
@@ -556,7 +645,68 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
         effectiveDividendYears
     ]);
 
-    const handleSelectPosition = (posId: string) => {
+    const matchedTargetPreset = !hasCustomTargetSellPrice && targetReturnPct.trim() !== '' && Number.isFinite(targetReturnPctNum)
+        ? TARGET_RETURN_PRESETS.find(p => Math.abs(targetReturnPctNum - Number(p)) < 0.005) ?? null
+        : null;
+
+    const effectiveTargetSellPrice = targetSolution
+        ? (targetSolution.coveredByDividendOnly
+            ? 0
+            : hasCustomTargetSellPrice
+                ? targetSolution.targetSellPrice
+                : Number(targetSolution.targetSellPrice.toFixed(2)))
+        : null;
+
+    const targetSellVolumeNative = effectiveTargetSellPrice !== null && targetSharesNum > 0
+        ? targetSharesNum * effectiveTargetSellPrice
+        : null;
+
+    const formatSharesLabel = (val: number): string => {
+        if (!Number.isFinite(val)) return '0';
+        return Number.isInteger(val)
+            ? val.toLocaleString('de-CH')
+            : Number(val.toFixed(4)).toLocaleString('de-CH', { maximumFractionDigits: 4 });
+    };
+
+    const ownedSharesCount = selectedEntry ? selectedEntry.position.shares : 0;
+    const isTargetPartialSell = Boolean(
+        selectedEntry &&
+        Number.isFinite(targetSharesNum) &&
+        targetSharesNum > 0 &&
+        targetSharesNum < ownedSharesCount - 0.0001
+    );
+    const isTargetFullSell = Boolean(
+        selectedEntry &&
+        Number.isFinite(targetSharesNum) &&
+        Math.abs(targetSharesNum - ownedSharesCount) < 0.0001
+    );
+    const isTargetOverOwned = Boolean(
+        selectedEntry &&
+        Number.isFinite(targetSharesNum) &&
+        targetSharesNum > ownedSharesCount + 0.0001
+    );
+    const remainingTargetShares = isTargetPartialSell
+        ? Math.max(0, ownedSharesCount - targetSharesNum)
+        : 0;
+
+    const isRatePartialSell = Boolean(
+        selectedEntry &&
+        effectiveRateShares > 0 &&
+        effectiveRateShares < ownedSharesCount - 0.0001
+    );
+    const isRateFullSell = Boolean(
+        selectedEntry &&
+        Math.abs(effectiveRateShares - ownedSharesCount) < 0.0001
+    );
+    const isRateOverOwned = Boolean(
+        selectedEntry &&
+        effectiveRateShares > ownedSharesCount + 0.0001
+    );
+    const remainingRateShares = isRatePartialSell
+        ? Math.max(0, ownedSharesCount - effectiveRateShares)
+        : 0;
+
+    const handleSelectPosition = (posId: string, skipSync = false) => {
         setSelectedPositionId(posId);
         setSelectedWatchStockId('');
         setTargetCustomMeta(null);
@@ -577,19 +727,30 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
         const normCur = entry.stock.currency === 'GBp' ? 'GBP' : entry.stock.currency;
         setOldRate(formatPriceInput(buyPrice));
         setNewRate(formatPriceInput(curPrice));
+        setRateShares(String(entry.position.shares));
         setAmount(costBasis.toFixed(2));
         setPercentage(pctSinceBuy.toFixed(2));
         setTargetShares(String(entry.position.shares));
         setTargetBuyPrice(formatPriceInput(buyPrice));
+        setCustomTargetSellPrice('');
         setTargetCurrency(normCur);
         setTargetDividendPerShare(divPerShare);
         setTargetTaxRate(getWithholdingTaxRate(entry.stock));
         if (mode === 'target') {
             setIncludeDividend(divPerShare > 0);
         }
+        if (!skipSync && isLinked && onEmitLinkedSelection) {
+            onEmitLinkedSelection({
+                source: 'gain',
+                kind: 'stock',
+                stockId: entry.stock.id,
+                price: curPrice > 0 ? curPrice : undefined,
+                currency: normCur
+            });
+        }
     };
 
-    const handleSelectEntry = (value: string) => {
+    const handleSelectEntry = (value: string, skipSync = false) => {
         if (value.startsWith('stock:')) {
             const stock = stocks.find(s => s.id === value.slice(6));
             setSelectedPositionId('');
@@ -607,19 +768,30 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
             const normCur = stock.currency === 'GBp' ? 'GBP' : stock.currency;
             setOldRate('');
             setNewRate(formatPriceInput(curPrice));
+            setRateShares('');
             setAmount('');
             setPercentage('');
             setTargetBuyPrice(formatPriceInput(curPrice));
             setTargetShares('1');
+            setCustomTargetSellPrice('');
             setTargetCurrency(normCur);
             setTargetDividendPerShare(divPerShare);
             setTargetTaxRate(getWithholdingTaxRate(stock));
             if (mode === 'target') {
                 setIncludeDividend(divPerShare > 0);
             }
+            if (!skipSync && isLinked && onEmitLinkedSelection) {
+                onEmitLinkedSelection({
+                    source: 'gain',
+                    kind: 'stock',
+                    stockId: stock.id,
+                    price: curPrice > 0 ? curPrice : undefined,
+                    currency: normCur
+                });
+            }
             return;
         }
-        handleSelectPosition(value);
+        handleSelectPosition(value, skipSync);
     };
 
     const handleSwitchMode = (nextMode: CalculatorMode) => {
@@ -686,6 +858,7 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
             setTargetShares('');
             setTargetBuyPrice('');
             setTargetReturnPct('25');
+            setCustomTargetSellPrice('');
         }
     };
 
@@ -704,11 +877,11 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
         if (!isNaN(oldRateNum) && !isNaN(newRateNum) && oldRateNum !== 0) {
             const percentageChange = ((newRateNum - oldRateNum) / oldRateNum) * 100;
             const positionGain = selectedEntry
-                ? (newRateNum - oldRateNum) * selectedEntry.position.shares
+                ? (newRateNum - oldRateNum) * effectiveRateShares
                 : null;
 
             if (activeDividendMode && selectedEntry && positionGain !== null) {
-                const costBase = oldRateNum * selectedEntry.position.shares;
+                const costBase = oldRateNum * effectiveRateShares;
                 const divPct = costBase > 0 ? (projectedDividend / costBase) * 100 : 0;
                 const totalPct = percentageChange + divPct;
                 const totalGain = positionGain + projectedDividend;
@@ -724,7 +897,7 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                                 "text-2xl font-bold tracking-tight font-mono tabular-nums leading-tight block",
                                 isTotalPositive ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"
                             )}>
-                                {isTotalPositive ? '+' : ''}{totalPct.toFixed(2)}%
+                                {isTotalPositive ? '+' : ''}{totalPct.toFixed(2)} %
                             </span>
                             <div className="mt-1.5 mx-auto w-fit grid grid-cols-[auto_auto] gap-x-4 gap-y-0.5 text-[13px] leading-snug">
                                 <span className="text-left text-muted-foreground">Kurs</span>
@@ -732,17 +905,17 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                                     "text-right font-mono tabular-nums font-semibold",
                                     percentageChange >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"
                                 )}>
-                                    {percentageChange >= 0 ? '+' : ''}{percentageChange.toFixed(2)}%
+                                    {percentageChange >= 0 ? '+' : ''}{percentageChange.toFixed(2)} %
                                 </span>
                                 <span className="text-left text-muted-foreground">Dividende</span>
                                 <span className="text-right font-mono tabular-nums font-semibold text-green-600 dark:text-green-400">
-                                    +{divPct.toFixed(2)}%
+                                    +{divPct.toFixed(2)} %
                                 </span>
                             </div>
                         </div>
-                        <div className="pt-1.5 mt-1.5 border-t border-border/50">
+                        <div className="pt-1.5 mt-1.5 border-t border-slate-300/70 dark:border-slate-700/70">
                             <span className="text-xs font-medium text-muted-foreground mb-0.5 block">
-                                {totalGain >= 0 ? 'Gesamtgewinn' : 'Gesamtverlust'} · {selectedEntry.position.shares} Stk.
+                                {totalGain >= 0 ? 'Gesamtgewinn' : 'Gesamtverlust'} · {formatSharesLabel(effectiveRateShares)} Stk.
                             </span>
                             <span className={cn(
                                 "text-base font-bold font-mono tabular-nums leading-tight block",
@@ -750,6 +923,11 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                             )}>
                                 {totalGain >= 0 ? '+' : ''}{formatNumber(totalGain)} <span className="text-xs font-sans font-normal text-muted-foreground">{selectedCurrency}</span>
                             </span>
+                            {isRatePartialSell && (
+                                <span className="mt-1 block text-xs font-mono font-semibold tabular-nums text-amber-700 dark:text-amber-300">
+                                    Restbestand · {formatSharesLabel(remainingRateShares)} Stk.
+                                </span>
+                            )}
                         </div>
                     </div>
                 );
@@ -763,13 +941,13 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                                 "text-2xl font-bold tracking-tight font-mono tabular-nums leading-tight block",
                                 isPositive ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"
                             )}>
-                                {isPositive ? '+' : ''}{percentageChange.toFixed(2)}%
+                                {isPositive ? '+' : ''}{percentageChange.toFixed(2)} %
                             </span>
                         </div>
                         {positionGain !== null && (
-                            <div className="pt-2 border-t border-border/50">
+                            <div className="pt-2 border-t border-slate-300/70 dark:border-slate-700/70">
                                 <span className="text-xs font-medium text-muted-foreground mb-1 block">
-                                    {positionGain >= 0 ? 'Gewinn' : 'Verlust'} · {selectedEntry?.position.shares} Stk.
+                                    {positionGain >= 0 ? 'Gewinn' : 'Verlust'} · {formatSharesLabel(effectiveRateShares)} Stk.
                                 </span>
                                 <span className={cn(
                                     "text-base font-bold font-mono tabular-nums leading-tight block",
@@ -777,6 +955,11 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                                 )}>
                                     {positionGain >= 0 ? '+' : ''}{formatNumber(positionGain)} <span className="text-xs font-sans font-normal text-muted-foreground">{selectedCurrency}</span>
                                 </span>
+                                {isRatePartialSell && (
+                                    <span className="mt-1 block text-xs font-mono font-semibold tabular-nums text-amber-700 dark:text-amber-300">
+                                        Restbestand · {formatSharesLabel(remainingRateShares)} Stk.
+                                    </span>
+                                )}
                             </div>
                         )}
                     </div>
@@ -821,9 +1004,9 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                                 </span>
                             </div>
                         </div>
-                        <div className="pt-1.5 mt-1.5 border-t border-border/50">
+                        <div className="pt-1.5 mt-1.5 border-t border-slate-300/70 dark:border-slate-700/70">
                             <span className="text-xs font-medium text-muted-foreground mb-0.5 block">
-                                Gesamtwert · {totalReturnPct >= 0 ? '+' : ''}{totalReturnPct.toFixed(2)}%
+                                Gesamtwert · {totalReturnPct >= 0 ? '+' : ''}{totalReturnPct.toFixed(2)} %
                             </span>
                             <span className="text-base font-bold font-mono tabular-nums leading-tight text-foreground block">
                                 {formatNumber(totalValue)}
@@ -851,7 +1034,7 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                                 )}
                             </span>
                         </div>
-                        <div className="pt-2 border-t border-border/50">
+                        <div className="pt-2 border-t border-slate-300/70 dark:border-slate-700/70">
                             <span className="text-xs font-medium text-muted-foreground mb-1 block">Neuer Wert</span>
                             <span className="text-base font-bold font-mono tabular-nums leading-tight text-foreground block">
                                 {formatNumber(totalValue)}
@@ -872,38 +1055,93 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
             result = (
                 <div className="w-full text-center">
                     <div>
-                        <span className="text-xs font-medium text-muted-foreground mb-0.5 block">
-                            Ziel-Verkaufskurs
+                        <span className="text-xs font-medium text-muted-foreground mb-1 block">
+                            Ziel-Verkaufskurs · editierbar
                         </span>
-                        <span className={cn(
-                            "text-2xl font-bold tracking-tight font-mono tabular-nums leading-tight block whitespace-nowrap",
-                            isProfitPos ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"
-                        )}>
-                            {targetSolution.coveredByDividendOnly
-                                ? '0.00'
-                                : formatNumber(targetSolution.targetSellPrice)}
-                            <span className="text-xs font-sans font-normal text-muted-foreground ml-1">{activeTargetCurrency}</span>
-                        </span>
-                        <span className={cn(
-                            "text-xs font-mono font-semibold tabular-nums whitespace-nowrap block mt-0.5",
-                            targetSolution.coveredByDividendOnly
-                                ? "text-emerald-600 dark:text-emerald-400"
-                                : isGainPos
-                                    ? "text-emerald-600 dark:text-emerald-400"
-                                    : "text-rose-600 dark:text-rose-400"
-                        )}>
-                            {targetSolution.coveredByDividendOnly
-                                ? 'Ziel über Dividende erreicht'
-                                : `${isGainPos ? '+' : ''}${targetSolution.priceGainPct.toFixed(2)} % zum Kaufkurs`}
-                        </span>
+                        <div className="relative w-full">
+                            <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-mono font-semibold text-muted-foreground pointer-events-none select-none whitespace-nowrap">
+                                {formatSharesLabel(targetSharesNum)} Stk. ×
+                            </span>
+                            <input
+                                type="number"
+                                inputMode="decimal"
+                                step="any"
+                                value={hasCustomTargetSellPrice
+                                    ? customTargetSellPrice
+                                    : (targetSolution.coveredByDividendOnly ? '0.00' : targetSolution.targetSellPrice.toFixed(2))}
+                                onChange={(e) => {
+                                    const raw = e.target.value;
+                                    setCustomTargetSellPrice(raw);
+                                    const p = parseFloat(raw.replace(',', '.'));
+                                    if (Number.isFinite(p) && p > 0 && targetSharesNum > 0 && targetBuyPriceNum > 0) {
+                                        const evalRes = evaluateTargetSellAtPrice({
+                                            shares: targetSharesNum,
+                                            buyPrice: targetBuyPriceNum,
+                                            sellPrice: p,
+                                            currency: activeTargetCurrency,
+                                            rates,
+                                            fees: effectiveTargetFees,
+                                            annualDividendCHFNet: targetAnnualDivCHFNet,
+                                            annualDividendCHFGross: targetAnnualDivCHFGross,
+                                            includeDividend: activeDividendMode,
+                                            dividendYears: effectiveDividendYears
+                                        });
+                                        if (evalRes) {
+                                            setTargetReturnPct(evalRes.actualReturnPct.toFixed(2));
+                                        }
+                                    }
+                                }}
+                                onFocus={(e) => e.target.select()}
+                                onKeyDown={preventArrowStep}
+                                title="Eigenen Ziel-Verkaufskurs eintippen – rechnet sofort Netto-Rendite, Gebühren und Reingewinn aus"
+                                className={cn(
+                                    "w-full h-10 pl-[82px] pr-11 py-0 text-lg font-bold tracking-tight font-mono tabular-nums text-right rounded-lg bg-background/90 border border-slate-300 dark:border-slate-700/80 focus:outline-none focus:ring-2 focus:ring-primary/30 no-spinner",
+                                    isProfitPos ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"
+                                )}
+                            />
+                            <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-sans font-semibold text-muted-foreground pointer-events-none">
+                                {activeTargetCurrency}
+                            </span>
+                        </div>
+                        {targetSolution.coveredByDividendOnly ? (
+                            <span className="text-xs font-mono font-semibold tabular-nums text-emerald-600 dark:text-emerald-400 block mt-1">
+                                Ziel über Dividende erreicht
+                            </span>
+                        ) : (
+                            <div className="mt-1 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 text-xs tabular-nums">
+                                <span className={cn(
+                                    "whitespace-nowrap font-semibold",
+                                    isGainPos ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"
+                                )}>
+                                    <span className="font-sans font-medium text-muted-foreground">Kurs </span>
+                                    <span className="font-mono">{isGainPos ? '+' : ''}{targetSolution.priceGainPct.toFixed(2)} %</span>
+                                </span>
+                                <span className="text-muted-foreground/60">·</span>
+                                <span className={cn(
+                                    "whitespace-nowrap font-semibold",
+                                    isProfitPos ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"
+                                )}>
+                                    <span className="font-sans font-medium text-muted-foreground">Netto </span>
+                                    <span className="font-mono">{targetSolution.actualReturnPct >= 0 ? '+' : ''}{targetSolution.actualReturnPct.toFixed(2)} %</span>
+                                </span>
+                            </div>
+                        )}
                     </div>
 
                     <div className="mt-2 pt-2 border-t border-slate-300 dark:border-slate-700/80 space-y-1 text-xs tabular-nums">
                         <div
                             className="flex items-center justify-between gap-2"
-                            title={`Kaufvolumen ${formatNumber(targetSolution.buyVolumeCHF)} CHF + Kaufgebühren ${formatNumber(targetSolution.buyFeesCHF)} CHF`}
+                            title={isTargetPartialSell
+                                ? `Anteiliger Kaufwert ${formatNumber(targetSolution.buyVolumeCHF)} CHF + anteilige Kaufgebühren ${formatNumber(targetSolution.buyFeesCHF)} CHF für ${formatSharesLabel(targetSharesNum)} von ${formatSharesLabel(ownedSharesCount)} Stk.`
+                                : `Kaufvolumen ${formatNumber(targetSolution.buyVolumeCHF)} CHF + Kaufgebühren ${formatNumber(targetSolution.buyFeesCHF)} CHF`}
                         >
-                            <span className="text-muted-foreground whitespace-nowrap">Investition Total</span>
+                            <span className="text-muted-foreground whitespace-nowrap">
+                                {isTargetPartialSell
+                                    ? 'Anteil Einstand'
+                                    : isTargetFullSell
+                                        ? 'Einstand Total'
+                                        : 'Investition Total'}
+                            </span>
                             <span className="font-mono font-semibold text-foreground whitespace-nowrap">
                                 {formatNumber(targetSolution.investTotalCHF)} CHF
                             </span>
@@ -927,7 +1165,7 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                                     : `Dividende über ${effectiveDividendYears} Jahre`}
                             >
                                 <span className="text-muted-foreground whitespace-nowrap">
-                                    {effectiveTargetTaxRate > 0 ? `Div. Netto · ${effectiveDividendYears}J` : `Dividende · ${effectiveDividendYears}J`}
+                                    {effectiveTargetTaxRate > 0 ? `Div. Netto · ${effectiveDividendYears} J` : `Dividende · ${effectiveDividendYears} J`}
                                 </span>
                                 <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
                                     +{formatNumber(targetSolution.dividendsReceivedCHF)} CHF
@@ -958,6 +1196,17 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                                 {isProfitPos ? '+' : ''}{formatNumber(targetSolution.netProfitCHF)} CHF
                             </span>
                         </div>
+                        {isTargetPartialSell && (
+                            <div
+                                className="flex items-center justify-between gap-2 pt-1 mt-1 border-t border-slate-300/60 dark:border-slate-700/60"
+                                title={`Nach Verkauf von ${formatSharesLabel(targetSharesNum)} Stk. verbleiben ${formatSharesLabel(remainingTargetShares)} Stk. im Bestand`}
+                            >
+                                <span className="text-muted-foreground whitespace-nowrap">Restbestand</span>
+                                <span className="font-mono font-semibold text-amber-700 dark:text-amber-300 whitespace-nowrap">
+                                    {formatSharesLabel(remainingTargetShares)} Stk.
+                                </span>
+                            </div>
+                        )}
                     </div>
                 </div>
             );
@@ -988,6 +1237,31 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
         && targetAssetForSim !== null
         && targetSharesNum > 0
         && targetBuyPriceNum > 0;
+    const canOpenOrderBook = mode === 'target'
+        ? (canSimulateSell || canSimulateBuyTarget)
+        : canSimulateSell;
+
+    const handleToggleOrderBookForm = () => {
+        if (!canOpenOrderBook) return;
+        setShowOrderBookForm(prev => {
+            const next = !prev;
+            if (next) {
+                if (mode === 'target') {
+                    if (!targetSolution) {
+                        setOrderBookChoice('buy');
+                    } else if (selectedEntry) {
+                        setOrderBookChoice('sell');
+                    } else {
+                        setOrderBookChoice('both');
+                    }
+                }
+                window.setTimeout(() => {
+                    orderFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                }, 40);
+            }
+            return next;
+        });
+    };
 
     const pushTargetAssetToSimulator = (simMode: 'buy' | 'sell', targetPrice: number) => {
         if (!targetAssetForSim || !(targetSharesNum > 0) || !(targetPrice > 0)) return;
@@ -1049,7 +1323,62 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
     };
 
     const handleSaveTargetOrdersToOrderBook = () => {
-        if (!targetAssetForSim || !targetSolution || !(targetSharesNum > 0) || !(targetBuyPriceNum > 0)) return;
+        if (mode !== 'target') {
+            if (!selectedEntry || !simulatedSellPrice || simulatedSellPrice <= 0) return;
+            const { stock, position } = selectedEntry;
+            const sellShares = mode === 'rate' && effectiveRateShares > 0 ? effectiveRateShares : position.shares;
+            const sellLimit = Number(simulatedSellPrice.toFixed(2));
+            const sellVolNative = sellShares * sellLimit;
+            const sellVolCHF = selectedCurrency === 'CHF' ? sellVolNative : convertToCHF(sellVolNative, selectedCurrency, rates);
+            const resolvedBroker = (position.broker || simulatorState.simBroker || '').trim();
+            const isCryptoAsset = isSpotCryptoSymbol(stock.symbol || '');
+            const feeCalc = resolvedBroker
+                ? calculateOrderFeesCHF(sellVolCHF, {
+                    broker: resolvedBroker,
+                    isCrypto: isCryptoAsset,
+                    defaultStampDuty: isCryptoAsset ? 0 : getStampDutyPercentForAsset(stock),
+                    forceBrokerPreset: true
+                })
+                : null;
+            const sellFeesCHF = feeCalc ? feeCalc.totalFeesCHF : 0;
+            const netProceedsCHF = Number(Math.max(0, sellVolCHF - sellFeesCHF).toFixed(2));
+            const isAcc = stock.distributionPolicy === 'accumulating';
+            const stockFreq = stock.dividendFrequency && stock.dividendFrequency !== 'none' ? stock.dividendFrequency : 'annually';
+            const divPerShare = isAcc ? 0 : getAnnualDivPerShareForStock(stock);
+            addOrderBookEntry({
+                validUntil: orderBookValidUntil,
+                mode: 'sell',
+                stockId: stock.id,
+                stockName: stock.name,
+                stockSymbol: stock.symbol,
+                stockIsin: stock.isin || '',
+                shares: sellShares,
+                limitPrice: sellLimit,
+                currency: selectedCurrency || 'CHF',
+                volumeNative: Number(sellVolNative.toFixed(2)),
+                volumeCHF: Number(sellVolCHF.toFixed(2)),
+                totalFeesCHF: sellFeesCHF,
+                totalInvestOrProceedsCHF: netProceedsCHF,
+                broker: resolvedBroker || undefined,
+                tranche: orderBookTranche || undefined,
+                dividendPerShare: divPerShare,
+                dividendFrequency: isAcc ? undefined : stockFreq,
+                distributionPolicy: isAcc ? 'accumulating' : 'distributing',
+                grossYield: 0,
+                netYield: 0,
+                taxRate: getWithholdingTaxRate(stock),
+                annualDividendCHF: 0,
+                annualDividendNative: 0,
+                feesConfig: feeCalc?.feesConfig
+            });
+            setShowOrderBookForm(false);
+            setOrderBookSavedLabel('Verkauf gespeichert');
+            window.setTimeout(() => setOrderBookSavedLabel(null), 2600);
+            return;
+        }
+
+        if (!targetAssetForSim || !(targetSharesNum > 0) || !(targetBuyPriceNum > 0)) return;
+        const effectiveChoice = targetSolution ? orderBookChoice : 'buy';
         const stockObj = selectedEntry?.stock || selectedWatchStock;
         const stockId = stockObj ? stockObj.id : 'new';
         const stockName = stockObj ? stockObj.name : targetCustomMeta?.name || 'Auftrag';
@@ -1063,22 +1392,36 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
             : (targetCustomMeta?.frequency || 'annually');
         const resolvedBroker = targetBroker || selectedEntry?.position.broker || simulatorState.simBroker || '';
         const buyValidUntil = orderBookValidUntil;
-        const sellValidUntil = orderBookChoice === 'both'
+        const sellValidUntil = effectiveChoice === 'both'
             ? ''
             : orderBookValidUntil;
 
         const buyLimit = Number(targetBuyPriceNum.toFixed(2));
-        const sellLimit = Number(targetSolution.targetSellPrice.toFixed(2));
+        const sellLimit = targetSolution ? Number(targetSolution.targetSellPrice.toFixed(2)) : 0;
         const buyVolNative = targetSharesNum * buyLimit;
+        const buyVolCHF = targetSolution
+            ? targetSolution.buyVolumeCHF
+            : (activeTargetCurrency === 'CHF' ? buyVolNative : convertToCHF(buyVolNative, activeTargetCurrency, rates));
+        const buyFeesCHF = targetSolution
+            ? targetSolution.buyFeesCHF
+            : (calculateOrderFeesCHF(buyVolCHF, {
+                broker: resolvedBroker || undefined,
+                feesConfig: effectiveTargetFees,
+                isCrypto: isSpotCryptoSymbol(stockSymbol),
+                defaultStampDuty: effectiveTargetFees.stampDutyPercent
+            })?.totalFeesCHF ?? 0);
+        const buyTotalCHF = targetSolution
+            ? targetSolution.investTotalCHF
+            : Number((buyVolCHF + buyFeesCHF).toFixed(2));
         const sellVolNative = targetSharesNum * sellLimit;
         const annualDivNative = isAcc ? 0 : targetSharesNum * effectiveTargetDivPerShare;
         const grossYield = buyLimit > 0 && !isAcc ? (effectiveTargetDivPerShare / buyLimit) * 100 : 0;
-        const netYield = targetSolution.investTotalCHF > 0 && !isAcc
-            ? (targetAnnualDivCHFNet / targetSolution.investTotalCHF) * 100
+        const netYield = buyTotalCHF > 0 && !isAcc
+            ? (targetAnnualDivCHFNet / buyTotalCHF) * 100
             : 0;
 
         // Add Sell first so Buy appears right on top followed by its paired Sell order
-        if ((orderBookChoice === 'both' || orderBookChoice === 'sell') && sellLimit > 0) {
+        if (targetSolution && (effectiveChoice === 'both' || effectiveChoice === 'sell') && sellLimit > 0) {
             addOrderBookEntry({
                 validUntil: sellValidUntil,
                 mode: 'sell',
@@ -1094,6 +1437,7 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                 totalFeesCHF: targetSolution.sellFeesCHF,
                 totalInvestOrProceedsCHF: targetSolution.netProceedsCHF,
                 broker: resolvedBroker || undefined,
+                tranche: orderBookTranche || undefined,
                 dividendPerShare: isAcc ? 0 : effectiveTargetDivPerShare,
                 dividendFrequency: isAcc ? undefined : stockFreq,
                 distributionPolicy: isAcc ? 'accumulating' : 'distributing',
@@ -1106,7 +1450,7 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
             });
         }
 
-        if (orderBookChoice === 'both' || orderBookChoice === 'buy') {
+        if (effectiveChoice === 'both' || effectiveChoice === 'buy') {
             addOrderBookEntry({
                 validUntil: buyValidUntil,
                 mode: 'buy',
@@ -1118,10 +1462,11 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                 limitPrice: buyLimit,
                 currency: activeTargetCurrency,
                 volumeNative: buyVolNative,
-                volumeCHF: targetSolution.buyVolumeCHF,
-                totalFeesCHF: targetSolution.buyFeesCHF,
-                totalInvestOrProceedsCHF: targetSolution.investTotalCHF,
+                volumeCHF: buyVolCHF,
+                totalFeesCHF: buyFeesCHF,
+                totalInvestOrProceedsCHF: buyTotalCHF,
                 broker: resolvedBroker || undefined,
+                tranche: orderBookTranche || undefined,
                 dividendPerShare: isAcc ? 0 : effectiveTargetDivPerShare,
                 dividendFrequency: isAcc ? undefined : stockFreq,
                 distributionPolicy: isAcc ? 'accumulating' : 'distributing',
@@ -1135,9 +1480,9 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
         }
 
         setShowOrderBookForm(false);
-        const savedText = orderBookChoice === 'both'
+        const savedText = effectiveChoice === 'both'
             ? 'Kauf & Verkauf gespeichert'
-            : orderBookChoice === 'buy'
+            : effectiveChoice === 'buy'
                 ? 'Kauf gespeichert'
                 : 'Verkauf gespeichert';
         setOrderBookSavedLabel(savedText);
@@ -1174,7 +1519,7 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
             simType: stock.type === 'etf' ? 'etf' : 'stock',
             simDistributionPolicy: stock.distributionPolicy || (isAcc ? 'accumulating' : 'distributing'),
             simFrequency: isAcc ? undefined : stockFreq,
-            shares: position.shares,
+            shares: mode === 'rate' && effectiveRateShares > 0 ? effectiveRateShares : position.shares,
             price: sellPrice,
             dividend: isAcc ? 0 : normalizedDiv
         });
@@ -1201,7 +1546,15 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                     </div>
                     <div className="min-w-0">
                         <h3 className="text-base font-semibold leading-tight truncate">Gewinn Rechner</h3>
-                        <p className="text-xs text-muted-foreground truncate">Währungs- & Wertentwicklung</p>
+                        <p className="text-xs text-muted-foreground truncate">
+                            {mode === 'rate'
+                                ? 'Rendite aus Kauf- & Verkaufskurs'
+                                : mode === 'value'
+                                    ? 'Neuer Wert aus Betrag & Prozent'
+                                    : selectedEntry
+                                        ? 'Verkauf & Teilverkauf planen'
+                                        : 'Kauf & Zielverkauf planen'}
+                        </p>
                     </div>
                 </div>
 
@@ -1211,6 +1564,7 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                         <button
                             type="button"
                             onClick={() => handleSwitchMode('rate')}
+                            title="Rendite in % und Gewinn zwischen Kauf- und Verkaufskurs berechnen"
                             className={cn(
                                 "h-7 inline-flex items-center justify-center leading-normal px-2 py-0 text-xs font-medium rounded-md transition-all whitespace-nowrap cursor-pointer",
                                 mode === 'rate'
@@ -1218,11 +1572,12 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                                     : "text-muted-foreground hover:text-foreground border border-transparent"
                             )}
                         >
-                            Kurs
+                            Kurs → %
                         </button>
                         <button
                             type="button"
                             onClick={() => handleSwitchMode('value')}
+                            title="Neuen Gesamtwert aus Betrag und Prozentsteigerung berechnen"
                             className={cn(
                                 "h-7 inline-flex items-center justify-center leading-normal px-2 py-0 text-xs font-medium rounded-md transition-all whitespace-nowrap cursor-pointer",
                                 mode === 'value'
@@ -1230,12 +1585,12 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                                     : "text-muted-foreground hover:text-foreground border border-transparent"
                             )}
                         >
-                            Steigerung
+                            Wert + %
                         </button>
                         <button
                             type="button"
                             onClick={() => handleSwitchMode('target')}
-                            title="Nötigen Verkaufskurs für gewünschte Gesamtrendite inkl. Dividende und aller Kauf- und Verkaufsgebühren berechnen"
+                            title="Kauf, Verkauf oder Teilverkauf mit Zielkurs, Gebühren und Dividende planen"
                             className={cn(
                                 "h-7 inline-flex items-center justify-center leading-normal px-2 py-0 text-xs font-medium rounded-md transition-all whitespace-nowrap cursor-pointer",
                                 mode === 'target'
@@ -1243,14 +1598,14 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                                     : "text-muted-foreground hover:text-foreground border border-transparent"
                             )}
                         >
-                            Zielkurs
+                            Verkaufsziel
                         </button>
                     </div>
                     {hasAnyValue && (
                         <button
                             type="button"
                             onClick={handleClear}
-                            className="h-7 w-7 inline-flex items-center justify-center rounded-lg border border-border bg-card hover:bg-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer shrink-0"
+                            className="h-7 w-7 inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700/80 bg-card hover:bg-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer shrink-0"
                             title="Eingaben leeren"
                             aria-label="Eingaben leeren"
                         >
@@ -1284,7 +1639,7 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                             "h-8 inline-flex items-center justify-center leading-normal gap-1 px-2 py-0 text-xs font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap shrink-0",
                             includeDividend
                                 ? "bg-emerald-500/15 border-emerald-500/50 text-emerald-600 dark:text-emerald-400"
-                                : "bg-muted/40 hover:bg-muted border-border/70 text-muted-foreground hover:text-foreground"
+                                : "bg-muted/40 hover:bg-muted border-slate-300 dark:border-slate-700/80 text-muted-foreground hover:text-foreground"
                         )}
                     >
                         <Coins className="size-3.5 shrink-0" />
@@ -1299,10 +1654,10 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                             ? `Aktuellen Kurs ${formatPriceInput(selectedCurrentPrice)} ${selectedCurrency} laden`
                             : `Verkaufslimit ${formatPriceInput(selectedSellLimit)} ${selectedCurrency} laden`}
                         className={cn(
-                            "h-8 inline-flex items-center justify-center leading-none px-2 py-0 text-xs font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap shrink-0",
+                            "h-8 inline-flex items-center justify-center leading-normal px-2.5 py-0 text-xs font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap shrink-0",
                             isAtSellLimit
                                 ? "bg-amber-500/15 border-amber-500/50 text-amber-600 dark:text-amber-400"
-                                : "bg-muted/40 hover:bg-muted border-border/70 text-muted-foreground hover:text-foreground"
+                                : "bg-muted/40 hover:bg-muted border-slate-300 dark:border-slate-700/80 text-muted-foreground hover:text-foreground"
                         )}
                     >
                         Ziel
@@ -1313,44 +1668,149 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-stretch">
 
                 {/* Inputs Container */}
-                <div className="space-y-3">
+                <div className="flex flex-col gap-3">
                     {mode === 'rate' ? (
                         <>
-                            <div className="bg-muted/30 rounded-xl p-3 border border-border/50">
-                                <div className="h-5 mb-1.5 flex items-center justify-between gap-1">
-                                    <label className="text-xs leading-5 font-medium text-muted-foreground truncate">
-                                        {selectedCurrency ? `Kaufkurs · ${selectedCurrency}` : 'Kaufkurs'}
-                                    </label>
-                                </div>
-                                <div className="relative">
-                                    <input
-                                        type="number"
-                                        inputMode="decimal"
-                                        value={oldRate}
-                                        onChange={(e) => setOldRate(e.target.value)}
-                                        onKeyDown={preventArrowStep}
-                                        placeholder="0.00"
-                                        className="w-full h-10 pl-3 pr-8 py-0 text-base font-bold font-mono tabular-nums rounded-lg bg-background text-foreground border border-input focus:outline-none focus:ring-2 focus:ring-primary/20 no-spinner"
-                                    />
-                                    {oldRate !== '' && (
-                                        <button
-                                            type="button"
-                                            onClick={() => setOldRate('')}
-                                            className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
-                                            title="Feld leeren"
-                                            aria-label="Kaufkurs leeren"
-                                        >
-                                            <X className="size-3.5" />
-                                        </button>
-                                    )}
-                                </div>
+                            <div className="bg-muted/30 rounded-xl p-3 border border-slate-300 dark:border-slate-700/80 flex-1 flex flex-col justify-center">
+                                {selectedEntry ? (() => {
+                                    const halfRateShares = Math.max(1, Math.round(selectedEntry.position.shares / 2));
+                                    const isRateHalfActive = selectedEntry.position.shares > 1 && Math.abs(effectiveRateShares - halfRateShares) < 0.0001;
+                                    const isRateAllActive = Math.abs(effectiveRateShares - selectedEntry.position.shares) < 0.0001;
+                                    return (
+                                        <div>
+                                            <div className="h-5 mb-1.5 flex items-center justify-between gap-2">
+                                                <span className="text-xs leading-5 font-semibold text-foreground whitespace-nowrap tabular-nums">
+                                                    Bestand · {formatSharesLabel(selectedEntry.position.shares)} Stk.
+                                                </span>
+                                                {selectedEntry.position.shares > 1 && (
+                                                    <div className="inline-flex items-center gap-1 shrink-0">
+                                                        <button
+                                                            type="button"
+                                                            aria-pressed={isRateHalfActive}
+                                                            onClick={() => setRateShares(String(halfRateShares))}
+                                                            title="50 % vom Bestand für Teilverkauf"
+                                                            className={cn(
+                                                                "h-5 px-1.5 py-0 rounded border text-xs font-mono tabular-nums inline-flex items-center justify-center leading-normal whitespace-nowrap transition-colors cursor-pointer",
+                                                                isRateHalfActive
+                                                                    ? "bg-amber-100 dark:bg-amber-500/20 border-amber-600/60 dark:border-amber-400/70 text-amber-900 dark:text-amber-300 font-semibold"
+                                                                    : "bg-background/70 hover:bg-muted border-slate-300 dark:border-slate-700/80 text-muted-foreground hover:text-foreground font-medium"
+                                                            )}
+                                                        >
+                                                            50 %
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            aria-pressed={isRateAllActive}
+                                                            onClick={() => setRateShares(String(selectedEntry.position.shares))}
+                                                            title="Gesamter Bestand"
+                                                            className={cn(
+                                                                "h-5 px-1.5 py-0 rounded border text-xs inline-flex items-center justify-center leading-normal whitespace-nowrap transition-colors cursor-pointer",
+                                                                isRateAllActive
+                                                                    ? "bg-rose-100 dark:bg-rose-500/20 border-rose-600/60 dark:border-rose-400/70 text-rose-900 dark:text-rose-300 font-semibold"
+                                                                    : "bg-background/70 hover:bg-muted border-slate-300 dark:border-slate-700/80 text-muted-foreground hover:text-foreground font-medium"
+                                                            )}
+                                                        >
+                                                            Alle
+                                                        </button>
+                                                    </div>
+                                                )}
+                                            </div>
+                                            <div className="h-4 mb-1 flex items-center justify-between gap-2">
+                                                <label className="text-xs leading-4 font-medium text-muted-foreground whitespace-nowrap">
+                                                    Verkauf · Stk.
+                                                </label>
+                                                <label className="text-xs leading-4 font-medium text-muted-foreground whitespace-nowrap">
+                                                    {selectedCurrency ? `Ø Kaufkurs · ${selectedCurrency}` : 'Ø Kaufkurs'}
+                                                </label>
+                                            </div>
+                                            <div className="grid grid-cols-2 gap-2">
+                                                <input
+                                                    type="number"
+                                                    inputMode="decimal"
+                                                    value={rateShares}
+                                                    onChange={(e) => setRateShares(e.target.value)}
+                                                    onKeyDown={preventArrowStep}
+                                                    placeholder={String(selectedEntry.position.shares)}
+                                                    className={cn(
+                                                        "w-full h-10 px-2.5 py-0 text-base font-bold font-mono tabular-nums text-right rounded-lg bg-background text-foreground border focus:outline-none focus:ring-2 focus:ring-primary/20 no-spinner transition-colors",
+                                                        isRatePartialSell
+                                                            ? "border-amber-500/60 dark:border-amber-400/60 text-amber-800 dark:text-amber-300"
+                                                            : "border-slate-300 dark:border-slate-700/80"
+                                                    )}
+                                                />
+                                                <div className="relative">
+                                                    <input
+                                                        type="number"
+                                                        inputMode="decimal"
+                                                        value={oldRate}
+                                                        onChange={(e) => setOldRate(e.target.value)}
+                                                        onKeyDown={preventArrowStep}
+                                                        placeholder="0.00"
+                                                        className="w-full h-10 pl-2.5 pr-7 py-0 text-base font-bold font-mono tabular-nums text-right rounded-lg bg-background text-foreground border border-slate-300 dark:border-slate-700/80 focus:outline-none focus:ring-2 focus:ring-primary/20 no-spinner"
+                                                    />
+                                                    {oldRate !== '' && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setOldRate('')}
+                                                            className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+                                                            title="Feld leeren"
+                                                            aria-label="Kaufkurs leeren"
+                                                        >
+                                                            <X className="size-3.5" />
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    );
+                                })() : (
+                                    <>
+                                        <div className="h-5 mb-1.5 flex items-center justify-between gap-1">
+                                            <label className="text-xs leading-5 font-medium text-muted-foreground truncate">
+                                                {selectedCurrency ? `Kaufkurs · ${selectedCurrency}` : 'Kaufkurs'}
+                                            </label>
+                                        </div>
+                                        <div className="relative">
+                                            <input
+                                                type="number"
+                                                inputMode="decimal"
+                                                value={oldRate}
+                                                onChange={(e) => setOldRate(e.target.value)}
+                                                onKeyDown={preventArrowStep}
+                                                placeholder="0.00"
+                                                className="w-full h-10 pl-3 pr-8 py-0 text-base font-bold font-mono tabular-nums text-right rounded-lg bg-background text-foreground border border-slate-300 dark:border-slate-700/80 focus:outline-none focus:ring-2 focus:ring-primary/20 no-spinner"
+                                            />
+                                            {oldRate !== '' && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setOldRate('')}
+                                                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+                                                    title="Feld leeren"
+                                                    aria-label="Kaufkurs leeren"
+                                                >
+                                                    <X className="size-3.5" />
+                                                </button>
+                                            )}
+                                        </div>
+                                    </>
+                                )}
                             </div>
 
-                            <div className="bg-muted/30 rounded-xl p-3 border border-border/50">
+                            <div className="bg-muted/30 rounded-xl p-3 border border-slate-300 dark:border-slate-700/80 flex-1 flex flex-col justify-center">
                                 <div className="h-5 mb-1.5 flex items-center justify-between gap-1">
                                     <label className="text-xs leading-5 font-medium text-muted-foreground truncate">
-                                        {selectedCurrency ? `Aktueller Kurs · ${selectedCurrency}` : 'Aktueller Kurs'}
+                                        {selectedCurrency ? `Ziel- / Verkaufskurs · ${selectedCurrency}` : 'Ziel- / Verkaufskurs'}
                                     </label>
+                                    {selectedCurrentPrice > 0 && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setNewRate(formatPriceInput(selectedCurrentPrice))}
+                                            title={`Aktuellen Marktkurs ${formatPriceInput(selectedCurrentPrice)} ${selectedCurrency} laden`}
+                                            className="h-5 px-1.5 py-0 rounded border border-slate-300 dark:border-slate-700/80 bg-background/70 hover:bg-muted text-xs font-medium text-muted-foreground hover:text-foreground inline-flex items-center justify-center leading-normal cursor-pointer shrink-0 whitespace-nowrap"
+                                        >
+                                            Aktuell
+                                        </button>
+                                    )}
                                 </div>
                                 <div className="relative">
                                     <input
@@ -1360,7 +1820,7 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                                         onChange={(e) => setNewRate(e.target.value)}
                                         onKeyDown={preventArrowStep}
                                         placeholder="0.00"
-                                        className="w-full h-10 pl-3 pr-8 py-0 text-base font-bold font-mono tabular-nums rounded-lg bg-background text-foreground border border-input focus:outline-none focus:ring-2 focus:ring-primary/20 no-spinner"
+                                        className="w-full h-10 pl-3 pr-8 py-0 text-base font-bold font-mono tabular-nums text-right rounded-lg bg-background text-foreground border border-slate-300 dark:border-slate-700/80 focus:outline-none focus:ring-2 focus:ring-primary/20 no-spinner"
                                     />
                                     {newRate !== '' && (
                                         <button
@@ -1368,7 +1828,7 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                                             onClick={() => setNewRate('')}
                                             className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
                                             title="Feld leeren"
-                                            aria-label="Aktueller Kurs leeren"
+                                            aria-label="Ziel- / Verkaufskurs leeren"
                                         >
                                             <X className="size-3.5" />
                                         </button>
@@ -1378,7 +1838,7 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                         </>
                     ) : mode === 'value' ? (
                         <>
-                            <div className="bg-muted/30 rounded-xl p-3 border border-border/50">
+                            <div className="bg-muted/30 rounded-xl p-3 border border-slate-300 dark:border-slate-700/80 flex-1 flex flex-col justify-center">
                                 <div className="h-5 mb-1.5 flex items-center justify-between gap-1">
                                     <label className="text-xs leading-5 font-medium text-muted-foreground truncate">
                                         {selectedEntry ? `Einstandswert · ${selectedCurrency}` : 'Betrag'}
@@ -1392,7 +1852,7 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                                         onChange={(e) => setAmount(e.target.value)}
                                         onKeyDown={preventArrowStep}
                                         placeholder="z.B. 100"
-                                        className="w-full h-10 pl-3 pr-8 py-0 text-base font-bold font-mono tabular-nums rounded-lg bg-background text-foreground border border-input focus:outline-none focus:ring-2 focus:ring-primary/20 no-spinner"
+                                        className="w-full h-10 pl-3 pr-8 py-0 text-base font-bold font-mono tabular-nums text-right rounded-lg bg-background text-foreground border border-slate-300 dark:border-slate-700/80 focus:outline-none focus:ring-2 focus:ring-primary/20 no-spinner"
                                     />
                                     {amount !== '' && (
                                         <button
@@ -1408,9 +1868,9 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                                 </div>
                             </div>
 
-                            <div className="bg-muted/30 rounded-xl p-3 border border-border/50">
+                            <div className="bg-muted/30 rounded-xl p-3 border border-slate-300 dark:border-slate-700/80 flex-1 flex flex-col justify-center">
                                 <div className="h-5 mb-1.5 flex items-center justify-between gap-1">
-                                    <label className="text-xs leading-5 font-medium text-muted-foreground truncate">Wertsteigerung %</label>
+                                    <label className="text-xs leading-5 font-medium text-muted-foreground truncate">Wertsteigerung</label>
                                 </div>
                                 <div className="relative">
                                     <input
@@ -1418,71 +1878,150 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                                         inputMode="decimal"
                                         value={percentage}
                                         onChange={(e) => setPercentage(e.target.value)}
+                                        onFocus={(e) => e.target.select()}
                                         onKeyDown={preventArrowStep}
                                         placeholder="z.B. 25"
-                                        className="w-full h-10 pl-3 pr-8 py-0 text-base font-bold font-mono tabular-nums rounded-lg bg-background text-foreground border border-input focus:outline-none focus:ring-2 focus:ring-primary/20 no-spinner"
+                                        className="w-full h-10 pl-3 pr-8 py-0 text-base font-bold font-mono tabular-nums text-right rounded-lg bg-background text-foreground border border-slate-300 dark:border-slate-700/80 focus:outline-none focus:ring-2 focus:ring-primary/20 no-spinner"
                                     />
-                                    {percentage !== '' && (
-                                        <button
-                                            type="button"
-                                            onClick={() => setPercentage('')}
-                                            className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
-                                            title="Feld leeren"
-                                            aria-label="Wertsteigerung leeren"
-                                        >
-                                            <X className="size-3.5" />
-                                        </button>
-                                    )}
+                                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-sans font-semibold text-muted-foreground pointer-events-none select-none">
+                                        %
+                                    </span>
                                 </div>
                             </div>
                         </>
                     ) : (
                         <>
                             <div className="bg-muted/30 rounded-xl p-3 border border-slate-300 dark:border-slate-700/80">
-                                <div className="grid grid-cols-2 gap-2">
-                                    <div>
-                                        <div className="h-5 mb-1 flex items-center">
-                                            <label className="text-xs leading-5 font-medium text-muted-foreground whitespace-nowrap">
-                                                Stück
-                                            </label>
-                                        </div>
-                                        <input
-                                            type="number"
-                                            inputMode="decimal"
-                                            value={targetShares}
-                                            onChange={(e) => {
-                                                const val = e.target.value;
-                                                setTargetShares(val);
-                                                emitSyncToShare(val, targetBuyPrice);
-                                            }}
-                                            onKeyDown={preventArrowStep}
-                                            placeholder="100"
-                                            className="w-full h-9 px-2.5 py-0 text-sm font-bold font-mono tabular-nums text-right rounded-lg bg-background text-foreground border border-slate-300 dark:border-slate-700/80 focus:outline-none focus:ring-2 focus:ring-primary/20 no-spinner"
-                                        />
-                                    </div>
-                                    <div>
-                                        <div className="h-5 mb-1 flex items-center">
-                                            <label className="text-xs leading-5 font-medium text-muted-foreground whitespace-nowrap">
-                                                Kaufkurs · {activeTargetCurrency}
-                                            </label>
-                                        </div>
-                                        <input
-                                            type="number"
-                                            inputMode="decimal"
-                                            value={targetBuyPrice}
-                                            onChange={(e) => {
-                                                const val = e.target.value;
-                                                setTargetBuyPrice(val);
-                                                emitSyncToShare(targetShares, val);
-                                            }}
-                                            onKeyDown={preventArrowStep}
-                                            placeholder="0.00"
-                                            className="w-full h-9 px-2.5 py-0 text-sm font-bold font-mono tabular-nums text-right rounded-lg bg-background text-foreground border border-slate-300 dark:border-slate-700/80 focus:outline-none focus:ring-2 focus:ring-primary/20 no-spinner"
-                                        />
-                                    </div>
-                                </div>
-                                <div className="mt-2 pt-2 border-t border-slate-300/70 dark:border-slate-700/70 flex items-center justify-between gap-2 text-xs tabular-nums">
-                                    <span className="text-muted-foreground whitespace-nowrap">Kauf-Volumen</span>
+                                {(() => {
+                                    const halfTargetShares = selectedEntry ? Math.max(1, Math.round(selectedEntry.position.shares / 2)) : 0;
+                                    const isTargetHalfActive = Boolean(
+                                        selectedEntry &&
+                                        selectedEntry.position.shares > 1 &&
+                                        Number.isFinite(targetSharesNum) &&
+                                        Math.abs(targetSharesNum - halfTargetShares) < 0.0001
+                                    );
+                                    const isTargetAllActive = Boolean(
+                                        selectedEntry &&
+                                        selectedEntry.position.shares > 1 &&
+                                        Number.isFinite(targetSharesNum) &&
+                                        Math.abs(targetSharesNum - selectedEntry.position.shares) < 0.0001
+                                    );
+                                    return (
+                                        <>
+                                            <div className="h-5 mb-1.5 flex items-center justify-between gap-2">
+                                                {selectedEntry ? (
+                                                    <>
+                                                        <span className="text-xs leading-5 font-semibold text-foreground whitespace-nowrap tabular-nums">
+                                                            Bestand · {formatSharesLabel(selectedEntry.position.shares)} Stk.
+                                                        </span>
+                                                        {selectedEntry.position.shares > 1 && (
+                                                            <div className="inline-flex items-center gap-1 shrink-0">
+                                                                <button
+                                                                    type="button"
+                                                                    aria-pressed={isTargetHalfActive}
+                                                                    onClick={() => {
+                                                                        const half = String(halfTargetShares);
+                                                                        setTargetShares(half);
+                                                                        emitSyncToShare(half, targetBuyPrice);
+                                                                    }}
+                                                                    title="50 % vom Bestand für Teilverkauf"
+                                                                    className={cn(
+                                                                        "h-5 px-1.5 py-0 rounded border text-xs font-mono tabular-nums inline-flex items-center justify-center leading-normal whitespace-nowrap transition-colors cursor-pointer",
+                                                                        isTargetHalfActive
+                                                                            ? "bg-amber-100 dark:bg-amber-500/20 border-amber-600/60 dark:border-amber-400/70 text-amber-900 dark:text-amber-300 font-semibold"
+                                                                            : "bg-background/70 hover:bg-muted border-slate-300 dark:border-slate-700/80 text-muted-foreground hover:text-foreground font-medium"
+                                                                    )}
+                                                                >
+                                                                    50 %
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    aria-pressed={isTargetAllActive}
+                                                                    onClick={() => {
+                                                                        const all = String(selectedEntry.position.shares);
+                                                                        setTargetShares(all);
+                                                                        emitSyncToShare(all, targetBuyPrice);
+                                                                    }}
+                                                                    title="Gesamter Bestand"
+                                                                    className={cn(
+                                                                        "h-5 px-1.5 py-0 rounded border text-xs inline-flex items-center justify-center leading-normal whitespace-nowrap transition-colors cursor-pointer",
+                                                                        isTargetAllActive
+                                                                            ? "bg-rose-100 dark:bg-rose-500/20 border-rose-600/60 dark:border-rose-400/70 text-rose-900 dark:text-rose-300 font-semibold"
+                                                                            : "bg-background/70 hover:bg-muted border-slate-300 dark:border-slate-700/80 text-muted-foreground hover:text-foreground font-medium"
+                                                                    )}
+                                                                >
+                                                                    Alle
+                                                                </button>
+                                                            </div>
+                                                        )}
+                                                    </>
+                                                ) : (
+                                                    <span className="text-xs leading-5 font-semibold text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                                                        Neukauf planen
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <div className="h-4 mb-1 flex items-center justify-between gap-2">
+                                                <label className="text-xs leading-4 font-medium text-muted-foreground whitespace-nowrap">
+                                                    {selectedEntry ? 'Verkauf · Stk.' : 'Kauf · Stk.'}
+                                                </label>
+                                                <label className="text-xs leading-4 font-medium text-muted-foreground whitespace-nowrap">
+                                                    {selectedEntry ? `Ø Kaufkurs · ${activeTargetCurrency}` : `Kaufkurs · ${activeTargetCurrency}`}
+                                                </label>
+                                            </div>
+                                            <div className="grid grid-cols-2 gap-2">
+                                                <input
+                                                    type="number"
+                                                    inputMode="decimal"
+                                                    value={targetShares}
+                                                    onChange={(e) => {
+                                                        const val = e.target.value;
+                                                        setTargetShares(val);
+                                                        emitSyncToShare(val, targetBuyPrice);
+                                                    }}
+                                                    onKeyDown={preventArrowStep}
+                                                    placeholder="100"
+                                                    className={cn(
+                                                        "w-full h-9 px-2.5 py-0 text-sm font-bold font-mono tabular-nums text-right rounded-lg bg-background text-foreground border focus:outline-none focus:ring-2 focus:ring-primary/20 no-spinner transition-colors",
+                                                        isTargetPartialSell
+                                                            ? "border-amber-500/60 dark:border-amber-400/60 text-amber-800 dark:text-amber-300"
+                                                            : "border-slate-300 dark:border-slate-700/80"
+                                                    )}
+                                                />
+                                                <input
+                                                    type="number"
+                                                    inputMode="decimal"
+                                                    value={targetBuyPrice}
+                                                    onChange={(e) => {
+                                                        const val = e.target.value;
+                                                        setTargetBuyPrice(val);
+                                                        emitSyncToShare(targetShares, val);
+                                                    }}
+                                                    onKeyDown={preventArrowStep}
+                                                    placeholder="0.00"
+                                                    className="w-full h-9 px-2.5 py-0 text-sm font-bold font-mono tabular-nums text-right rounded-lg bg-background text-foreground border border-slate-300 dark:border-slate-700/80 focus:outline-none focus:ring-2 focus:ring-primary/20 no-spinner"
+                                                />
+                                            </div>
+                                        </>
+                                    );
+                                })()}
+                                <div
+                                    className="mt-2 pt-2 border-t border-slate-300/70 dark:border-slate-700/70 flex items-center justify-between gap-2 text-xs tabular-nums"
+                                    title={targetSharesNum > 0 && targetBuyPriceNum > 0
+                                        ? (isTargetPartialSell
+                                            ? `Anteiliger Einstand für ${formatSharesLabel(targetSharesNum)} von ${formatSharesLabel(ownedSharesCount)} Stk. · Gesamtbestand ${formatNumber(ownedSharesCount * targetBuyPriceNum)} ${activeTargetCurrency}`
+                                            : `${formatSharesLabel(targetSharesNum)} Stk. × ${formatNumber(targetBuyPriceNum)} ${activeTargetCurrency}`)
+                                        : undefined}
+                                >
+                                    <span className="text-muted-foreground whitespace-nowrap">
+                                        {isTargetPartialSell
+                                            ? 'Anteil Einstand'
+                                            : isTargetFullSell
+                                                ? 'Einstand Bestand'
+                                                : isTargetOverOwned
+                                                    ? 'Gesamt-Einstand'
+                                                    : 'Kaufvolumen'}
+                                    </span>
                                     <span className="font-mono font-semibold text-foreground whitespace-nowrap">
                                         {targetSharesNum > 0 && targetBuyPriceNum > 0
                                             ? `${formatNumber(targetSharesNum * targetBuyPriceNum)} ${activeTargetCurrency}`
@@ -1491,64 +2030,113 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                                 </div>
                             </div>
 
-                            <div className="bg-muted/30 rounded-xl p-3 border border-slate-300 dark:border-slate-700/80">
-                                <div className="h-6 mb-1.5 flex items-center justify-between gap-1">
-                                    <label className="text-xs font-medium text-muted-foreground whitespace-nowrap">
-                                        Zielrendite %
-                                    </label>
-                                    <div className="inline-flex items-center gap-1 shrink-0">
+                            <div className="bg-muted/30 rounded-xl p-3 border border-slate-300 dark:border-slate-700/80 flex-1 flex flex-col justify-between">
+                                <div>
+                                    <div className="h-5 mb-1.5 flex items-center justify-between gap-2">
+                                        <label className="text-xs font-medium text-muted-foreground whitespace-nowrap">
+                                            Zielrendite · Netto
+                                        </label>
+                                    </div>
+                                    <div
+                                        role="group"
+                                        aria-label="Zielrendite Vorauswahl"
+                                        className="grid grid-cols-4 gap-0.5 p-0.5 mb-2 rounded-lg bg-slate-200/75 dark:bg-background/60 border border-slate-300 dark:border-slate-700/80"
+                                    >
                                         {TARGET_RETURN_PRESETS.map(preset => {
-                                            const isSelected = targetReturnPct === preset;
+                                            const isSelected = matchedTargetPreset === preset;
                                             return (
                                                 <button
                                                     key={preset}
                                                     type="button"
-                                                    onClick={() => setTargetReturnPct(preset)}
+                                                    aria-pressed={isSelected}
+                                                    onClick={() => {
+                                                        setCustomTargetSellPrice('');
+                                                        setTargetReturnPct(preset);
+                                                    }}
                                                     className={cn(
-                                                        "h-6 px-1.5 py-0 rounded border text-xs font-mono font-semibold inline-flex items-center justify-center leading-normal whitespace-nowrap transition-colors cursor-pointer",
+                                                        "h-7 px-1 py-0 rounded-md border text-xs font-mono tabular-nums inline-flex items-center justify-center leading-normal whitespace-nowrap transition-all cursor-pointer",
                                                         isSelected
-                                                            ? "bg-primary/15 border-primary/50 text-primary"
-                                                            : "bg-background/70 hover:bg-muted border-slate-300 dark:border-slate-700/80 text-muted-foreground hover:text-foreground"
+                                                            ? "bg-emerald-100 dark:bg-emerald-500/25 border-emerald-600/60 dark:border-emerald-400/80 text-emerald-900 dark:text-emerald-300 font-bold shadow-xs"
+                                                            : "border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/70 dark:hover:bg-muted/60 font-medium"
                                                     )}
                                                 >
-                                                    {preset}
+                                                    {preset} %
                                                 </button>
                                             );
                                         })}
                                     </div>
+                                    <div className="relative">
+                                        <span className={cn(
+                                            "absolute left-2.5 top-1/2 -translate-y-1/2 inline-flex items-center gap-1 text-xs font-medium pointer-events-none select-none whitespace-nowrap",
+                                            matchedTargetPreset
+                                                ? "text-emerald-700 dark:text-emerald-400"
+                                                : hasCustomTargetSellPrice
+                                                    ? "text-blue-600 dark:text-blue-400"
+                                                    : "text-muted-foreground"
+                                        )}>
+                                            {matchedTargetPreset ? (
+                                                <>
+                                                    <Check className="size-3.5 shrink-0" />
+                                                    <span>Gewählt</span>
+                                                </>
+                                            ) : hasCustomTargetSellPrice ? (
+                                                <span>Aus Kurs</span>
+                                            ) : (
+                                                <span>Eigene</span>
+                                            )}
+                                        </span>
+                                        <input
+                                            type="number"
+                                            inputMode="decimal"
+                                            value={targetReturnPct}
+                                            onChange={(e) => {
+                                                setCustomTargetSellPrice('');
+                                                setTargetReturnPct(e.target.value);
+                                            }}
+                                            onFocus={(e) => e.target.select()}
+                                            onKeyDown={preventArrowStep}
+                                            placeholder="z.B. 25"
+                                            aria-label="Zielrendite in Prozent"
+                                            className={cn(
+                                                "w-full h-9 pl-[82px] pr-7 py-0 text-sm font-bold font-mono tabular-nums text-right rounded-lg border focus:outline-none focus:ring-2 focus:ring-primary/20 no-spinner transition-colors",
+                                                matchedTargetPreset
+                                                    ? "bg-emerald-50/70 dark:bg-emerald-500/[0.08] border-emerald-500/60 dark:border-emerald-400/50 text-emerald-800 dark:text-emerald-300"
+                                                    : hasCustomTargetSellPrice
+                                                        ? "bg-blue-50/60 dark:bg-blue-500/[0.08] border-blue-500/50 dark:border-blue-400/50 text-foreground"
+                                                        : "bg-background border-slate-300 dark:border-slate-700/80 text-foreground",
+                                                targetReturnPct.trim() !== '' && Number.isFinite(targetReturnPctNum) && targetReturnPctNum < 0 && "text-rose-600 dark:text-rose-400"
+                                            )}
+                                        />
+                                        <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-sans font-semibold text-muted-foreground pointer-events-none select-none">
+                                            %
+                                        </span>
+                                    </div>
                                 </div>
-                                <div className="relative">
-                                    <input
-                                        type="number"
-                                        inputMode="decimal"
-                                        value={targetReturnPct}
-                                        onChange={(e) => setTargetReturnPct(e.target.value)}
-                                        onKeyDown={preventArrowStep}
-                                        placeholder="z.B. 25"
-                                        className="w-full h-9 pl-3 pr-8 py-0 text-sm font-bold font-mono tabular-nums text-right rounded-lg bg-background text-foreground border border-slate-300 dark:border-slate-700/80 focus:outline-none focus:ring-2 focus:ring-primary/20 no-spinner"
-                                    />
-                                    {targetReturnPct !== '' && (
-                                        <button
-                                            type="button"
-                                            onClick={() => setTargetReturnPct('')}
-                                            className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
-                                            title="Feld leeren"
-                                            aria-label="Zielrendite leeren"
-                                        >
-                                            <X className="size-3.5" />
-                                        </button>
-                                    )}
-                                </div>
-                                <div
-                                    className="mt-2 pt-2 border-t border-slate-300/70 dark:border-slate-700/70 flex items-center justify-between gap-2 text-xs tabular-nums"
-                                    title={`Courtage ${effectiveTargetFees.courtagePercent} % · Min. ${effectiveTargetFees.courtageMin} ${effectiveTargetFees.feeCurrency === 'NATIVE' ? activeTargetCurrency : 'CHF'} · Stempel ${effectiveTargetFees.stampDutyPercent} % · Börse ${effectiveTargetFees.exchangeFee} · FX-Marge ${effectiveTargetFees.fxMarkupPercent || 0} %`}
-                                >
-                                    <span className="text-muted-foreground whitespace-nowrap">Gebühren</span>
-                                    <span className="font-mono text-muted-foreground whitespace-nowrap">
-                                        {effectiveTargetFees.courtagePercent > 0
-                                            ? `Min. ${effectiveTargetFees.courtageMin} ${effectiveTargetFees.feeCurrency === 'NATIVE' ? activeTargetCurrency : 'CHF'} · ${effectiveTargetFees.stampDutyPercent} %`
-                                            : `Fix ${effectiveTargetFees.courtageMin} ${effectiveTargetFees.feeCurrency === 'NATIVE' ? activeTargetCurrency : 'CHF'} · ${effectiveTargetFees.stampDutyPercent} %`}
-                                    </span>
+                                <div className="mt-2.5 pt-2 border-t border-slate-300/70 dark:border-slate-700/70 space-y-1 text-xs tabular-nums">
+                                    <div
+                                        className="flex items-center justify-between gap-2"
+                                        title={targetSellVolumeNative !== null && effectiveTargetSellPrice !== null
+                                            ? `${targetSharesNum} Stk. × ${formatNumber(effectiveTargetSellPrice)} ${activeTargetCurrency}`
+                                            : undefined}
+                                    >
+                                        <span className="text-muted-foreground whitespace-nowrap">Verkaufsvolumen</span>
+                                        <span className="font-mono font-semibold text-foreground whitespace-nowrap">
+                                            {targetSellVolumeNative !== null
+                                                ? `${formatNumber(targetSellVolumeNative)} ${activeTargetCurrency}`
+                                                : '—'}
+                                        </span>
+                                    </div>
+                                    <div
+                                        className="flex items-center justify-between gap-2"
+                                        title={`Courtage ${effectiveTargetFees.courtagePercent} % · Min. ${effectiveTargetFees.courtageMin} ${effectiveTargetFees.feeCurrency === 'NATIVE' ? activeTargetCurrency : 'CHF'} · Stempel ${effectiveTargetFees.stampDutyPercent} % · Börse ${effectiveTargetFees.exchangeFee} · FX-Marge ${effectiveTargetFees.fxMarkupPercent || 0} %`}
+                                    >
+                                        <span className="text-muted-foreground whitespace-nowrap">Gebühren</span>
+                                        <span className="font-mono text-muted-foreground whitespace-nowrap">
+                                            {effectiveTargetFees.courtagePercent > 0
+                                                ? `Min. ${effectiveTargetFees.courtageMin} ${effectiveTargetFees.feeCurrency === 'NATIVE' ? activeTargetCurrency : 'CHF'} · ${effectiveTargetFees.stampDutyPercent} %`
+                                                : `Fix ${effectiveTargetFees.courtageMin} ${effectiveTargetFees.feeCurrency === 'NATIVE' ? activeTargetCurrency : 'CHF'} · ${effectiveTargetFees.stampDutyPercent} %`}
+                                        </span>
+                                    </div>
                                 </div>
                             </div>
                         </>
@@ -1560,6 +2148,44 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                     "flex flex-col items-center justify-center bg-muted/10 rounded-xl h-full border border-slate-300 dark:border-slate-700/80",
                     activeDividendMode || mode === 'target' ? "p-3" : "p-4"
                 )}>
+                    {mode === 'target' && Number.isFinite(targetSharesNum) && targetSharesNum > 0 && (
+                        <div className={cn(
+                            "h-6 px-2.5 py-0 mb-2 rounded-md border text-xs font-semibold inline-flex items-center justify-center leading-normal whitespace-nowrap tabular-nums",
+                            isTargetPartialSell
+                                ? "bg-amber-100 dark:bg-amber-500/15 border-amber-500/50 text-amber-900 dark:text-amber-300"
+                                : isTargetFullSell
+                                    ? "bg-rose-100 dark:bg-rose-500/15 border-rose-500/50 text-rose-900 dark:text-rose-300"
+                                    : isTargetOverOwned
+                                        ? "bg-blue-100 dark:bg-blue-500/15 border-blue-500/50 text-blue-900 dark:text-blue-300"
+                                        : "bg-emerald-100 dark:bg-emerald-500/15 border-emerald-500/50 text-emerald-900 dark:text-emerald-300"
+                        )}>
+                            {isTargetPartialSell
+                                ? `Teilverkauf · ${formatSharesLabel(targetSharesNum)} von ${formatSharesLabel(ownedSharesCount)} Stk.`
+                                : isTargetFullSell
+                                    ? `Vollverkauf · ${formatSharesLabel(targetSharesNum)} Stk.`
+                                    : isTargetOverOwned
+                                        ? `Bestand + Nachkauf · ${formatSharesLabel(targetSharesNum)} Stk.`
+                                        : `Neukauf & Verkauf · ${formatSharesLabel(targetSharesNum)} Stk.`}
+                        </div>
+                    )}
+                    {mode === 'rate' && selectedEntry && effectiveRateShares > 0 && (
+                        <div className={cn(
+                            "h-6 px-2.5 py-0 mb-2 rounded-md border text-xs font-semibold inline-flex items-center justify-center leading-normal whitespace-nowrap tabular-nums",
+                            isRatePartialSell
+                                ? "bg-amber-100 dark:bg-amber-500/15 border-amber-500/50 text-amber-900 dark:text-amber-300"
+                                : isRateFullSell
+                                    ? "bg-rose-100 dark:bg-rose-500/15 border-rose-500/50 text-rose-900 dark:text-rose-300"
+                                    : isRateOverOwned
+                                        ? "bg-blue-100 dark:bg-blue-500/15 border-blue-500/50 text-blue-900 dark:text-blue-300"
+                                        : "bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-foreground"
+                        )}>
+                            {isRatePartialSell
+                                ? `Teilverkauf · ${formatSharesLabel(effectiveRateShares)} von ${formatSharesLabel(ownedSharesCount)} Stk.`
+                                : isRateFullSell
+                                    ? `Vollverkauf · ${formatSharesLabel(effectiveRateShares)} Stk.`
+                                    : `Bestand + Nachkauf · ${formatSharesLabel(effectiveRateShares)} Stk.`}
+                        </div>
+                    )}
                     {activeDividendMode && (
                         <div className="inline-flex items-center bg-muted/60 rounded-lg p-0.5 gap-0.5 mb-1.5">
                             {horizonOptions.map(opt => (
@@ -1589,61 +2215,100 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                 </div>
             </div>
 
-            {/* Footer Action: Sell Simulation & Direct Dual Orderbook */}
+            {/* Footer Action: Sell Simulation & Direct Orderbook */}
             <div className="mt-auto pt-4 space-y-2">
-                {mode === 'target' && showOrderBookForm && targetSolution && targetAssetForSim && (
-                    <div className="rounded-xl border border-blue-500/40 bg-blue-500/5 p-3 space-y-2.5 text-xs">
+                {showOrderBookForm && canOpenOrderBook && (
+                    <div ref={orderFormRef} className="rounded-xl border border-blue-500/40 bg-blue-500/5 p-3 space-y-2.5 text-xs">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="font-semibold text-foreground whitespace-nowrap">Ins Auftragsbuch</span>
-                            <div className="inline-flex bg-muted/70 rounded-lg p-0.5 gap-0.5 border border-slate-300 dark:border-slate-700/80">
-                                {([
-                                    { id: 'both', label: 'Kauf & Verkauf' },
-                                    { id: 'buy', label: 'Nur Kauf' },
-                                    { id: 'sell', label: 'Nur Verkauf' }
-                                ] as const).map(opt => (
-                                    <button
-                                        key={opt.id}
-                                        type="button"
-                                        onClick={() => setOrderBookChoice(opt.id)}
-                                        className={cn(
-                                            "h-6 px-2 py-0 inline-flex items-center justify-center leading-normal text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap",
-                                            orderBookChoice === opt.id
-                                                ? "bg-background text-blue-600 dark:text-blue-400 shadow-xs border border-blue-500/40"
-                                                : "text-muted-foreground hover:text-foreground border border-transparent"
-                                        )}
-                                    >
-                                        {opt.label}
-                                    </button>
-                                ))}
-                            </div>
+                            <span className="font-semibold text-foreground whitespace-nowrap">
+                                {mode === 'target' ? 'Ins Auftragsbuch' : `Verkauf speichern · ${selectedEntry?.stock.name || ''}`}
+                            </span>
+                            {mode === 'target' && (
+                                <div className="inline-flex bg-muted/70 rounded-lg p-0.5 gap-0.5 border border-slate-300 dark:border-slate-700/80">
+                                    {([
+                                        { id: 'both', label: 'Kauf & Verkauf', disabled: !targetSolution },
+                                        { id: 'buy', label: 'Nur Kauf', disabled: false },
+                                        { id: 'sell', label: 'Nur Verkauf', disabled: !targetSolution }
+                                    ] as const).map(opt => {
+                                        const activeChoice = targetSolution ? orderBookChoice : 'buy';
+                                        return (
+                                            <button
+                                                key={opt.id}
+                                                type="button"
+                                                disabled={opt.disabled}
+                                                onClick={() => setOrderBookChoice(opt.id)}
+                                                className={cn(
+                                                    "h-6 px-2 py-0 inline-flex items-center justify-center leading-normal text-xs font-semibold rounded-md transition-colors whitespace-nowrap",
+                                                    opt.disabled
+                                                        ? "text-muted-foreground/40 border border-transparent cursor-not-allowed"
+                                                        : activeChoice === opt.id
+                                                            ? "bg-background text-blue-600 dark:text-blue-400 shadow-xs border border-blue-500/40 cursor-pointer"
+                                                            : "text-muted-foreground hover:text-foreground border border-transparent cursor-pointer"
+                                                )}
+                                            >
+                                                {opt.label}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            )}
                         </div>
 
                         <div className="space-y-1 rounded-lg bg-background/60 border border-slate-300/70 dark:border-slate-700/70 px-2.5 py-2 tabular-nums">
-                            {(orderBookChoice === 'both' || orderBookChoice === 'buy') && (
-                                <div className="flex items-center justify-between gap-2">
-                                    <span className="text-emerald-600 dark:text-emerald-400 font-semibold whitespace-nowrap">
-                                        Kauf · {targetSharesNum} Stk. zu {formatNumber(targetBuyPriceNum)} {activeTargetCurrency}
-                                    </span>
-                                    <span className="font-mono font-semibold text-foreground whitespace-nowrap">
-                                        {formatNumber(targetSolution.investTotalCHF)} CHF
-                                    </span>
-                                </div>
-                            )}
-                            {(orderBookChoice === 'both' || orderBookChoice === 'sell') && (
-                                <div className="flex items-center justify-between gap-2">
-                                    <span className="text-rose-600 dark:text-rose-400 font-semibold whitespace-nowrap">
-                                        Verkauf · {targetSharesNum} Stk. zu {formatNumber(targetSolution.targetSellPrice)} {activeTargetCurrency}
-                                    </span>
-                                    <span className="font-mono font-semibold text-foreground whitespace-nowrap">
-                                        {formatNumber(targetSolution.netProceedsCHF)} CHF
-                                    </span>
-                                </div>
+                            {mode === 'target' ? (
+                                <>
+                                    {(orderBookChoice === 'both' || orderBookChoice === 'buy' || !targetSolution) && (
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="text-emerald-600 dark:text-emerald-400 font-semibold whitespace-nowrap">
+                                                Kauf · {targetSharesNum} Stk. zu {formatNumber(targetBuyPriceNum)} {activeTargetCurrency}
+                                            </span>
+                                            <span className="font-mono font-semibold text-foreground whitespace-nowrap">
+                                                {targetSolution
+                                                    ? `${formatNumber(targetSolution.investTotalCHF)} CHF`
+                                                    : `${formatNumber(targetSharesNum * targetBuyPriceNum)} ${activeTargetCurrency}`}
+                                            </span>
+                                        </div>
+                                    )}
+                                    {targetSolution && (orderBookChoice === 'both' || orderBookChoice === 'sell') && (
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className={cn(
+                                                "font-semibold whitespace-nowrap",
+                                                isTargetPartialSell ? "text-amber-600 dark:text-amber-400" : "text-rose-600 dark:text-rose-400"
+                                            )}>
+                                                {isTargetPartialSell
+                                                    ? `Teilverkauf · ${formatSharesLabel(targetSharesNum)} von ${formatSharesLabel(ownedSharesCount)} Stk. zu ${formatNumber(targetSolution.targetSellPrice)} ${activeTargetCurrency}`
+                                                    : `Verkauf · ${formatSharesLabel(targetSharesNum)} Stk. zu ${formatNumber(targetSolution.targetSellPrice)} ${activeTargetCurrency}`}
+                                            </span>
+                                            <span className="font-mono font-semibold text-foreground whitespace-nowrap">
+                                                {formatNumber(targetSolution.netProceedsCHF)} CHF
+                                            </span>
+                                        </div>
+                                    )}
+                                </>
+                            ) : (
+                                selectedEntry && simulatedSellPrice && (
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className={cn(
+                                            "font-semibold whitespace-nowrap",
+                                            mode === 'rate' && isRatePartialSell ? "text-amber-600 dark:text-amber-400" : "text-rose-600 dark:text-rose-400"
+                                        )}>
+                                            {mode === 'rate' && isRatePartialSell
+                                                ? `Teilverkauf · ${formatSharesLabel(effectiveRateShares)} von ${formatSharesLabel(ownedSharesCount)} Stk. zu ${formatNumber(simulatedSellPrice)} ${selectedCurrency}`
+                                                : `Verkauf · ${formatSharesLabel(mode === 'rate' ? effectiveRateShares : selectedEntry.position.shares)} Stk. zu ${formatNumber(simulatedSellPrice)} ${selectedCurrency}`}
+                                        </span>
+                                        <span className="font-mono font-semibold text-foreground whitespace-nowrap">
+                                            {formatNumber((mode === 'rate' ? effectiveRateShares : selectedEntry.position.shares) * simulatedSellPrice)} {selectedCurrency}
+                                        </span>
+                                    </div>
+                                )
                             )}
                         </div>
 
                         <div className="flex flex-wrap items-center gap-1.5">
                             <label className="text-xs text-muted-foreground shrink-0">
-                                {orderBookChoice === 'both' ? 'Kauf gültig bis' : 'Gültig bis'}
+                                {orderBookValidUntil === ''
+                                    ? 'Unbefristet · bis Limite'
+                                    : (mode === 'target' && targetSolution && orderBookChoice === 'both' ? 'Kauf gültig bis' : 'Gültig bis')}
                             </label>
                             <input
                                 type="date"
@@ -1655,10 +2320,11 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                                 {[
                                     { label: '+7 T.', val: formatDateOffset(7) },
                                     { label: '+14 T.', val: formatDateOffset(14) },
-                                    { label: '+29 T.', val: formatDateOffset(29) },
+                                    { label: '+30 T.', val: formatDateOffset(30) },
+                                    { label: 'Ultimo', val: formatUltimoDate() },
                                     { label: 'Unbefristet', val: '' }
                                 ].map(preset => {
-                                    const isActive = preset.val === '' && orderBookValidUntil === '';
+                                    const isActive = orderBookValidUntil === preset.val;
                                     return (
                                         <button
                                             key={preset.label}
@@ -1677,7 +2343,37 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                                 })}
                             </div>
                         </div>
-                        {orderBookChoice === 'both' && (
+
+                        <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <span className="text-xs text-muted-foreground shrink-0">Tranche</span>
+                            <div className="flex items-center gap-1 flex-wrap">
+                                {([
+                                    { val: '' as const, label: 'Keine' },
+                                    { val: 1 as const, label: '1. Tranche' },
+                                    { val: 2 as const, label: '2. Tranche' },
+                                    { val: 3 as const, label: '3. Tranche' }
+                                ]).map(opt => {
+                                    const isSelected = orderBookTranche === opt.val;
+                                    return (
+                                        <button
+                                            key={opt.label}
+                                            type="button"
+                                            onClick={() => setOrderBookTranche(opt.val)}
+                                            className={cn(
+                                                "h-7 px-2 py-0 inline-flex items-center justify-center leading-normal text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap",
+                                                isSelected
+                                                    ? "border-indigo-500/60 bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 font-semibold"
+                                                    : "border-slate-300 dark:border-slate-700/80 bg-background hover:bg-muted text-muted-foreground hover:text-foreground"
+                                            )}
+                                        >
+                                            {opt.label}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+
+                        {mode === 'target' && targetSolution && orderBookChoice === 'both' && (
                             <div className="text-xs text-muted-foreground">
                                 Verkauf läuft automatisch <strong className="text-foreground">unbefristet bis Limite</strong> · im Auftragsbuch jederzeit änderbar.
                             </div>
@@ -1710,7 +2406,7 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                             disabled={!canSimulateBuyTarget}
                             onClick={() => pushTargetAssetToSimulator('buy', targetBuyPriceNum)}
                             title={canSimulateBuyTarget && targetAssetForSim
-                                ? `Zurück zu Kauf / Verkauf im Kauf-Modus mit ${targetSharesNum} Stk. ${targetAssetForSim.symbol} zu ${formatNumber(targetBuyPriceNum)} ${activeTargetCurrency}`
+                                ? `${selectedEntry ? 'Nachkauf' : 'Kauf'} von ${formatSharesLabel(targetSharesNum)} Stk. ${targetAssetForSim.symbol} zu ${formatNumber(targetBuyPriceNum)} ${activeTargetCurrency} in Kauf / Verkauf prüfen`
                                 : 'Titel, Stückzahl und Kaufkurs eingeben'}
                             className={cn(
                                 "h-9 px-2.5 py-0 sm:flex-1 inline-flex items-center justify-center leading-normal gap-1 rounded-lg border text-xs font-semibold transition-all whitespace-nowrap",
@@ -1720,7 +2416,7 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                             )}
                         >
                             <ArrowLeft className="size-3.5 shrink-0" />
-                            <span>Kauf-Sim.</span>
+                            <span>{selectedEntry ? 'Nachkauf' : 'Kauf-Sim.'}</span>
                         </button>
 
                         <button
@@ -1728,28 +2424,80 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                             disabled={!canSimulateSell}
                             onClick={handleSimulateSell}
                             title={canSimulateSell && simulatedSellPrice && targetAssetForSim
-                                ? `Verkauf von ${targetSharesNum} Stk. ${targetAssetForSim.symbol} zu ${formatNumber(simulatedSellPrice)} ${activeTargetCurrency} in Kauf / Verkauf prüfen`
+                                ? `${isTargetPartialSell ? `Teilverkauf von ${formatSharesLabel(targetSharesNum)} von ${formatSharesLabel(ownedSharesCount)}` : `Verkauf von ${formatSharesLabel(targetSharesNum)}`} Stk. ${targetAssetForSim.symbol} zu ${formatNumber(simulatedSellPrice)} ${activeTargetCurrency} in Kauf / Verkauf prüfen`
                                 : 'Titel, Stückzahl, Kaufkurs und Zielrendite eingeben'}
                             className={cn(
                                 "h-9 px-2.5 py-0 sm:flex-1 inline-flex items-center justify-center leading-normal gap-1 rounded-lg border text-xs font-semibold transition-all whitespace-nowrap",
                                 canSimulateSell
-                                    ? "border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 cursor-pointer active:scale-[0.99]"
+                                    ? (isTargetPartialSell
+                                        ? "border-amber-500/45 bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 cursor-pointer active:scale-[0.99]"
+                                        : "border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 cursor-pointer active:scale-[0.99]")
                                     : "border-slate-300/60 dark:border-slate-700/60 bg-muted/20 text-muted-foreground/50 cursor-not-allowed"
                             )}
                         >
-                            <span>Verkauf-Sim.</span>
+                            <span>{isTargetPartialSell ? 'Teilverkauf-Sim.' : 'Verkauf-Sim.'}</span>
                             <ArrowRight className="size-3.5 shrink-0" />
                         </button>
 
                         <button
                             type="button"
-                            disabled={!canSimulateSell}
-                            onClick={() => setShowOrderBookForm(prev => !prev)}
-                            title={canSimulateSell
+                            disabled={!canOpenOrderBook}
+                            onClick={handleToggleOrderBookForm}
+                            title={canOpenOrderBook
                                 ? 'Kauf- und Verkaufsauftrag gleichzeitig oder einzeln direkt ins Auftragsbuch eintragen'
-                                : 'Titel, Stückzahl, Kaufkurs und Zielrendite eingeben'}
+                                : 'Titel, Stückzahl und Kaufkurs eingeben'}
                             className={cn(
                                 "h-9 px-3 py-0 col-span-2 sm:col-span-1 sm:flex-[1.35] inline-flex items-center justify-center leading-normal gap-1.5 rounded-lg border text-xs font-semibold transition-all whitespace-nowrap",
+                                orderBookSavedLabel
+                                    ? "border-emerald-500/50 bg-emerald-500/20 text-emerald-600 dark:text-emerald-400"
+                                    : canOpenOrderBook
+                                        ? "border-blue-500/40 bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 cursor-pointer active:scale-[0.99]"
+                                        : "border-slate-300/60 dark:border-slate-700/60 bg-muted/20 text-muted-foreground/50 cursor-not-allowed"
+                            )}
+                        >
+                            {orderBookSavedLabel ? (
+                                <>
+                                    <Check className="size-3.5 shrink-0" />
+                                    <span>{orderBookSavedLabel}</span>
+                                </>
+                            ) : (
+                                <>
+                                    <BookOpen className="size-3.5 shrink-0" />
+                                    <span>Ins Auftragsbuch</span>
+                                </>
+                            )}
+                        </button>
+                    </div>
+                ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <button
+                            type="button"
+                            disabled={!canSimulateSell}
+                            onClick={handleSimulateSell}
+                            title={canSimulateSell && simulatedSellPrice && selectedEntry
+                                ? `${mode === 'rate' && isRatePartialSell ? `Teilverkauf von ${formatSharesLabel(effectiveRateShares)} von ${formatSharesLabel(ownedSharesCount)}` : `Verkauf von ${formatSharesLabel(mode === 'rate' ? effectiveRateShares : selectedEntry.position.shares)}`} Stk. ${selectedEntry.stock.symbol} zu ${formatPriceInput(simulatedSellPrice)} ${selectedCurrency} in Kauf / Verkauf prüfen`
+                                : 'Bestands-Position und Zielkurs oder Prozentwert eingeben'}
+                            className={cn(
+                                "w-full h-9 inline-flex items-center justify-center leading-normal gap-1.5 px-3 py-0 rounded-lg border text-xs font-semibold transition-all whitespace-nowrap",
+                                canSimulateSell
+                                    ? (mode === 'rate' && isRatePartialSell
+                                        ? "border-amber-500/45 bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 cursor-pointer active:scale-[0.99]"
+                                        : "border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 cursor-pointer active:scale-[0.99]")
+                                    : "border-slate-300/60 dark:border-slate-700/60 bg-muted/20 text-muted-foreground/50 cursor-not-allowed"
+                            )}
+                        >
+                            <span>{mode === 'rate' && isRatePartialSell ? 'Teilverkauf-Sim.' : 'Verkauf-Sim.'}</span>
+                            <ArrowRight className="size-3.5 shrink-0" />
+                        </button>
+                        <button
+                            type="button"
+                            disabled={!canSimulateSell}
+                            onClick={handleToggleOrderBookForm}
+                            title={canSimulateSell
+                                ? 'Berechneten Verkaufskurs direkt als Auftrag ins Auftragsbuch speichern'
+                                : 'Bestands-Position und Zielkurs oder Prozentwert eingeben'}
+                            className={cn(
+                                "w-full h-9 inline-flex items-center justify-center leading-normal gap-1.5 px-3 py-0 rounded-lg border text-xs font-semibold transition-all whitespace-nowrap",
                                 orderBookSavedLabel
                                     ? "border-emerald-500/50 bg-emerald-500/20 text-emerald-600 dark:text-emerald-400"
                                     : canSimulateSell
@@ -1770,24 +2518,6 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                             )}
                         </button>
                     </div>
-                ) : (
-                    <button
-                        type="button"
-                        disabled={!canSimulateSell}
-                        onClick={handleSimulateSell}
-                        title={canSimulateSell && simulatedSellPrice && selectedEntry
-                            ? `Verkauf von ${selectedEntry.position.shares} Stk. ${selectedEntry.stock.symbol} zu ${formatPriceInput(simulatedSellPrice)} ${selectedCurrency} in Kauf / Verkauf prüfen`
-                            : 'Bestands-Position und Zielkurs oder Prozentwert eingeben'}
-                        className={cn(
-                            "w-full h-9 inline-flex items-center justify-center leading-normal gap-1.5 px-3 py-0 rounded-lg border text-xs font-semibold transition-all whitespace-nowrap",
-                            canSimulateSell
-                                ? "border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 cursor-pointer active:scale-[0.99]"
-                                : "border-slate-300/60 dark:border-slate-700/60 bg-muted/20 text-muted-foreground/50 cursor-not-allowed"
-                        )}
-                    >
-                        <span>Als Verkauf in Kauf / Verkauf</span>
-                        <ArrowRight className="size-3.5 shrink-0" />
-                    </button>
                 )}
             </div>
         </div>

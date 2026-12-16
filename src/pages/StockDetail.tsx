@@ -3,9 +3,11 @@ import { StockName } from '../components/StockName';
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useParams, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { usePortfolio } from '../context/PortfolioContext';
+import { usePortfolioData } from '../hooks/usePortfolioData';
 
 import { useCurrencyFormatter } from '../utils/currency';
-import { ArrowLeft, ArrowRight, RefreshCw, TrendingUp, Map as MapIcon, Save, Trash2, Calculator, BarChart2, ShieldCheck, Sparkles, Sliders, TriangleAlert, Pencil, Edit, Landmark, Activity, BarChart3, Calendar, Layers, Link2, ClipboardList, Info, Maximize2, Telescope, ChevronDown, ChevronUp, Radar, Plus, X, FileText, Bell, BellRing } from 'lucide-react';
+import { LandscapeBackButton } from '../components/LandscapeBackButton';
+import { ArrowLeft, ArrowRight, RefreshCw, TrendingUp, Map as MapIcon, Save, Trash2, Calculator, ShieldCheck, Sparkles, Sliders, TriangleAlert, Pencil, Edit, Landmark, Activity, BarChart3, Calendar, Layers, Link2, Info, Maximize2, Telescope, ChevronDown, ChevronUp, Radar, Plus, X, FileText, Bell, BellRing } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { InfoHelp } from '../components/InfoHelp';
 import { DelayedDataBadge } from '../components/DelayedDataBadge';
@@ -23,6 +25,8 @@ import { getEuropeanTicker, EUROPEAN_MARKET_INFO_ITEMS, type EuropeanIndicationQ
 import { Logo } from '../components/Logo';
 import { AddToWatchlistModal } from '../components/AddToWatchlistModal'; // New Import
 import { EditPositionModal } from '../components/EditPositionModal';
+import { OrderBookModal } from '../components/OrderBookModal';
+import { PerformanceDetailsModal } from '../components/PerformanceDetailsModal';
 import { TradeRadarModal } from '../components/TradeRadarModal';
 import { EVENT_TITLE_PRESETS, formatEventCountdown, formatEventDateCH, getDaysUntilEvent } from '../components/EventAlertWidget';
 import { StockPriceAlertModal, isPriceAlertTriggered, getPriceAlertDistancePct } from '../components/PriceAlertWidget';
@@ -91,7 +95,7 @@ export function StockDetail() {
     const { id } = useParams();
     const navigate = useNavigate();
     const location = useLocation();
-    const [searchParams] = useSearchParams();
+    const [searchParams, setSearchParams] = useSearchParams();
     const returnToCompare = useMemo<{ url: string; label: string } | null>(() => {
         const fromState = (location.state as { returnToCompare?: { url: string; label: string } } | null)?.returnToCompare;
         if (fromState?.url) return fromState;
@@ -234,15 +238,18 @@ export function StockDetail() {
         }
     }, [stockFromContext, id, resolvedVirtualFallback, virtualStock]);
 
-    const activeOrder = useMemo(() => {
-        if (!stock) return null;
-        return (orderBook || []).find(o => 
-            o.status === 'open' && (
-                o.stockId === stock.id || 
-                (stock.symbol && o.stockSymbol?.toLowerCase() === stock.symbol.toLowerCase())
-            )
-        );
-    }, [orderBook, stock]);
+    const { positions: dataPositions } = usePortfolioData();
+    const [showPerformanceDetails, setShowPerformanceDetails] = useState(false);
+    const [isOrderBookModalOpen, setIsOrderBookModalOpen] = useState(false);
+
+    useEffect(() => {
+        if (searchParams.get('openPerformance') === 'true') {
+            setShowPerformanceDetails(true);
+            const next = new URLSearchParams(searchParams);
+            next.delete('openPerformance');
+            setSearchParams(next, { replace: true });
+        }
+    }, [searchParams, setSearchParams]);
 
     const [notes, setNotes] = useState('');
     const [isSaving, setIsSaving] = useState(false);
@@ -1320,6 +1327,16 @@ export function StockDetail() {
             navigate(buildRadarReturnUrl(returnTo, { mode, sourceFilter, category, highlightSymbol }));
         } else if (from === 'performance') {
             navigate('/?openPerformance=true');
+        } else if (from === 'portfolio-performance') {
+            navigate('/portfolio?openPerformance=true');
+        } else if (from === 'stock-performance') {
+            const returnTo = searchParams.get('returnTo');
+            if (returnTo && returnTo.startsWith('/stock/')) {
+                const sep = returnTo.includes('?') ? '&' : '?';
+                navigate(`${returnTo}${sep}openPerformance=true`);
+            } else {
+                navigate('/?openPerformance=true');
+            }
         } else if (from === 'market-overview-performance') {
             const tab = searchParams.get('tab') || sessionStorage.getItem('portfolio_market_overview_tab');
             const params = new URLSearchParams();
@@ -1350,163 +1367,53 @@ export function StockDetail() {
         }
     };
 
+    const backButtonTitle =
+        searchParams.get('from') === 'radar'
+            ? (searchParams.get('radarMode') === 'sell' ? 'Zurück zum Verkaufs-Radar' : 'Zurück zum Kauf-Radar')
+            : searchParams.get('from') === 'performance' || searchParams.get('from') === 'portfolio-performance' || searchParams.get('from') === 'stock-performance' || searchParams.get('from') === 'market-overview-performance'
+                ? 'Zurück zu Performance Details'
+                : searchParams.get('from') === 'watchlist-performance'
+                    ? 'Zurück zur Watchlist Performance'
+                    : searchParams.get('from') === 'orderbook'
+                        ? 'Zurück zum Auftragsbuch'
+                        : searchParams.get('from') === 'dashboard'
+                            ? 'Zurück zur Übersicht'
+                            : searchParams.get('from') === 'market-overview'
+                                ? 'Zurück zur Marktübersicht'
+                                : searchParams.get('from') === 'portfolio'
+                                    ? 'Zurück zu Positionen'
+                                    : searchParams.get('from') === 'watchlist'
+                                        ? 'Zurück zur Watchlist'
+                                        : searchParams.get('from') === 'dividends'
+                                            ? 'Zurück zu Dividenden'
+                                            : searchParams.get('from') === 'exchange-rates'
+                                                ? 'Zurück zum Finanz Rechner'
+                                                : 'Zurück';
+
     return (
-        <div className="stock-detail-page p-2 md:px-0.5 md:py-2 space-y-4 md:space-y-6 duration-500 pb-16 landscape:pb-10 pl-[max(env(safe-area-inset-left,0px),0.5rem)] pr-[max(env(safe-area-inset-right,0px),0.5rem)]">
+        <div className="stock-detail-page p-2 md:px-0.5 md:py-2 space-y-4 md:space-y-6 duration-500 pb-16 landscape:pb-10 pl-[max(env(safe-area-inset-left,0px),0.5rem)] pr-[max(env(safe-area-inset-right,0px),0.5rem)] xl:pl-0 xl:pr-0">
             {/* Sticky Header on Desktop and Mobile */}
-            <div className="stock-detail-sticky-header sticky top-0 -mx-2 md:-mx-3.5 px-3 py-1.5 md:px-4 md:py-1.5 z-50 bg-background border-b border-border shadow-md transition-all -mt-2 mb-0 pl-[max(env(safe-area-inset-left,0px),0.75rem)] pr-[max(env(safe-area-inset-right,0px),0.75rem)] md:pl-4 md:pr-4">
-                <div className="stock-detail-top-actions flex portrait:flex-wrap landscape:flex-nowrap sm:flex-nowrap items-center justify-between gap-1.5 sm:gap-2 mb-1.5 landscape:mb-1 pl-12 xl:pl-0 w-full overflow-x-auto scroller-none">
+            <div className="stock-detail-sticky-header sticky top-0 -mx-2 md:-mx-3.5 xl:mx-0 px-3 py-1.5 md:px-4 md:py-1.5 xl:min-h-[92px] xl:flex xl:flex-col xl:justify-center z-50 bg-background border-b border-border shadow-md transition-all -mt-2 mb-0 pl-[max(env(safe-area-inset-left,0px),0.75rem)] pr-[max(env(safe-area-inset-right,0px),0.75rem)] md:pl-4 md:pr-4">
+                {/* Desktop: exakt gleiche Grösse (38x38) & Position (x=24px, y=27px) wie auf allen anderen Seiten */}
+                <LandscapeBackButton
+                    onClick={handleBackNavigation}
+                    title={backButtonTitle}
+                    className="hidden xl:flex absolute left-6 top-[27px] z-10"
+                />
+                <div className="stock-detail-top-actions flex xl:hidden portrait:flex-wrap landscape:flex-nowrap sm:flex-nowrap items-center justify-between gap-1.5 sm:gap-2 mb-1.5 landscape:mb-1 pl-12 w-full overflow-x-auto scroller-none">
                     <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                         <button
                             onClick={handleBackNavigation}
-                            className="h-7 w-7 inline-flex items-center justify-center leading-none rounded-lg bg-secondary/90 hover:bg-secondary text-foreground border border-foreground/40 hover:border-foreground/75 shadow-sm p-0 transition-all group active:scale-95 shrink-0 cursor-pointer"
-                            title={
-                                searchParams.get('from') === 'radar'
-                                    ? (searchParams.get('radarMode') === 'sell' ? 'Zurück zum Verkaufs-Radar' : 'Zurück zum Kauf-Radar')
-                                    : searchParams.get('from') === 'performance' || searchParams.get('from') === 'market-overview-performance'
-                                    ? "Zurück zu Performance Details"
-                                    : searchParams.get('from') === 'watchlist-performance'
-                                        ? "Zurück zur Watchlist Performance"
-                                        : searchParams.get('from') === 'orderbook'
-                                            ? "Zurück zum Auftragsbuch"
-                                            : searchParams.get('from') === 'dashboard'
-                                                ? "Zurück zur Übersicht"
-                                                : searchParams.get('from') === 'market-overview'
-                                                ? "Zurück zur Marktübersicht"
-                                                : searchParams.get('from') === 'portfolio'
-                                                    ? "Zurück zu Positionen"
-                                                    : searchParams.get('from') === 'watchlist'
-                                                        ? "Zurück zur Watchlist"
-                                                        : searchParams.get('from') === 'dividends'
-                                                            ? "Zurück zu Dividenden"
-                                                            : searchParams.get('from') === 'exchange-rates'
-                                                                ? "Zurück zum Finanz Rechner"
-                                                                : "Zurück"
-                            }
+                            className="xl:hidden h-7 w-7 inline-flex items-center justify-center leading-none rounded-lg bg-secondary/90 hover:bg-secondary text-foreground border border-foreground/40 hover:border-foreground/75 shadow-sm p-0 transition-all group active:scale-95 shrink-0 cursor-pointer"
+                            title={backButtonTitle}
                             aria-label="Zurück"
                         >
                             <ArrowLeft className="size-3.5 transition-transform group-hover:-translate-x-0.5" />
                         </button>
-
-                        {/* Direct Auftragsbuch Button if active order exists */}
-                        {activeOrder && (() => {
-                            let orderGap: number | null = null;
-                            if (activeOrder.limitPrice > 0 && stock.currentPrice > 0) {
-                                orderGap = ((stock.currentPrice - activeOrder.limitPrice) / activeOrder.limitPrice) * 100;
-                            }
-                            return (
-                                <button
-                                    onClick={() => navigate('/calculator?orderbook=true')}
-                                    className="h-7 flex items-center justify-center gap-1.5 bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20 transition-all font-semibold rounded-lg shadow-sm border border-amber-500/30 py-0 px-2 sm:px-2.5 text-xs group active:scale-95 whitespace-nowrap shrink-0"
-                                    title="Zum Auftragsbuch wechseln"
-                                >
-                                    <ClipboardList className="size-3.5 text-amber-500 shrink-0" />
-                                    <span>
-                                        <span className="hidden lg:inline">
-                                            Auftrag: {activeOrder.mode === 'buy' ? 'Kauf' : 'Verkauf'} {activeOrder.shares} Stk. à {activeOrder.limitPrice.toFixed(2)} {activeOrder.currency}
-                                        </span>
-                                        <span className="lg:hidden">
-                                            Auftrag {activeOrder.shares} Stk.
-                                        </span>
-                                        {orderGap !== null && (
-                                            <span className="font-mono ml-1 font-bold">
-                                                • Gap {orderGap > 0 ? '+' : ''}{orderGap.toFixed(1)}%
-                                            </span>
-                                        )}
-                                    </span>
-                                </button>
-                            );
-                        })()}
-
-                        {/* Saisonalität Button (Landscape and Tablet/Desktop: stays in left group) */}
-                        <button
-                            onClick={() => navigate(`/seasonality/${stock.symbol}`)}
-                            className="h-7 hidden sm:inline-flex landscape:inline-flex items-center justify-center gap-1.5 bg-white dark:bg-card text-violet-600 dark:text-violet-400 hover:bg-violet-50 dark:hover:bg-violet-950/30 transition-all font-semibold rounded-lg shadow-sm border border-violet-200 dark:border-violet-800 py-0 px-2 sm:px-2.5 text-xs group active:scale-95 whitespace-nowrap shrink-0 cursor-pointer"
-                            title="Saisonalitätsanalyse"
-                        >
-                            <BarChart2 className="size-3.5 shrink-0" />
-                            <span>
-                                <span className="hidden lg:inline">Saisonalität</span>
-                                <span className="lg:hidden">Saison</span>
-                            </span>
-                        </button>
-
-                        {/* Kursalarm Button (Landscape and Tablet/Desktop) */}
-                        {(() => {
-                            const alerts = effectivePriceAlerts;
-                            const triggeredAlert = alerts.find((a: any) => isPriceAlertTriggered(a, stock.currentPrice));
-                            const triggeredCount = alerts.filter((a: any) => isPriceAlertTriggered(a, stock.currentPrice)).length;
-                            return (
-                                <button
-                                    type="button"
-                                    onClick={() => setIsPriceAlertModalOpen(true)}
-                                    className={cn(
-                                        "h-7 hidden sm:inline-flex landscape:inline-flex items-center justify-center gap-1.5 transition-all font-semibold rounded-lg shadow-sm border leading-none py-0 px-2 sm:px-2.5 text-xs active:scale-95 whitespace-nowrap shrink-0 cursor-pointer",
-                                        triggeredCount > 0
-                                            ? (triggeredAlert?.direction === 'above'
-                                                ? "bg-emerald-500 text-white border-emerald-500 hover:bg-emerald-400"
-                                                : "bg-rose-500 text-white border-rose-500 hover:bg-rose-400")
-                                            : alerts.length > 0
-                                                ? "bg-sky-500/15 text-sky-600 dark:text-sky-400 border-sky-500/40 hover:bg-sky-500/25"
-                                                : "bg-white dark:bg-card text-sky-600 dark:text-sky-400 hover:bg-sky-50 dark:hover:bg-sky-950/30 border-sky-200 dark:border-sky-800"
-                                    )}
-                                    title="Kursalarm für diesen Titel setzen oder verwalten"
-                                >
-                                    {triggeredCount > 0 ? <BellRing className="size-3.5 shrink-0 animate-bounce" /> : <Bell className="size-3.5 shrink-0" />}
-                                    <span>Alarm</span>
-                                    {alerts.length > 0 && (
-                                        <span className={cn(
-                                            "px-1.5 py-0.5 rounded-full text-xs font-bold leading-none tabular-nums",
-                                            triggeredCount > 0 ? "bg-white/20 text-white" : "bg-sky-500/20 text-sky-600 dark:text-sky-300"
-                                        )}>
-                                            {alerts.length}
-                                        </span>
-                                    )}
-                                </button>
-                            );
-                        })()}
                     </div>
 
-                    {/* Right group: In portrait mobile, Saison + Alarm sit here so they wrap cleanly to Row 2 */}
+                    {/* Right group */}
                     <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                        {/* Saisonalität Button (Portrait mobile only: sits in right group on row 2) */}
-                        <button
-                            onClick={() => navigate(`/seasonality/${stock.symbol}`)}
-                            className="h-7 inline-flex sm:hidden landscape:hidden items-center justify-center gap-1.5 bg-white dark:bg-card text-violet-600 dark:text-violet-400 hover:bg-violet-50 dark:hover:bg-violet-950/30 transition-all font-semibold rounded-lg shadow-sm border border-violet-200 dark:border-violet-800 py-0 px-2 text-xs group active:scale-95 whitespace-nowrap shrink-0 cursor-pointer"
-                            title="Saisonalitätsanalyse"
-                        >
-                            <BarChart2 className="size-3.5 shrink-0" />
-                            <span>Saison</span>
-                        </button>
-
-                        {/* Kursalarm Button (Portrait mobile only) */}
-                        {(() => {
-                            const alerts = effectivePriceAlerts;
-                            const triggeredAlert = alerts.find((a: any) => isPriceAlertTriggered(a, stock.currentPrice));
-                            const triggeredCount = alerts.filter((a: any) => isPriceAlertTriggered(a, stock.currentPrice)).length;
-                            return (
-                                <button
-                                    type="button"
-                                    onClick={() => setIsPriceAlertModalOpen(true)}
-                                    className={cn(
-                                        "h-7 inline-flex sm:hidden landscape:hidden items-center justify-center gap-1 transition-all font-semibold rounded-lg shadow-sm border leading-none py-0 px-2 text-xs active:scale-95 whitespace-nowrap shrink-0 cursor-pointer",
-                                        triggeredCount > 0
-                                            ? (triggeredAlert?.direction === 'above'
-                                                ? "bg-emerald-500 text-white border-emerald-500"
-                                                : "bg-rose-500 text-white border-rose-500")
-                                            : alerts.length > 0
-                                                ? "bg-sky-500/15 text-sky-600 dark:text-sky-400 border-sky-500/40"
-                                                : "bg-white dark:bg-card text-sky-600 dark:text-sky-400 border-sky-200 dark:border-sky-800"
-                                    )}
-                                    title="Kursalarm setzen oder verwalten"
-                                >
-                                    {triggeredCount > 0 ? <BellRing className="size-3.5 shrink-0" /> : <Bell className="size-3.5 shrink-0" />}
-                                    <span>Alarm</span>
-                                    {alerts.length > 0 && (
-                                        <span className="font-mono font-bold tabular-nums">{alerts.length}</span>
-                                    )}
-                                </button>
-                            );
-                        })()}
 
                         <DelayedDataBadge
                             quoteDate={quoteDate || (stock.lastQuoteDate ? new Date(stock.lastQuoteDate) : null)}
@@ -1534,7 +1441,7 @@ export function StockDetail() {
 
                 <div className="flex flex-col md:grid md:grid-cols-[1fr_auto_1fr] md:items-center gap-2 md:gap-4 md:pl-12 xl:pl-0">
                     {/* Left: Stock Info */}
-                    <div className="flex items-center gap-2.5 md:gap-3 min-w-0">
+                    <div className="flex items-center gap-2.5 md:gap-3 min-w-0 xl:pl-[56px]">
                         <div
                             className={cn(
                                 "stock-detail-logo-wrap bg-card rounded-xl shrink-0 flex items-center justify-center",
@@ -1550,7 +1457,7 @@ export function StockDetail() {
                             <Logo
                                 url={stock.logoUrl}
                                 alt={stock.name}
-                                size="size-9 md:size-10 [@media(max-height:520px)]:size-8"
+                                size="size-10 sm:size-12 [@media(max-height:520px)]:size-8"
                                 fallback={
                                     <span className="text-base md:text-lg [@media(max-height:520px)]:text-sm">{stock.symbol.slice(0, 2)}</span>
                                 }
@@ -1575,9 +1482,12 @@ export function StockDetail() {
                                 })()}
                                 <div className="flex items-center gap-1 ml-auto sm:ml-0">
                                     <button
-                                        onClick={() => navigate(`/calculator?stock=${stock.id}&mode=buy`)}
+                                        onClick={() => {
+                                            const returnTo = `${location.pathname}${location.search}`;
+                                            navigate(`/calculator?stock=${encodeURIComponent(String(stock.id))}&mode=buy&from=stock&returnTo=${encodeURIComponent(returnTo)}`);
+                                        }}
                                         className="p-1 md:p-1.5 landscape:p-1 text-blue-500 dark:text-blue-400 hover:text-blue-400 hover:bg-blue-500/15 rounded-lg transition-colors cursor-pointer"
-                                        title="Aktie handeln (Kaufen / Verkaufen)"
+                                        title="Kauf / Verkauf öffnen"
                                     >
                                         <Calculator className="size-3.5 md:size-4" />
                                     </button>
@@ -1695,7 +1605,7 @@ export function StockDetail() {
                                                 "stock-detail-perf-values text-sm sm:text-base font-bold inline-flex items-baseline justify-center gap-2 tabular-nums whitespace-nowrap leading-none",
                                                 isPositive ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"
                                             )}>
-                                                <span>{isPositive ? '+' : ''}{percentChange.toFixed(2)}%</span>
+                                                <span>{isPositive ? '+' : ''}{percentChange.toFixed(2)} %</span>
                                                 <span>{origDiffStr}</span>
                                             </div>
                                         </div>
@@ -1705,8 +1615,31 @@ export function StockDetail() {
                         })()}
                     </div>
 
-                    {/* Right slot on desktop: hält den Kurs exakt zentriert und zeigt Bestand & Gewinn/Verlust seit Kauf */}
-                    <div className="hidden md:flex justify-end items-center min-w-0">
+                    {/* Right slot on desktop: hält den Kurs exakt zentriert und zeigt Live-Kurs / Aktualisieren + Bestand */}
+                    <div className="hidden md:flex flex-col items-end justify-center gap-1.5 min-w-0">
+                        <div className="hidden xl:flex items-center justify-end gap-1.5 sm:gap-2 shrink-0">
+                            <DelayedDataBadge
+                                quoteDate={quoteDate || (stock.lastQuoteDate ? new Date(stock.lastQuoteDate) : null)}
+                                lastDataDate={chartData && chartData.length > 0 ? new Date(chartData[chartData.length - 1].date) : null}
+                                isMarketOpen={isStockMarketOpen}
+                            />
+                            <button
+                                onClick={loadData}
+                                disabled={isRefreshing}
+                                className={cn(
+                                    "h-7 inline-flex items-center gap-1.5 px-2.5 rounded-lg border text-xs font-semibold leading-none py-0 transition-all shadow-sm",
+                                    "bg-blue-600 text-white border-blue-700 hover:bg-blue-700 hover:border-blue-800",
+                                    "active:scale-95 shrink-0 cursor-pointer",
+                                    isRefreshing && "opacity-50 cursor-not-allowed"
+                                )}
+                                title={lastUpdate ? `Zuletzt aktualisiert: Vor ${minutesAgo} Min · ${lastUpdate.toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' })} Uhr · Klick zum Aktualisieren` : 'Kursdaten aktualisieren'}
+                            >
+                                <RefreshCw className={cn("size-3.5 shrink-0", isRefreshing && "animate-spin")} />
+                                <span className="whitespace-nowrap font-bold">
+                                    {isRefreshing ? 'Laden...' : lastUpdate ? `${minutesAgo} Min` : 'Laden'}
+                                </span>
+                            </button>
+                        </div>
                         {position && position.shares > 0 && stock.currentPrice > 0 && (() => {
                             const posValue = stock.currentPrice * position.shares;
                             const hasBuyCost = Boolean(position.buyPriceAvg && position.buyPriceAvg > 0);
@@ -1752,7 +1685,7 @@ export function StockDetail() {
                                                     "font-bold",
                                                     totalGain >= 0 ? "text-green-600 dark:text-green-400" : "text-red-500"
                                                 )}>
-                                                    {totalGainPct >= 0 ? '+' : ''}{totalGainPct.toFixed(2)}%
+                                                    {totalGainPct >= 0 ? '+' : ''}{totalGainPct.toFixed(2)} %
                                                 </span>
                                                 <span className={cn(
                                                     "font-bold",
@@ -1806,7 +1739,7 @@ export function StockDetail() {
                             <>
                                 <button
                                     type="button"
-                                    onClick={() => navigate('/?openPerformance=true')}
+                                    onClick={() => setShowPerformanceDetails(true)}
                                     className="h-7 inline-flex items-center justify-center gap-1 bg-white dark:bg-card text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/30 transition-all font-semibold rounded-lg shadow-2xs border border-blue-200 dark:border-blue-800 py-0 px-2.5 text-xs group active:scale-95 whitespace-nowrap leading-none cursor-pointer shrink-0"
                                     title="Performance Details aller Positionen öffnen"
                                 >
@@ -1860,6 +1793,17 @@ export function StockDetail() {
                         buyLimit={valuationData.buyPrice || stock.targetPrice}
                         priceAlerts={effectivePriceAlerts}
                         onOpenPriceAlerts={() => setIsPriceAlertModalOpen(true)}
+                        onOpenBuyOrder={() => {
+                            setIsChartFullscreen(false);
+                            const returnTo = `${location.pathname}${location.search}`;
+                            navigate(`/calculator?stock=${encodeURIComponent(String(stock.id))}&mode=buy&from=stock&returnTo=${encodeURIComponent(returnTo)}`);
+                        }}
+                        onOpenOrderBook={() => setIsOrderBookModalOpen(true)}
+                        openOrderCount={(orderBook || []).filter(o => o.status === 'open').length}
+                        onOpenSeasonality={() => {
+                            setIsChartFullscreen(false);
+                            navigate(`/seasonality/${stock.symbol}`);
+                        }}
                         modelBuyPrice={valuationData.modelBuyPrice ?? undefined}
                         zone1Price={valuationData.supportZones?.find((z: any) => z.id === 'zone1')?.targetPrice}
                         fairValue={valuationData.fairValue || stock.fairValue}
@@ -3721,6 +3665,21 @@ export function StockDetail() {
                     if (z2.minPrice && z2.maxPrice) return (z2.minPrice + z2.maxPrice) / 2;
                     return z2.targetPrice;
                 })()}
+            />
+            <PerformanceDetailsModal
+                isOpen={showPerformanceDetails}
+                onClose={() => setShowPerformanceDetails(false)}
+                positions={dataPositions}
+            />
+            <OrderBookModal
+                isOpen={isOrderBookModalOpen}
+                onClose={() => setIsOrderBookModalOpen(false)}
+                onLoadIntoSimulator={(entry) => {
+                    setIsOrderBookModalOpen(false);
+                    setIsChartFullscreen(false);
+                    const returnTo = `${location.pathname}${location.search}`;
+                    navigate(`/calculator?stock=${encodeURIComponent(entry.stockSymbol || entry.stockId || '')}&mode=${entry.mode}&from=stock&returnTo=${encodeURIComponent(returnTo)}`);
+                }}
             />
         </div >
     );

@@ -498,10 +498,10 @@ export function WeekendRadarBanner({ className, showPortfolioEstimate = true }: 
                         {/* Title Row */}
                         <div className="flex items-center gap-1.5 sm:gap-2">
                             <h2 className="text-sm sm:text-lg md:text-xl font-bold text-foreground tracking-tight whitespace-nowrap">
-                                Wochenstart-Radar
+                                Frühstart-Radar
                             </h2>
                             <InfoHelp
-                                title="Wochenstart- & Nacht-Radar • Live-Daten Spickzettel"
+                                title="Frühstart- & Nacht-Radar · Live-Daten Spickzettel"
                                 items={[
                                     {
                                         term: "Dein Spickzettel • Wann kommen welche Live-Daten rein?",
@@ -831,21 +831,41 @@ export function WeekendRadarBanner({ className, showPortfolioEstimate = true }: 
                                             ? `Rückblick Freitag ${shortDateLabel}:`
                                             : isWaitingForOpen
                                                 ? 'Vor Börsenstart:'
-                                                : 'Live-Abgleich Wochenstart:'}
+                                                : 'Live-Abgleich heute:'}
                                     </span>
-                                    <span className="text-muted-foreground whitespace-nowrap">
-                                        {isWaitingForOpen ? 'Frühtendenz heute:' : 'Frühtendenz:'}{' '}
-                                        <strong className={portfolioEstimate.gainCHF >= 0 ? "text-emerald-500 font-semibold" : "text-rose-500 font-semibold"}>
-                                            {portfolioEstimate.gainCHF >= 0 ? '+' : ''}{formatNum(portfolioEstimate.gainCHF, 0)} CHF · {portfolioEstimate.pct >= 0 ? '+' : ''}{formatNum(portfolioEstimate.pct, 2)}%
-                                        </strong>
-                                    </span>
-                                    <span className="text-muted-foreground/40 hidden md:inline">•</span>
-                                    <span className="text-muted-foreground whitespace-nowrap">
-                                        {(isWeekend || isWaitingForOpen) ? `Schlusskurs ${shortDateLabel}:` : 'Wahre Performance:'}{' '}
-                                        <strong className={totals.dailyGain >= 0 ? "text-emerald-500 font-semibold" : "text-rose-500 font-semibold"}>
-                                            {totals.dailyGain >= 0 ? '+' : ''}{formatNum(totals.dailyGain, 0)} CHF · {totals.dailyGainPercent >= 0 ? '+' : ''}{formatNum(totals.dailyGainPercent, 2)}%
-                                        </strong>
-                                    </span>
+                                    {(isWeekend || isWaitingForOpen) ? (
+                                        <>
+                                            <span className="text-muted-foreground whitespace-nowrap">
+                                                Performance {shortDateLabel}:{' '}
+                                                <strong className={totals.dailyGain >= 0 ? "text-emerald-500 font-semibold" : "text-rose-500 font-semibold"}>
+                                                    {totals.dailyGain >= 0 ? '+' : ''}{formatNum(totals.dailyGain, 0)} CHF · {totals.dailyGainPercent >= 0 ? '+' : ''}{formatNum(totals.dailyGainPercent, 2)}%
+                                                </strong>
+                                            </span>
+                                            <span className="text-muted-foreground/60 hidden md:inline">→</span>
+                                            <span className="text-muted-foreground whitespace-nowrap">
+                                                {isWaitingForOpen ? 'Frühtendenz heute:' : 'Frühtendenz:'}{' '}
+                                                <strong className={portfolioEstimate.gainCHF >= 0 ? "text-emerald-500 font-semibold" : "text-rose-500 font-semibold"}>
+                                                    {portfolioEstimate.gainCHF >= 0 ? '+' : ''}{formatNum(portfolioEstimate.gainCHF, 0)} CHF · {portfolioEstimate.pct >= 0 ? '+' : ''}{formatNum(portfolioEstimate.pct, 2)}%
+                                                </strong>
+                                            </span>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <span className="text-muted-foreground whitespace-nowrap">
+                                                Frühtendenz:{' '}
+                                                <strong className={portfolioEstimate.gainCHF >= 0 ? "text-emerald-500 font-semibold" : "text-rose-500 font-semibold"}>
+                                                    {portfolioEstimate.gainCHF >= 0 ? '+' : ''}{formatNum(portfolioEstimate.gainCHF, 0)} CHF · {portfolioEstimate.pct >= 0 ? '+' : ''}{formatNum(portfolioEstimate.pct, 2)}%
+                                                </strong>
+                                            </span>
+                                            <span className="text-muted-foreground/60 hidden md:inline">→</span>
+                                            <span className="text-muted-foreground whitespace-nowrap">
+                                                Wahre Performance:{' '}
+                                                <strong className={totals.dailyGain >= 0 ? "text-emerald-500 font-semibold" : "text-rose-500 font-semibold"}>
+                                                    {totals.dailyGain >= 0 ? '+' : ''}{formatNum(totals.dailyGain, 0)} CHF · {totals.dailyGainPercent >= 0 ? '+' : ''}{formatNum(totals.dailyGainPercent, 2)}%
+                                                </strong>
+                                            </span>
+                                        </>
+                                    )}
                                 </div>
                                 <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto pt-1 sm:pt-0">
                                     {isWaitingForOpen ? (
@@ -875,17 +895,17 @@ export function WeekendRadarBanner({ className, showPortfolioEstimate = true }: 
                                     <InfoHelp
                                         title={
                                             isWeekend
-                                                ? `Rückblick Freitag ${shortDateLabel} • Tendenz vs. Ergebnis`
+                                                ? `Rückblick Freitag ${shortDateLabel} · Ergebnis vs. Tendenz`
                                                 : isWaitingForOpen
-                                                    ? "Vor Börsenstart • Heutige Tendenz vs. Vortag"
-                                                    : "Live-Abgleich • Tendenz vs. Wahre Performance"
+                                                    ? "Vor Börsenstart · Vortags-Performance vs. Frühtendenz heute"
+                                                    : "Live-Abgleich · Frühtendenz vs. Wahre Performance"
                                         }
                                         items={
                                             isWaitingForOpen
                                                 ? [
                                                     {
                                                         term: "Warum noch kein Live-Abgleich?",
-                                                        text: `Die US-Futures zeigen bereits die neue Frühtendenz für heute (${portfolioEstimate.gainCHF >= 0 ? '+' : ''}${formatNum(portfolioEstimate.gainCHF, 0)} CHF), während deine Depotwerte vor 09:00 Uhr noch auf dem Schlusskurs vom letzten Handelstag (${shortDateLabel}) stehen. Ein direkter Abgleich vor Börseneröffnung würde den alten Schlusskurs mit der neuen Tagestendenz vermischen.`
+                                                        text: `Deine Depotwerte stehen vor 09:00 Uhr noch auf der Performance vom letzten Handelstag ${shortDateLabel}, während die US-Futures bereits die neue Frühtendenz für heute anzeigen – aktuell ${portfolioEstimate.gainCHF >= 0 ? '+' : ''}${formatNum(portfolioEstimate.gainCHF, 0)} CHF. Ein direkter Abgleich vor Börseneröffnung würde den Vortag mit der neuen Tagestendenz vermischen.`
                                                     },
                                                     {
                                                         term: "Wann startet der Live-Abgleich?",
@@ -924,7 +944,7 @@ export function WeekendRadarBanner({ className, showPortfolioEstimate = true }: 
                     {/* Bottom Link to Market Overview */}
                     <div className="flex items-center justify-between pt-1 text-xs sm:text-sm">
                         <span className="text-muted-foreground text-xs">
-                            Tradegate & Xetra handeln US-Aktien montags ab 08:00 Uhr MEZ.
+                            Tradegate & Xetra handeln US-Aktien börsentäglich ab 08:00 Uhr MEZ.
                         </span>
                         <button
                             onClick={() => navigate('/market-overview')}

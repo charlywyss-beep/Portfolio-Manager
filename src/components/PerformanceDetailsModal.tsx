@@ -246,11 +246,25 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
         ? (totalPerformanceGain / totalPurchaseValueCHF) * 100
         : 0;
 
+    const backButtonTitle = location.pathname.startsWith('/portfolio')
+        ? 'Zurück zu Positionen'
+        : location.pathname.startsWith('/market-overview')
+            ? 'Zurück zur Marktübersicht'
+            : location.pathname.startsWith('/stock/')
+                ? 'Zurück zur Aktie'
+                : 'Zurück zur Übersicht';
+
     const handleRowClick = (stockId: string) => {
-        const fromParam = location.pathname.startsWith('/market-overview')
-            ? 'market-overview-performance'
-            : 'performance';
-        navigate(`/stock/${stockId}?from=${fromParam}`);
+        if (location.pathname.startsWith('/portfolio')) {
+            navigate(`/stock/${stockId}?from=portfolio-performance`);
+        } else if (location.pathname.startsWith('/market-overview')) {
+            navigate(`/stock/${stockId}?from=market-overview-performance`);
+        } else if (location.pathname.startsWith('/stock/')) {
+            const returnTo = `${location.pathname}${location.search}`;
+            navigate(`/stock/${stockId}?from=stock-performance&returnTo=${encodeURIComponent(returnTo)}`);
+        } else {
+            navigate(`/stock/${stockId}?from=performance`);
+        }
         onClose();
     };
 
@@ -276,8 +290,8 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                             type="button"
                             onClick={onClose}
                             className="iphone-landscape-back-btn inline-flex items-center justify-center size-8 rounded-lg bg-secondary/90 hover:bg-secondary text-foreground border border-foreground/40 hover:border-foreground/75 shadow-sm shrink-0 transition-all active:scale-95 cursor-pointer"
-                            title="Zurück"
-                            aria-label="Zurück"
+                            title={backButtonTitle}
+                            aria-label={backButtonTitle}
                         >
                             <ArrowLeft className="size-4" />
                         </button>
@@ -407,7 +421,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                     ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
                                     : "bg-rose-500/10 text-rose-600 dark:text-[#ff3b30]"
                             )}>
-                                {displayedDailyGain >= 0 ? '+' : ''}{displayedDailyGainPercent.toFixed(2)}%
+                                {displayedDailyGain >= 0 ? '+' : ''}{displayedDailyGainPercent.toFixed(2)} %
                             </span>
                         </div>
                     </div>
@@ -431,7 +445,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                     ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
                                     : "bg-rose-500/10 text-rose-600 dark:text-[#ff3b30]"
                             )}>
-                                {totalPerformanceGain >= 0 ? '+' : ''}{totalPerformanceGainPercent.toFixed(2)}%
+                                {totalPerformanceGain >= 0 ? '+' : ''}{totalPerformanceGainPercent.toFixed(2)} %
                             </span>
                         </div>
                     </div>
@@ -709,7 +723,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                                     url={p.stock.logoUrl}
                                                     alt={p.stock.name}
                                                     fallback={p.stock.symbol.slice(0, 2)}
-                                                    size="size-8 md:size-8"
+                                                    size="size-8 md:size-10 [@media(max-height:520px)]:size-8"
                                                 />
                                                 <div className="flex flex-col min-w-0 flex-1 justify-center">
                                                     <span
@@ -757,7 +771,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                             )}
                                             title={isWaitingForOpen ? openingHint : undefined}
                                         >
-                                            <span className="tabular-nums">{isWaitingForOpen || isDailyZero ? '0.00%' : `${isDailyPositive ? '+' : ''}${dailyGainPercent.toFixed(2)}%`}</span>
+                                            <span className="tabular-nums">{isWaitingForOpen || isDailyZero ? '0.00 %' : `${isDailyPositive ? '+' : ''}${dailyGainPercent.toFixed(2)} %`}</span>
                                         </td>
 
                                         {/* 3. Daily Performance CHF */}
@@ -789,7 +803,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                                 isTotalPositive ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-[#ff3b30]"
                                             )}
                                         >
-                                            <span className="tabular-nums">{isTotalPositive ? '+' : ''}{totalGainPercent.toFixed(2)}%</span>
+                                            <span className="tabular-nums">{isTotalPositive ? '+' : ''}{totalGainPercent.toFixed(2)} %</span>
                                         </td>
 
                                         {/* 5. Total Performance CHF */}

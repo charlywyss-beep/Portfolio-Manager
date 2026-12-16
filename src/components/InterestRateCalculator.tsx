@@ -7,9 +7,13 @@ import { usePortfolioData } from '../hooks/usePortfolioData';
 import { useExchangeRates } from '../context/ExchangeRateContext';
 import { convertToCHF } from '../utils/currency';
 import { CalculatorPresetSelect, type PresetSelectOption } from './CalculatorPresetSelect';
+import type { LinkedSelectionEvent } from '../pages/ExchangeRates';
 
 interface InterestRateCalculatorProps {
     className?: string;
+    isLinked?: boolean;
+    linkedSelection?: LinkedSelectionEvent | null;
+    onEmitLinkedSelection?: (evt: Omit<LinkedSelectionEvent, 'key'>) => void;
 }
 
 type InterestMode = 'rate' | 'capital' | 'income';
@@ -22,6 +26,7 @@ const INTEREST_CALC_STORAGE_KEY = 'finanz_rechner_interest_calc';
 interface SavedInterestState {
     mode: InterestMode;
     selectedPreset: string;
+    syncedAggregate?: { label: string; yieldPct: number } | null;
     capital: string;
     interestIncome: string;
     interestRate: string;
@@ -54,7 +59,12 @@ const getFrequencyFactor = (freq?: string) => {
     }
 };
 
-export function InterestRateCalculator({ className }: InterestRateCalculatorProps) {
+export function InterestRateCalculator({
+    className,
+    isLinked = true,
+    linkedSelection,
+    onEmitLinkedSelection
+}: InterestRateCalculatorProps) {
     const { fixedDeposits } = usePortfolio();
     const { positions, totals } = usePortfolioData();
     const { rates } = useExchangeRates();
@@ -64,6 +74,9 @@ export function InterestRateCalculator({ className }: InterestRateCalculatorProp
         initial.mode === 'capital' || initial.mode === 'income' ? initial.mode : 'rate'
     );
     const [selectedPreset, setSelectedPreset] = useState<string>(initial.selectedPreset || '');
+    const [syncedAggregate, setSyncedAggregate] = useState<{ label: string; yieldPct: number } | null>(
+        initial.selectedPreset === 'sync:aggregate' && initial.syncedAggregate ? initial.syncedAggregate : null
+    );
     const [capital, setCapital] = useState<string>(initial.capital || '');
     const [interestIncome, setInterestIncome] = useState<string>(initial.interestIncome || '');
     const [interestRate, setInterestRate] = useState<string>(initial.interestRate || '');
@@ -76,6 +89,7 @@ export function InterestRateCalculator({ className }: InterestRateCalculatorProp
             const payload: SavedInterestState = {
                 mode,
                 selectedPreset,
+                syncedAggregate,
                 capital,
                 interestIncome,
                 interestRate,
@@ -83,7 +97,7 @@ export function InterestRateCalculator({ className }: InterestRateCalculatorProp
             };
             localStorage.setItem(INTEREST_CALC_STORAGE_KEY, JSON.stringify(payload));
         } catch {}
-    }, [mode, selectedPreset, capital, interestIncome, interestRate, currency]);
+    }, [mode, selectedPreset, syncedAggregate, capital, interestIncome, interestRate, currency]);
 
     // Einheiten der Zielwährung pro 1 CHF (Kurse sind "Fremdwährung pro CHF")
     const unitsPerChf = (cur: DisplayCurrency) => (cur === 'CHF' ? 1 : (rates[cur] || 1));
@@ -114,6 +128,7 @@ export function InterestRateCalculator({ className }: InterestRateCalculatorProp
                 const annualDivCHF = convertToCHF(divNative, divCurrency, rates);
                 return {
                     id: p.id,
+                    stockId: p.stock.id,
                     name: p.stock.name,
                     symbol: p.stock.symbol,
                     isEtf: p.stock.type === 'etf',
@@ -132,9 +147,12 @@ export function InterestRateCalculator({ className }: InterestRateCalculatorProp
             .sort((a, b) => a.bankName.localeCompare(b.bankName, 'de'));
     }, [fixedDeposits]);
 
-    const handleSelectPreset = (val: string) => {
+    const handleSelectPreset = (val: string, skipSync = false) => {
+        if (val !== 'sync:aggregate') {
+            setSyncedAggregate(null);
+        }
         setSelectedPreset(val);
-        if (!val) return;
+        if (!val || val === 'sync:aggregate') return;
 
         if (val === 'portfolio:all') {
             const cap = chfToDisplay(totals.totalValueStock);
@@ -153,6 +171,13 @@ export function InterestRateCalculator({ className }: InterestRateCalculatorProp
             setCapital(chfToDisplay(item.capitalCHF).toFixed(2));
             setInterestIncome(chfToDisplay(item.annualDivCHF).toFixed(2));
             setInterestRate(item.yieldPct.toFixed(2));
+            if (!skipSync && isLinked && onEmitLinkedSelection) {
+                onEmitLinkedSelection({
+                    source: 'interest',
+                    kind: 'stock',
+                    stockId: item.stockId
+                });
+            }
             return;
         }
 
@@ -167,6 +192,39 @@ export function InterestRateCalculator({ className }: InterestRateCalculatorProp
         }
     };
 
+    // Synchronisation mit den anderen Rechnern bei gekoppeltem Titel- / Gruppenwechsel
+    useEffect(() => {
+        if (!linkedSelection || !isLinked || linkedSelection.source === 'interest') return;
+        if (linkedSelection.kind === 'stock' && linkedSelection.stockId) {
+            const item = dividendPositions.find(p => p.stockId === linkedSelection.stockId);
+            if (!item) return;
+            setSyncedAggregate(null);
+            setSelectedPreset(`pos:${item.id}`);
+            setCapital(chfToDisplay(item.capitalCHF).toFixed(2));
+            setInterestIncome(chfToDisplay(item.annualDivCHF).toFixed(2));
+            setInterestRate(item.yieldPct.toFixed(2));
+            return;
+        }
+        if (linkedSelection.kind === 'aggregate') {
+            if (linkedSelection.aggregatePresetId === 'group:all' && totals.totalValueStock > 0) {
+                handleSelectPreset('portfolio:all', true);
+                return;
+            }
+            if (linkedSelection.capitalCHF && linkedSelection.capitalCHF > 0) {
+                const cap = chfToDisplay(linkedSelection.capitalCHF);
+                const inc = chfToDisplay(linkedSelection.annualIncomeCHF || 0);
+                const pct = linkedSelection.yieldPct !== undefined && Number.isFinite(linkedSelection.yieldPct)
+                    ? linkedSelection.yieldPct
+                    : (cap > 0 ? (inc / cap) * 100 : 0);
+                setSyncedAggregate({ label: linkedSelection.aggregateLabel || 'Auswahl', yieldPct: pct });
+                setSelectedPreset('sync:aggregate');
+                setCapital(cap.toFixed(2));
+                setInterestIncome(inc.toFixed(2));
+                setInterestRate(pct.toFixed(2));
+            }
+        }
+    }, [linkedSelection?.key]);
+
     const kNum = parseFloat(capital);
     const zNum = parseFloat(interestIncome);
     const pNum = parseFloat(interestRate);
@@ -178,6 +236,7 @@ export function InterestRateCalculator({ className }: InterestRateCalculatorProp
         (mode === 'income' && (capital !== '' || interestRate !== ''));
 
     const handleClear = () => {
+        setSyncedAggregate(null);
         setSelectedPreset('');
         setCapital('');
         setInterestIncome('');
@@ -232,13 +291,22 @@ export function InterestRateCalculator({ className }: InterestRateCalculatorProp
 
     const presetOptions = useMemo<PresetSelectOption[]>(() => {
         const list: PresetSelectOption[] = [];
+        if (syncedAggregate) {
+            list.push({
+                value: 'sync:aggregate',
+                label: syncedAggregate.label,
+                sublabel: 'Zinseszins',
+                meta: `${syncedAggregate.yieldPct.toFixed(2)} %`,
+                group: 'Übernommen'
+            });
+        }
         if (totals.totalValueStock > 0) {
             const totalYield = (totals.projectedYearlyDividends / totals.totalValueStock) * 100;
             list.push({
                 value: 'portfolio:all',
                 label: 'Gesamtes Depot',
                 sublabel: 'CHF',
-                meta: `${totalYield.toFixed(2)}%`,
+                meta: `${totalYield.toFixed(2)} %`,
                 group: 'Übersicht'
             });
         }
@@ -266,7 +334,7 @@ export function InterestRateCalculator({ className }: InterestRateCalculatorProp
             });
         });
         return list;
-    }, [totals.totalValueStock, totals.projectedYearlyDividends, dividendPositions, activeDeposits]);
+    }, [syncedAggregate, totals.totalValueStock, totals.projectedYearlyDividends, dividendPositions, activeDeposits]);
 
     const categoryFilters = [
         { id: 'stock', label: 'Aktien' },

@@ -383,6 +383,7 @@ export interface OrderBookEntry {
     executedFxRate?: number;
     executedBroker?: string;
     broker?: string;
+    tranche?: 1 | 2 | 3;
     dividendPerShare?: number;
     dividendFrequency?: 'annually' | 'semi-annually' | 'quarterly' | 'monthly';
     distributionPolicy?: 'distributing' | 'accumulating';

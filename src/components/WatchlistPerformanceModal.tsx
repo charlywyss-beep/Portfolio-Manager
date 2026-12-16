@@ -1421,7 +1421,7 @@ export function WatchlistPerformanceModal({
                                                         url={stock.logoUrl}
                                                         alt={stock.name}
                                                         fallback={stock.symbol.slice(0, 2)}
-                                                        size="size-8 sm:size-9"
+                                                        size="size-8 md:size-10 [@media(max-height:520px)]:size-8"
                                                     />
                                                     <div className="flex flex-col min-w-0 flex-1">
                                                         <div className="flex items-start gap-1.5">
