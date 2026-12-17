@@ -374,10 +374,10 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                             <RefreshCw className={cn("size-3.5", isGlobalRefreshing && "animate-spin")} />
                             <span className="hidden sm:inline">
                                 {isGlobalRefreshing
-                                    ? 'Aktualisiere...'
+                                    ? 'Lädt...'
                                     : lastGlobalRefresh
-                                        ? `Vor ${Math.floor((new Date().getTime() - lastGlobalRefresh.getTime()) / 60000)} Min`
-                                        : 'Jetzt aktualisieren'}
+                                        ? `${Math.floor((new Date().getTime() - lastGlobalRefresh.getTime()) / 60000)} Min`
+                                        : 'Update'}
                             </span>
                         </button>
                     </div>

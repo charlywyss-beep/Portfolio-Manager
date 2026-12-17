@@ -775,7 +775,7 @@
     min-height: 1.65rem !important;
     max-height: 1.65rem !important;
     margin: 0 !important;
-    padding: 0 0.6rem !important;
+    padding: 0 0.45rem !important;
     font-size: 0.725rem !important;
     line-height: 1 !important;
     border-radius: 0.5rem !important;
@@ -783,9 +783,14 @@
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
-    gap: 0.3rem !important;
+    gap: 0.25rem !important;
     white-space: nowrap !important;
     flex-shrink: 0 !important;
+  }
+
+  .iphone-landscape-portfolio-header-wrap .iphone-landscape-portfolio-actions .iphone-landscape-select {
+    max-width: 11rem !important;
+    text-overflow: ellipsis !important;
   }
 
   .iphone-landscape-portfolio-header-wrap .iphone-landscape-portfolio-actions .relative > select {
@@ -1541,21 +1546,30 @@
     box-sizing: border-box !important;
   }
 
-  /* Button Aktualisieren links und Button + Neu rechts: exakt dieselbe Breite wie Aktien und Bankguthaben */
-  .iphone-action-refresh-btn,
-  .iphone-subtab-aktien {
-    width: 4.85rem !important;
-    min-width: 4.85rem !important;
-    max-width: 4.85rem !important;
+  /* Kompakte Aktions-Buttons auf iPhone Hochformat: Refresh & + Neu platzsparend, damit Sortier-Dropdown lesbar bleibt */
+  .iphone-action-refresh-btn {
+    width: auto !important;
+    min-width: 2.25rem !important;
+    max-width: none !important;
+    padding: 0 0.5rem !important;
     box-sizing: border-box !important;
     flex-shrink: 0 !important;
   }
 
-  .iphone-action-add-btn,
+  .iphone-action-add-btn {
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    padding: 0 0.55rem !important;
+    box-sizing: border-box !important;
+    flex-shrink: 0 !important;
+  }
+
+  .iphone-subtab-aktien,
   .iphone-subtab-bank {
-    width: 7.25rem !important;
-    min-width: 7.25rem !important;
-    max-width: 7.25rem !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
     box-sizing: border-box !important;
     flex-shrink: 0 !important;
   }

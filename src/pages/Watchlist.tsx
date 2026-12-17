@@ -647,7 +647,7 @@ export function Watchlist() {
                                         {isGlobalRefreshing
                                             ? 'Aktualisiere...'
                                             : lastGlobalRefresh
-                                                ? `Vor ${Math.floor((new Date().getTime() - lastGlobalRefresh.getTime()) / 60000)} Min`
+                                                ? `${Math.floor((new Date().getTime() - lastGlobalRefresh.getTime()) / 60000)} Min`
                                                 : 'Aktualisieren'}
                                     </span>
                                 </button>

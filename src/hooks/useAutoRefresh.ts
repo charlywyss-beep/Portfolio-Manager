@@ -7,9 +7,12 @@ interface UseAutoRefreshOptions {
     lastRefreshAt?: Date | null;
 }
 
+const MAX_STALE_MS = 60 * 60 * 1000; // Spätestens nach 60 Min immer automatisch aktualisieren (auch ausserhalb Börsenzeiten / 24/7 Krypto)
+
 /**
- * Auto-refresh hook that triggers a callback every X minutes during weekday trading hours (Mon-Fri 09:00-22:00)
- * Pauses when tab is not visible for performance and syncs cleanly with lastRefreshAt so it doesn't drift.
+ * Auto-refresh hook:
+ * - During weekday trading hours (Mon-Fri 09:00-22:00): refreshes every `intervalMs` (default 5 min).
+ * - Outside trading hours / weekends / on app resume: ALWAYS refreshes when data is older than 60 min (`MAX_STALE_MS`).
  */
 export function useAutoRefresh({
     onRefresh,
@@ -19,20 +22,17 @@ export function useAutoRefresh({
 }: UseAutoRefreshOptions) {
     const intervalRef = useRef<number | null>(null);
     const onRefreshRef = useRef(onRefresh);
-    const lastRefreshTimeRef = useRef<number>(lastRefreshAt ? lastRefreshAt.getTime() : Date.now());
+    const lastRefreshTimeRef = useRef<number>(lastRefreshAt ? lastRefreshAt.getTime() : 0);
 
     // Update ref when onRefresh changes
     useEffect(() => {
         onRefreshRef.current = onRefresh;
     }, [onRefresh]);
 
-    // Sync internal timer when a manual/external refresh succeeds
+    // Sync internal timestamp accurately whenever lastRefreshAt changes (including older timestamps restored from Cloud Sync)
     useEffect(() => {
         if (lastRefreshAt) {
-            const ts = lastRefreshAt.getTime();
-            if (ts > lastRefreshTimeRef.current) {
-                lastRefreshTimeRef.current = ts;
-            }
+            lastRefreshTimeRef.current = lastRefreshAt.getTime();
         }
     }, [lastRefreshAt]);
 
@@ -50,34 +50,41 @@ export function useAutoRefresh({
         };
 
         const checkAndRefresh = () => {
-            if (document.hidden || !isTradingHours()) return;
-            const elapsed = Date.now() - lastRefreshTimeRef.current;
-            if (elapsed >= intervalMs) {
+            if (document.hidden) return;
+            const lastTs = lastRefreshTimeRef.current;
+            if (!lastTs) return;
+            const elapsed = Date.now() - lastTs;
+            const threshold = isTradingHours() ? intervalMs : MAX_STALE_MS;
+            if (elapsed >= threshold) {
                 lastRefreshTimeRef.current = Date.now();
                 onRefreshRef.current();
             }
         };
 
-        const handleVisibilityChange = () => {
+        const handleWake = () => {
             if (!document.hidden) {
                 checkAndRefresh();
             }
         };
 
-        // Check every 30s so background throttling or manual refreshes never cause 6-8 min drift
+        // Kurz nach Start / Cloud-Sync prüfen, falls der letzte Refresh schon >= 60 Min (bzw. >= 5 Min zu Börsenzeiten) her ist
+        const initialTimer = window.setTimeout(checkAndRefresh, 2500);
+
+        // Check every 30s so background throttling or manual refreshes never cause drift
         intervalRef.current = window.setInterval(checkAndRefresh, 30 * 1000);
 
-        // Listen for visibility changes
-        document.addEventListener('visibilitychange', handleVisibilityChange);
+        // Listen for visibility & focus changes (iOS Safari PWA resume)
+        document.addEventListener('visibilitychange', handleWake);
+        window.addEventListener('focus', handleWake);
 
         // Cleanup
         return () => {
+            window.clearTimeout(initialTimer);
             if (intervalRef.current) {
                 clearInterval(intervalRef.current);
             }
-            document.removeEventListener('visibilitychange', handleVisibilityChange);
+            document.removeEventListener('visibilitychange', handleWake);
+            window.removeEventListener('focus', handleWake);
         };
-        // Removed `onRefresh` from dependency array to prevent interval reset on callback change
-        // We handle callback updates via the separate useEffect above
     }, [intervalMs, enabled]);
 }

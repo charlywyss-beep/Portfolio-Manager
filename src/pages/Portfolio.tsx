@@ -314,38 +314,38 @@ export function Portfolio() {
                                 </div>
                             </div>
 
-                            <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto sm:ml-auto iphone-landscape-portfolio-actions">
+                            <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2 w-full sm:w-auto sm:ml-auto iphone-landscape-portfolio-actions">
                                 <button
                                     type="button"
                                     onClick={() => setShowPerformanceDetails(true)}
-                                    className="group flex items-center justify-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-lg border border-blue-200 dark:border-blue-800 bg-white dark:bg-card text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/30 font-medium transition-all shadow-sm shrink-0 whitespace-nowrap active:scale-95 cursor-pointer iphone-landscape-btn"
+                                    className="group flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-lg border border-blue-200 dark:border-blue-800 bg-white dark:bg-card text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/30 font-medium transition-all shadow-sm shrink-0 whitespace-nowrap active:scale-95 cursor-pointer iphone-landscape-btn"
                                     title="Performance Details aller Positionen öffnen"
                                 >
                                     <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
-                                    <span className="hidden md:inline">Performance Details</span>
-                                    <span className="md:hidden">Details</span>
+                                    <span className="hidden md:inline [@media(max-height:520px)]:hidden">Performance Details</span>
+                                    <span className="md:hidden [@media(max-height:520px)]:inline">Details</span>
                                 </button>
                                 <button
                                     onClick={() => refreshAllPrices(true)}
                                     disabled={isGlobalRefreshing}
                                     className={cn(
-                                        "flex items-center justify-center gap-2 px-3.5 sm:px-4 py-2 rounded-lg border font-medium transition-all shadow-sm shrink-0 iphone-landscape-btn iphone-action-refresh-btn",
+                                        "flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg border font-medium transition-all shadow-sm shrink-0 whitespace-nowrap iphone-landscape-btn iphone-action-refresh-btn",
                                         "bg-blue-600 text-white border-blue-700 hover:bg-blue-700 hover:border-blue-800",
                                         "active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                                     )}
                                     title="Alle Aktienpreise aktualisieren"
                                 >
                                     <RefreshCw className={cn("size-4", isGlobalRefreshing && "animate-spin")} />
-                                    <span className="hidden md:inline">
+                                    <span className="hidden md:inline tabular-nums">
                                         {isGlobalRefreshing
-                                            ? 'Aktualisiere...'
+                                            ? 'Lädt...'
                                             : lastGlobalRefresh
-                                                ? `Vor ${Math.floor((new Date().getTime() - lastGlobalRefresh.getTime()) / 60000)} Min`
-                                                : 'Aktualisieren'}
+                                                ? `${Math.floor((new Date().getTime() - lastGlobalRefresh.getTime()) / 60000)} Min`
+                                                : 'Update'}
                                     </span>
                                 </button>
                                 <select
-                                    className="flex-1 sm:flex-none sm:w-auto min-w-0 px-3 py-2 rounded-lg border border-border bg-card text-xs sm:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all shadow-sm appearance-none cursor-pointer text-center iphone-landscape-select"
+                                    className="flex-1 sm:flex-none sm:w-auto min-w-0 px-2.5 sm:px-3 py-2 rounded-lg border border-border bg-card text-xs sm:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all shadow-sm appearance-none cursor-pointer text-center iphone-landscape-select"
                                     value={sortConfig.key}
                                     onChange={(e) => handleSort(e.target.value)}
                                 >
@@ -364,7 +364,7 @@ export function Portfolio() {
                                 </select>
                                 <button
                                     onClick={() => setIsAddChoiceModalOpen(true)}
-                                    className="flex items-center justify-center gap-1.5 sm:gap-2 bg-primary text-primary-foreground px-3.5 sm:px-4 py-2 rounded-lg hover:bg-primary/90 transition-colors font-medium shadow-sm shrink-0 whitespace-nowrap iphone-landscape-btn iphone-action-add-btn"
+                                    className="flex items-center justify-center gap-1 sm:gap-1.5 bg-primary text-primary-foreground px-2.5 sm:px-3.5 py-2 rounded-lg hover:bg-primary/90 transition-colors font-medium shadow-sm shrink-0 whitespace-nowrap iphone-landscape-btn iphone-action-add-btn"
                                 >
                                     <Plus className="size-4" />
                                     <span>Neu</span>
