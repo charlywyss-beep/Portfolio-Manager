@@ -7,7 +7,7 @@ import { useCurrencyFormatter } from '../utils/currency';
 
 import { getCurrentDividendPeriod, translateFrequency } from '../utils/dividend';
 import { LandscapeBackButton } from '../components/LandscapeBackButton';
-import { Eye, Plus, Trash2, Edit, ShoppingBag, RefreshCw, TrendingUp, ChevronRight, ChevronLeft, PieChart, Trophy, Clock, ArrowUpDown, ClipboardList, Star, Gem, Coins } from 'lucide-react';
+import { Eye, Plus, Trash2, Edit, ShoppingBag, RefreshCw, TrendingUp, ChevronRight, ChevronLeft, PieChart, Trophy, Clock, ArrowUpDown, ClipboardList, Star, Gem, Coins, Link2, ExternalLink, Check, X } from 'lucide-react';
 
 import { Logo } from '../components/Logo';
 import { cn } from '../utils';
@@ -42,6 +42,7 @@ export function Watchlist() {
         createWatchlist,
         deleteWatchlist,
         renameWatchlist,
+        updateWatchlistQuickLink,
         updateStock,
         deleteOrderBookEntry
     } = usePortfolio();
@@ -93,6 +94,38 @@ export function Watchlist() {
     const activeWatchlist = (activeWatchlistId === 'owned' || activeWatchlistId === 'orders')
         ? null
         : (watchlists.find(w => w.id === activeWatchlistId) || watchlists[0]);
+
+    // Quick Link per Watchlist
+    const [isEditingQuickLink, setIsEditingQuickLink] = useState(false);
+    const [quickLinkInput, setQuickLinkInput] = useState('');
+
+    useEffect(() => {
+        setIsEditingQuickLink(false);
+        setQuickLinkInput(activeWatchlist?.quickLink || '');
+    }, [activeWatchlist?.id, activeWatchlist?.quickLink]);
+
+    const normalizeQuickLinkUrl = (raw: string): string => {
+        const trimmed = raw.trim();
+        if (!trimmed) return '';
+        if (/^https?:\/\//i.test(trimmed)) return trimmed;
+        return `https://${trimmed}`;
+    };
+
+    const getQuickLinkLabel = (rawUrl: string): string => {
+        try {
+            const parsed = new URL(normalizeQuickLinkUrl(rawUrl));
+            return parsed.hostname.replace(/^www\./i, '');
+        } catch {
+            return 'Quick Link';
+        }
+    };
+
+    const handleSaveQuickLink = () => {
+        if (!activeWatchlist) return;
+        const normalized = normalizeQuickLinkUrl(quickLinkInput);
+        updateWatchlistQuickLink(activeWatchlist.id, normalized);
+        setIsEditingQuickLink(false);
+    };
 
     // Sorting
     const [sortConfig, setSortConfig] = useState<{
@@ -829,22 +862,119 @@ export function Watchlist() {
                         </button>
                     );
                 })}
-                <button
-                    onClick={() => {
-                        const addType = (isMetalList || activeSubTab.includes('metal'))
-                            ? '&type=metal'
-                            : (isCryptoList || activeSubTab.includes('crypto'))
-                                ? '&type=crypto'
-                                : (isEtfList || activeSubTab.includes('etf'))
-                                    ? '&type=etf'
-                                    : '';
-                        navigate(`/calculator?mode=new${addType}&from=watchlist`);
-                    }}
-                    className="ml-auto flex items-center justify-center gap-2 bg-primary text-primary-foreground px-3.5 py-1.5 rounded-lg text-xs md:text-sm hover:bg-primary/90 transition-colors font-semibold border border-primary shadow-sm whitespace-nowrap shrink-0 cursor-pointer iphone-subtab-right"
-                >
-                    <Plus className="size-4 shrink-0" />
-                    <span>Hinzufügen</span>
-                </button>
+                <div className="ml-auto flex items-center gap-2 shrink-0">
+                    {activeWatchlist && (
+                        isEditingQuickLink ? (
+                            <div className="flex items-center gap-1.5 bg-card border border-primary/50 rounded-lg px-2 py-1 shadow-sm">
+                                <Link2 className="size-3.5 text-primary shrink-0" />
+                                <input
+                                    type="url"
+                                    value={quickLinkInput}
+                                    onChange={(e) => setQuickLinkInput(e.target.value)}
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'Enter') {
+                                            e.preventDefault();
+                                            handleSaveQuickLink();
+                                        } else if (e.key === 'Escape') {
+                                            setIsEditingQuickLink(false);
+                                            setQuickLinkInput(activeWatchlist.quickLink || '');
+                                        }
+                                    }}
+                                    placeholder="https://www.finanzen100.de/..."
+                                    autoFocus
+                                    className="w-44 sm:w-72 md:w-80 bg-transparent text-xs text-foreground placeholder:text-muted-foreground focus:outline-none"
+                                />
+                                <button
+                                    type="button"
+                                    onClick={handleSaveQuickLink}
+                                    className="p-1 rounded-md bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-500 transition-colors cursor-pointer"
+                                    title="Quick Link speichern"
+                                >
+                                    <Check className="size-3.5" />
+                                </button>
+                                {activeWatchlist.quickLink && (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            updateWatchlistQuickLink(activeWatchlist.id, '');
+                                            setQuickLinkInput('');
+                                            setIsEditingQuickLink(false);
+                                        }}
+                                        className="p-1 rounded-md hover:bg-rose-500/15 text-muted-foreground hover:text-rose-500 transition-colors cursor-pointer"
+                                        title="Quick Link entfernen"
+                                    >
+                                        <Trash2 className="size-3.5" />
+                                    </button>
+                                )}
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setIsEditingQuickLink(false);
+                                        setQuickLinkInput(activeWatchlist.quickLink || '');
+                                    }}
+                                    className="p-1 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                                    title="Abbrechen"
+                                >
+                                    <X className="size-3.5" />
+                                </button>
+                            </div>
+                        ) : activeWatchlist.quickLink ? (
+                            <div className="flex items-center gap-1">
+                                <a
+                                    href={normalizeQuickLinkUrl(activeWatchlist.quickLink)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs md:text-sm font-semibold bg-card hover:bg-accent text-blue-600 dark:text-blue-400 border border-slate-300 dark:border-slate-700/80 shadow-sm whitespace-nowrap transition-colors"
+                                    title={`Quick Link öffnen · ${activeWatchlist.quickLink}`}
+                                >
+                                    <Link2 className="size-3.5 shrink-0" />
+                                    <span className="max-w-[140px] sm:max-w-[200px] truncate">{getQuickLinkLabel(activeWatchlist.quickLink)}</span>
+                                    <ExternalLink className="size-3 shrink-0 opacity-75" />
+                                </a>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setQuickLinkInput(activeWatchlist.quickLink || '');
+                                        setIsEditingQuickLink(true);
+                                    }}
+                                    className="flex items-center justify-center p-1.5 md:p-2 rounded-lg bg-card hover:bg-accent text-muted-foreground hover:text-foreground border border-slate-300 dark:border-slate-700/80 shadow-sm transition-colors cursor-pointer"
+                                    title="Quick Link bearbeiten"
+                                >
+                                    <Edit className="size-3.5" />
+                                </button>
+                            </div>
+                        ) : (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setQuickLinkInput('');
+                                    setIsEditingQuickLink(true);
+                                }}
+                                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs md:text-sm font-semibold bg-card hover:bg-accent text-muted-foreground hover:text-foreground border border-slate-300 dark:border-slate-700/80 shadow-sm whitespace-nowrap transition-colors cursor-pointer"
+                                title={`Quick Link für ${activeWatchlist.name} hinterlegen`}
+                            >
+                                <Link2 className="size-3.5 shrink-0 text-blue-500" />
+                                <span>Quick Link</span>
+                            </button>
+                        )
+                    )}
+                    <button
+                        onClick={() => {
+                            const addType = (isMetalList || activeSubTab.includes('metal'))
+                                ? '&type=metal'
+                                : (isCryptoList || activeSubTab.includes('crypto'))
+                                    ? '&type=crypto'
+                                    : (isEtfList || activeSubTab.includes('etf'))
+                                        ? '&type=etf'
+                                        : '';
+                            navigate(`/calculator?mode=new${addType}&from=watchlist`);
+                        }}
+                        className="flex items-center justify-center gap-2 bg-primary text-primary-foreground px-3.5 py-1.5 rounded-lg text-xs md:text-sm hover:bg-primary/90 transition-colors font-semibold border border-primary shadow-sm whitespace-nowrap shrink-0 cursor-pointer iphone-subtab-right"
+                    >
+                        <Plus className="size-4 shrink-0" />
+                        <span>Hinzufügen</span>
+                    </button>
+                </div>
             </div>
 
             {/* Table card fills flex-1 min-h-0 */}

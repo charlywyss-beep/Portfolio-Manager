@@ -36,6 +36,7 @@ interface PortfolioContextType {
     createWatchlist: (name: string) => void;
     deleteWatchlist: (id: string) => void;
     renameWatchlist: (id: string, name: string) => void;
+    updateWatchlistQuickLink: (id: string, quickLink: string) => void;
     addQuickLink: (stockId: string, url: string, label?: string) => void;
     removeQuickLink: (stockId: string, linkId: string) => void;
     addFairValueQuickLink: (stockId: string, url: string, label?: string) => void;
@@ -533,6 +534,11 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
 
     const renameWatchlist = (id: string, name: string) => {
         setWatchlists(prev => prev.map(wl => wl.id === id ? { ...wl, name } : wl));
+    };
+
+    const updateWatchlistQuickLink = (id: string, quickLink: string) => {
+        const cleaned = quickLink.trim();
+        setWatchlists(prev => prev.map(wl => wl.id === id ? { ...wl, quickLink: cleaned || undefined } : wl));
     };
 
     const addQuickLink = (stockId: string, url: string, label?: string) => {
@@ -1702,6 +1708,7 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
                 createWatchlist,
                 deleteWatchlist,
                 renameWatchlist,
+                updateWatchlistQuickLink,
                 addQuickLink,
                 removeQuickLink,
                 addFairValueQuickLink,

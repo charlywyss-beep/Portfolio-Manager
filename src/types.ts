@@ -6,6 +6,7 @@ export interface Watchlist {
     name: string;
     stockIds: string[];
     isDefault?: boolean;
+    quickLink?: string;
 }
 export interface QuickLink {
     id: string;
