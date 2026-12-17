@@ -23,7 +23,7 @@ import { ConfirmModal } from '../components/ConfirmModal';
 import { Logo } from '../components/Logo';
 import { PieChart as PieChartIcon } from 'lucide-react';
 import { fetchHistoricalClose } from '../services/yahoo-finance';
-import { estimateMarketState, isAnyStockMarketActiveToday } from '../utils/market';
+import { estimateMarketState, isAnyStockMarketActiveToday, isSpotCryptoSymbol } from '../utils/market';
 import { isLikelyEtf } from '../utils/stockMetadata';
 import { getWithholdingTaxRate } from '../utils/tax';
 
@@ -132,7 +132,7 @@ export function Dashboard() {
     const [watchlistTimeframe, setWatchlistTimeframe] = useState<number>(90); // Default 90 days
     const [upcomingTimeframe, setUpcomingTimeframe] = useState<number>(90); // Default 90 days
     const [performancePeriod, setPerformancePeriod] = useState<string>('1D'); // Performance Period selection
-    const [periodPerformance, setPeriodPerformance] = useState<Record<string, { gainCHF: number; gainPercent: number; startDate: string; stockGainCHF: number; stockGainPercent: number; etfGainCHF: number; etfGainPercent: number }>>({});
+    const [periodPerformance, setPeriodPerformance] = useState<Record<string, { gainCHF: number; gainPercent: number; startDate: string; stockGainCHF: number; stockGainPercent: number; etfGainCHF: number; etfGainPercent: number; cryptoGainCHF: number; cryptoGainPercent: number }>>({});
     const [isPeriodLoading, setIsPeriodLoading] = useState(false);
 
     // Reset cached period performance when portfolio is refreshed
@@ -194,6 +194,8 @@ export function Dashboard() {
                 let stockCurrentCHF = 0;
                 let etfPastCHF = 0;
                 let etfCurrentCHF = 0;
+                let cryptoPastCHF = 0;
+                let cryptoCurrentCHF = 0;
                 let earliestDate: string | null = null;
 
                 for (const r of results) {
@@ -207,8 +209,12 @@ export function Dashboard() {
                     totalPastCHF += pastValCHF;
                     totalCurrentCHF += currValCHF;
 
-                    const isEtf = r.pos.stock.type?.toLowerCase() === 'etf' || isLikelyEtf(r.pos.stock);
-                    if (isEtf) {
+                    const isCrypto = r.pos.stock.type?.toLowerCase() === 'crypto' || isSpotCryptoSymbol(r.pos.stock.symbol || '');
+                    const isEtf = !isCrypto && (r.pos.stock.type?.toLowerCase() === 'etf' || isLikelyEtf(r.pos.stock));
+                    if (isCrypto) {
+                        cryptoPastCHF += pastValCHF;
+                        cryptoCurrentCHF += currValCHF;
+                    } else if (isEtf) {
                         etfPastCHF += pastValCHF;
                         etfCurrentCHF += currValCHF;
                     } else {
@@ -229,6 +235,8 @@ export function Dashboard() {
                 const stockGainPercent = stockPastCHF > 0 ? (stockGainCHF / stockPastCHF) * 100 : 0;
                 const etfGainCHF = etfCurrentCHF - etfPastCHF;
                 const etfGainPercent = etfPastCHF > 0 ? (etfGainCHF / etfPastCHF) * 100 : 0;
+                const cryptoGainCHF = cryptoCurrentCHF - cryptoPastCHF;
+                const cryptoGainPercent = cryptoPastCHF > 0 ? (cryptoGainCHF / cryptoPastCHF) * 100 : 0;
 
                 let formattedStartDate = '';
                 if (earliestDate) {
@@ -250,7 +258,9 @@ export function Dashboard() {
                         stockGainCHF,
                         stockGainPercent,
                         etfGainCHF,
-                        etfGainPercent
+                        etfGainPercent,
+                        cryptoGainCHF,
+                        cryptoGainPercent
                     }
                 }));
             } catch (err) {
@@ -699,8 +709,11 @@ export function Dashboard() {
                                 : new Date();
                             const shortDateLabel = effectiveDate.toLocaleDateString('de-CH', { day: '2-digit', month: '2-digit' });
 
-                            const stockPositions = positions.filter(p => !(p.stock.type?.toLowerCase() === 'etf' || isLikelyEtf(p.stock)));
-                            const etfPositions = positions.filter(p => p.stock.type?.toLowerCase() === 'etf' || isLikelyEtf(p.stock));
+                            const isCryptoPos = (p: any) => p.stock.type?.toLowerCase() === 'crypto' || isSpotCryptoSymbol(p.stock.symbol || '');
+                            const isEtfPos = (p: any) => !isCryptoPos(p) && (p.stock.type?.toLowerCase() === 'etf' || isLikelyEtf(p.stock));
+                            const cryptoPositions = positions.filter(isCryptoPos);
+                            const stockPositions = positions.filter(p => !isCryptoPos(p) && !isEtfPos(p));
+                            const etfPositions = positions.filter(isEtfPos);
 
                             const stockDailyGainCHF = stockPositions.reduce((sum, p) => sum + convertToCHF(p.dailyGain || 0, p.stock.currency), 0);
                             const stockCurrentValCHF = stockPositions.reduce((sum, p) => sum + convertToCHF(p.shares * p.stock.currentPrice, p.stock.currency), 0);
@@ -712,10 +725,17 @@ export function Dashboard() {
                             const etfPrevValCHF = etfCurrentValCHF - etfDailyGainCHF;
                             const etfDailyGainPct = etfPrevValCHF > 0 ? (etfDailyGainCHF / etfPrevValCHF) * 100 : 0;
 
+                            const cryptoDailyGainCHF = cryptoPositions.reduce((sum, p) => sum + convertToCHF(p.dailyGain || 0, p.stock.currency), 0);
+                            const cryptoCurrentValCHF = cryptoPositions.reduce((sum, p) => sum + convertToCHF(p.shares * p.stock.currentPrice, p.stock.currency), 0);
+                            const cryptoPrevValCHF = cryptoCurrentValCHF - cryptoDailyGainCHF;
+                            const cryptoDailyGainPct = cryptoPrevValCHF > 0 ? (cryptoDailyGainCHF / cryptoPrevValCHF) * 100 : 0;
+
                             let stockBreakCHF = stockDailyGainCHF;
                             let stockBreakPct = stockDailyGainPct;
                             let etfBreakCHF = etfDailyGainCHF;
                             let etfBreakPct = etfDailyGainPct;
+                            let cryptoBreakCHF = cryptoDailyGainCHF;
+                            let cryptoBreakPct = cryptoDailyGainPct;
 
                             if (performancePeriod === '1D') {
                                 displayValue = totals.dailyGain;
@@ -733,6 +753,8 @@ export function Dashboard() {
                                     stockBreakPct = perf.stockGainPercent;
                                     etfBreakCHF = perf.etfGainCHF;
                                     etfBreakPct = perf.etfGainPercent;
+                                    cryptoBreakCHF = perf.cryptoGainCHF;
+                                    cryptoBreakPct = perf.cryptoGainPercent;
                                 } else {
                                     isLoading = isPeriodLoading;
                                 }
@@ -776,7 +798,7 @@ export function Dashboard() {
                                                 "font-medium whitespace-nowrap shrink-0 tabular-nums",
                                                 stockBreakCHF >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"
                                             )}>
-                                                {stockBreakCHF >= 0 ? '+' : ''}{stockBreakCHF.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} CHF · {stockBreakPct >= 0 ? '+' : ''}{stockBreakPct.toFixed(2)}%
+                                                {stockBreakCHF >= 0 ? '+' : ''}{stockBreakCHF.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} CHF · {stockBreakPct >= 0 ? '+' : ''}{stockBreakPct.toFixed(2)} %
                                             </span>
                                         </div>
                                         <div className="flex items-center justify-between gap-2 text-xs sm:text-sm">
@@ -785,9 +807,20 @@ export function Dashboard() {
                                                 "font-medium whitespace-nowrap shrink-0 tabular-nums",
                                                 etfBreakCHF >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"
                                             )}>
-                                                {etfBreakCHF >= 0 ? '+' : ''}{etfBreakCHF.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} CHF · {etfBreakPct >= 0 ? '+' : ''}{etfBreakPct.toFixed(2)}%
+                                                {etfBreakCHF >= 0 ? '+' : ''}{etfBreakCHF.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} CHF · {etfBreakPct >= 0 ? '+' : ''}{etfBreakPct.toFixed(2)} %
                                             </span>
                                         </div>
+                                        {cryptoPositions.length > 0 && (
+                                            <div className="flex items-center justify-between gap-2 text-xs sm:text-sm">
+                                                <span className="text-muted-foreground truncate">Krypto:</span>
+                                                <span className={cn(
+                                                    "font-medium whitespace-nowrap shrink-0 tabular-nums",
+                                                    cryptoBreakCHF >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"
+                                                )}>
+                                                    {cryptoBreakCHF >= 0 ? '+' : ''}{cryptoBreakCHF.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} CHF · {cryptoBreakPct >= 0 ? '+' : ''}{cryptoBreakPct.toFixed(2)} %
+                                                </span>
+                                            </div>
+                                        )}
                                     </div>
                                 </div>
                             );

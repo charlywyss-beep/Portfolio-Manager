@@ -693,18 +693,19 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
                         )}
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                    <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap w-full sm:w-auto sm:justify-end min-w-0">
                         {onLoadIntoSimulator && (
                             <button
                                 onClick={() => {
                                     onLoadIntoSimulator(order);
                                     onClose();
                                 }}
-                                className="h-8 px-2.5 py-0 rounded-lg bg-muted hover:bg-muted/80 text-foreground font-medium inline-flex items-center justify-center gap-1.5 leading-normal transition-colors border border-border/60 text-xs whitespace-nowrap cursor-pointer"
+                                className="h-8 px-2 sm:px-2.5 py-0 rounded-lg bg-muted hover:bg-muted/80 text-foreground font-medium inline-flex items-center justify-center gap-1 sm:gap-1.5 leading-normal transition-colors border border-border/60 text-xs whitespace-nowrap cursor-pointer"
                                 title="In den Simulator laden"
                             >
                                 <ArrowDownToLine className="size-3.5 text-blue-400 shrink-0" />
-                                <span>In Simulator laden</span>
+                                <span className="sm:hidden">Simulator</span>
+                                <span className="hidden sm:inline">In Simulator laden</span>
                             </button>
                         )}
 
@@ -712,7 +713,7 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
                             <button
                                 type="button"
                                 onClick={() => reactivatingOrderId === order.id ? setReactivatingOrderId(null) : openReactivateForm(order, true)}
-                                className="h-8 px-2.5 py-0 rounded-lg bg-muted hover:bg-muted/80 text-foreground border border-border/60 font-medium inline-flex items-center justify-center gap-1.5 leading-normal transition-colors text-xs whitespace-nowrap cursor-pointer"
+                                className="h-8 px-2 sm:px-2.5 py-0 rounded-lg bg-muted hover:bg-muted/80 text-foreground border border-border/60 font-medium inline-flex items-center justify-center gap-1 sm:gap-1.5 leading-normal transition-colors text-xs whitespace-nowrap cursor-pointer"
                                 title="Gültigkeitsdatum, Limit, Broker, Tranche oder Stückzahl anpassen"
                             >
                                 <Pencil className="size-3.5 text-amber-400 shrink-0" />
@@ -723,11 +724,12 @@ export function OrderBookModal({ isOpen, onClose, onLoadIntoSimulator, initialFi
                         {order.status !== 'executed' && (
                             <button
                                 onClick={() => handleExecuteClick(order)}
-                                className="h-8 px-2.5 py-0 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-500 dark:text-emerald-400 border border-emerald-500/30 font-medium inline-flex items-center justify-center gap-1.5 leading-normal transition-colors text-xs whitespace-nowrap cursor-pointer"
+                                className="h-8 px-2 sm:px-2.5 py-0 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-500 dark:text-emerald-400 border border-emerald-500/30 font-medium inline-flex items-center justify-center gap-1 sm:gap-1.5 leading-normal transition-colors text-xs whitespace-nowrap cursor-pointer"
                                 title="Manuell als ausgeführt ins Depot buchen"
                             >
                                 <Check className="size-3.5 shrink-0" />
-                                <span>Jetzt ausführen</span>
+                                <span className="sm:hidden">Ausführen</span>
+                                <span className="hidden sm:inline">Jetzt ausführen</span>
                             </button>
                         )}
 
