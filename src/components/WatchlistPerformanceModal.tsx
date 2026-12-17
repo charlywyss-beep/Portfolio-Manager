@@ -815,8 +815,8 @@ export function WatchlistPerformanceModal({
 
         <div className="flex-1 min-h-0 flex flex-col rounded-xl border border-border bg-card shadow-sm overflow-hidden w-full h-full animate-in fade-in duration-150">
             {/* Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between p-3.5 sm:p-4 border-b border-border bg-card z-10 gap-3 pl-14 xl:pl-4">
-                    <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex flex-wrap 2xl:flex-nowrap items-center justify-between px-3 sm:px-4 py-2 2xl:py-3 border-b border-border bg-card z-10 gap-x-2 gap-y-1.5 pl-14 xl:pl-4 shrink-0">
+                    <div className="flex items-center gap-2 min-w-0 flex-1 2xl:flex-initial order-1">
                         <button
                             type="button"
                             onClick={onClose}
@@ -826,24 +826,24 @@ export function WatchlistPerformanceModal({
                         >
                             <ArrowLeft className="size-4" />
                         </button>
-                        <div className="p-2 rounded-xl bg-gradient-to-br from-blue-500/20 to-indigo-500/20 text-blue-600 dark:text-blue-400 shrink-0 iphone-landscape-portfolio-icon">
-                            <TrendingUp className="size-5" />
+                        <div className="p-1.5 sm:p-2 rounded-xl bg-gradient-to-br from-blue-500/20 to-indigo-500/20 text-blue-600 dark:text-blue-400 shrink-0 iphone-landscape-portfolio-icon">
+                            <TrendingUp className="size-4 sm:size-5" />
                         </div>
-                        <div className="min-w-0">
-                            <h2 className="text-base sm:text-lg font-bold truncate flex items-center gap-2">
-                                <span>Watchlist Performance</span>
-                                <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-primary/10 text-primary border border-primary/20 truncate">
+                        <div className="min-w-0 flex-1">
+                            <h2 className="text-sm sm:text-base xl:text-lg font-bold flex items-center gap-2 min-w-0">
+                                <span className="truncate whitespace-nowrap">Watchlist Performance</span>
+                                <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-primary/10 text-primary border border-primary/20 truncate max-w-[140px] sm:max-w-[200px]">
                                     {activeTabName}
                                 </span>
                             </h2>
-                            <p className="text-xs text-muted-foreground hidden md:block">
+                            <p className="text-xs text-muted-foreground hidden 2xl:block">
                                 Rangliste & Performance-Vergleich deiner beobachteten Titel
                             </p>
                         </div>
                     </div>
 
-                    <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0 flex-wrap">
-                        {/* Period Selector Pills */}
+                    {/* Period Selector Pills */}
+                    <div className="order-3 2xl:order-2 w-full 2xl:w-auto overflow-x-auto scroller-none">
                         <div className="inline-flex items-center rounded-lg border border-border bg-muted/60 p-0.5 gap-0.5 shadow-2xs">
                             {PERIOD_CONFIG.filter(p => p.key !== 'BUY' || currentWatchlistId === 'owned' || hasAnyOwnedInTab).map(p => {
                                 const isSelected = selectedPeriod === p.key;
@@ -877,7 +877,9 @@ export function WatchlistPerformanceModal({
                                 );
                             })}
                         </div>
+                    </div>
 
+                    <div className="flex items-center justify-end gap-1.5 sm:gap-2 shrink-0 order-2 2xl:order-3">
                         {/* Info / Anleitung Button */}
                         <button
                             type="button"
@@ -891,7 +893,7 @@ export function WatchlistPerformanceModal({
                             aria-label="Anleitung und Info öffnen"
                         >
                             <Info className="size-3.5 text-blue-500 shrink-0" />
-                            <span className="hidden lg:inline">Info</span>
+                            <span className="hidden md:inline">Info</span>
                         </button>
 
                         {/* Refresh Button */}
@@ -906,7 +908,7 @@ export function WatchlistPerformanceModal({
                             title="Preise aktualisieren"
                         >
                             <RefreshCw className={cn("size-3.5", (isGlobalRefreshing || isLoadingPeriod) && "animate-spin text-blue-500")} />
-                            <span className="hidden lg:inline">
+                            <span className="hidden md:inline">
                                 {isGlobalRefreshing || isLoadingPeriod
                                     ? 'Lädt...'
                                     : lastGlobalRefresh
@@ -918,7 +920,7 @@ export function WatchlistPerformanceModal({
                 </div>
 
                 {/* Watchlist Tabs Bar */}
-            <div className="px-3 sm:px-4 py-2 border-b border-border/70 bg-muted/20 flex items-center gap-1.5 overflow-x-auto scroller-none shrink-0 pl-14 xl:pl-4">
+            <div className="px-3 sm:px-4 py-1.5 border-b border-border/70 bg-muted/20 flex items-center gap-1.5 overflow-x-auto scroller-none shrink-0">
                 {orderedModalTabs.map(tab => (
                     <button
                         key={tab.id}
@@ -941,7 +943,7 @@ export function WatchlistPerformanceModal({
 
             {/* Sub-Tabs: Asset-Filter (Aktien / ETFs / Alle) & Schnell-Filter Kaufchancen */}
             {((stockCount > 0 && etfCount > 0) || undervaluedCount > 0 || limitReachedCount > 0 || opportunityFilter !== 'all') && (
-                <div className="px-3 sm:px-4 py-1.5 border-b border-border/70 bg-card/60 flex items-center gap-2 overflow-x-auto scroller-none shrink-0 pl-14 xl:pl-4">
+                <div className="px-3 sm:px-4 py-1.5 border-b border-border/70 bg-card/60 flex items-center gap-2 overflow-x-auto scroller-none shrink-0">
                     {stockCount > 0 && etfCount > 0 && (
                         <>
                             <button
@@ -1064,27 +1066,27 @@ export function WatchlistPerformanceModal({
 
             {/* KPI Highlight Strip */}
                 {stats && (
-                    <div className="px-4 py-2.5 bg-muted/30 border-b border-border/70 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs shrink-0">
-                        <div className="flex items-center gap-2 p-1.5 rounded-lg bg-card/60 border border-border/50">
+                    <div className="px-3 sm:px-4 py-1.5 xl:py-2 bg-muted/30 border-b border-border/70 grid grid-cols-2 lg:grid-cols-4 gap-1.5 xl:gap-2 text-xs shrink-0">
+                        <div className="flex items-center gap-2 px-2 py-1 xl:p-1.5 rounded-lg bg-card/60 border border-border/50 min-w-0">
                             <Trophy className="size-4 text-amber-400 shrink-0" />
-                            <div className="min-w-0">
-                                <div className="text-[10px] text-muted-foreground uppercase font-semibold flex items-center gap-2">
+                            <div className="min-w-0 flex-1">
+                                <div className="text-xs text-muted-foreground uppercase font-semibold flex items-center gap-1.5 whitespace-nowrap truncate">
                                     <span>1. Platz</span>
                                     <span className="text-foreground/75">{activePeriodMeta.label}</span>
                                 </div>
-                                <div className="font-bold truncate text-foreground flex items-center gap-1">
+                                <div className="font-bold truncate text-foreground flex items-center gap-1.5">
                                     <span className="truncate">{stats.best.stock.name.replace(/\r?\n/g, ' ')}</span>
-                                    <span className={cn("font-mono font-bold text-xs shrink-0", stats.best.effectiveGainPercent >= 0 ? "text-green-500" : "text-red-500")}>
-                                        {stats.best.effectiveGainPercent >= 0 ? '+' : ''}{stats.best.effectiveGainPercent.toFixed(1)}%
+                                    <span className={cn("font-mono font-bold text-xs shrink-0 tabular-nums", stats.best.effectiveGainPercent >= 0 ? "text-green-500" : "text-red-500")}>
+                                        {stats.best.effectiveGainPercent >= 0 ? '+' : ''}{stats.best.effectiveGainPercent.toFixed(1)} %
                                     </span>
                                 </div>
                             </div>
                         </div>
 
-                        <div className="flex items-center gap-2 p-1.5 rounded-lg bg-card/60 border border-border/50">
+                        <div className="flex items-center gap-2 px-2 py-1 xl:p-1.5 rounded-lg bg-card/60 border border-border/50 min-w-0">
                             <Flame className="size-4 text-blue-400 shrink-0" />
-                            <div className="min-w-0">
-                                <div className="text-[10px] text-muted-foreground uppercase font-semibold flex items-center gap-2">
+                            <div className="min-w-0 flex-1">
+                                <div className="text-xs text-muted-foreground uppercase font-semibold flex items-center gap-1.5 whitespace-nowrap truncate">
                                     <span>Durchschnitt</span>
                                     <span className="text-foreground/75">{activePeriodMeta.label}</span>
                                 </div>
@@ -1092,7 +1094,7 @@ export function WatchlistPerformanceModal({
                                     <span className={cn("text-sm", stats.avgGain >= 0 ? "text-green-500" : "text-red-500")}>
                                         {isPeriodMode && isLoadingPeriod
                                             ? '...'
-                                            : `${stats.avgGain >= 0 ? '+' : ''}${stats.avgGain.toFixed(2)}%`}
+                                            : `${stats.avgGain >= 0 ? '+' : ''}${stats.avgGain.toFixed(2)} %`}
                                     </span>
                                     {(currentWatchlistId === 'owned' || selectedPeriod === 'BUY') && stats.ownedCount > 0 && !(isPeriodMode && isLoadingPeriod) && (
                                         <span
@@ -1109,11 +1111,11 @@ export function WatchlistPerformanceModal({
                             </div>
                         </div>
 
-                        <div className="flex items-center gap-2 p-1.5 rounded-lg bg-card/60 border border-border/50">
+                        <div className="flex items-center gap-2 px-2 py-1 xl:p-1.5 rounded-lg bg-card/60 border border-border/50 min-w-0">
                             <Target className="size-4 text-purple-400 shrink-0" />
-                            <div className="min-w-0">
-                                <div className="text-[10px] text-muted-foreground uppercase font-semibold">Gewinner / Verlierer</div>
-                                <div className="font-mono font-bold text-xs text-foreground">
+                            <div className="min-w-0 flex-1">
+                                <div className="text-xs text-muted-foreground uppercase font-semibold whitespace-nowrap truncate">Gewinner / Verlierer</div>
+                                <div className="font-mono font-bold text-xs text-foreground whitespace-nowrap">
                                     <span className="text-green-500">{stats.winners} Plus</span>
                                     <span className="text-muted-foreground mx-1">/</span>
                                     <span className="text-red-500">{stats.losers} Minus</span>
@@ -1121,17 +1123,17 @@ export function WatchlistPerformanceModal({
                             </div>
                         </div>
 
-                        <div className="flex items-center gap-2 p-1.5 rounded-lg bg-card/60 border border-border/50">
+                        <div className="flex items-center gap-2 px-2 py-1 xl:p-1.5 rounded-lg bg-card/60 border border-border/50 min-w-0">
                             <TrendingDown className="size-4 text-red-400 shrink-0" />
-                            <div className="min-w-0">
-                                <div className="text-[10px] text-muted-foreground uppercase font-semibold flex items-center gap-2">
+                            <div className="min-w-0 flex-1">
+                                <div className="text-xs text-muted-foreground uppercase font-semibold flex items-center gap-1.5 whitespace-nowrap truncate">
                                     <span>Schlusslicht</span>
                                     <span className="text-foreground/75">{activePeriodMeta.label}</span>
                                 </div>
-                                <div className="font-bold truncate text-foreground flex items-center gap-1">
+                                <div className="font-bold truncate text-foreground flex items-center gap-1.5">
                                     <span className="truncate">{stats.worst.stock.name.replace(/\r?\n/g, ' ')}</span>
-                                    <span className={cn("font-mono font-bold text-xs shrink-0", stats.worst.effectiveGainPercent >= 0 ? "text-green-500" : "text-red-500")}>
-                                        {stats.worst.effectiveGainPercent >= 0 ? '+' : ''}{stats.worst.effectiveGainPercent.toFixed(1)}%
+                                    <span className={cn("font-mono font-bold text-xs shrink-0 tabular-nums", stats.worst.effectiveGainPercent >= 0 ? "text-green-500" : "text-red-500")}>
+                                        {stats.worst.effectiveGainPercent >= 0 ? '+' : ''}{stats.worst.effectiveGainPercent.toFixed(1)} %
                                     </span>
                                 </div>
                             </div>
@@ -1141,13 +1143,13 @@ export function WatchlistPerformanceModal({
 
                 {/* Table Body */}
                 <div className="flex flex-col flex-1 min-h-0 overflow-hidden iphone-modal-body-card iphone-modal-body-flush">
-                    <div className="overflow-auto p-0 flex-1">
-                        <table className="w-full text-xs md:text-sm border-collapse">
+                    <div className="overflow-y-auto overflow-x-hidden xl:overflow-x-auto overscroll-x-none touch-pan-y p-0 flex-1">
+                        <table className="w-full max-w-full text-xs md:text-sm border-collapse table-fixed xl:table-auto">
                             <thead>
                                 <tr className="border-b border-border bg-muted/20">
                                     <th
                                         onClick={() => handleSort('gain')}
-                                        className="text-center py-3 px-2 font-semibold text-muted-foreground uppercase tracking-wider sticky top-0 z-30 bg-card align-middle cursor-pointer hover:text-foreground w-12"
+                                        className="text-center py-2 xl:py-3 px-1.5 xl:px-2 font-semibold text-muted-foreground uppercase tracking-wider sticky top-0 z-30 bg-card align-middle cursor-pointer hover:text-foreground w-11 min-w-[44px] max-w-[48px]"
                                         title="Nach Rang sortieren"
                                     >
                                         <div className="flex items-center justify-center gap-0.5">
@@ -1160,7 +1162,7 @@ export function WatchlistPerformanceModal({
 
                                     <th
                                         onClick={() => handleSort('name')}
-                                        className="text-left py-3 px-4 font-semibold text-muted-foreground uppercase tracking-wider sticky top-0 z-30 bg-card align-middle cursor-pointer hover:text-foreground min-w-[200px] lg:min-w-[240px]"
+                                        className="text-left py-2 xl:py-3 px-2 xl:px-4 font-semibold text-muted-foreground uppercase tracking-wider sticky top-0 z-30 bg-card align-middle cursor-pointer hover:text-foreground xl:min-w-[240px]"
                                     >
                                         <div className="flex items-center gap-1">
                                             <span>Aktie</span>
@@ -1172,7 +1174,7 @@ export function WatchlistPerformanceModal({
 
                                     <th
                                         onClick={() => handleSort('dividend')}
-                                        className="text-right py-3 px-3 font-semibold text-muted-foreground uppercase tracking-wider sticky top-0 z-30 bg-card align-middle cursor-pointer hover:text-foreground whitespace-nowrap"
+                                        className="hidden xl:table-cell text-right py-3 px-3 font-semibold text-muted-foreground uppercase tracking-wider sticky top-0 z-30 bg-card align-middle cursor-pointer hover:text-foreground whitespace-nowrap"
                                         title="Nach Dividendenrendite sortieren"
                                     >
                                         <div className="flex items-center justify-end gap-1">
@@ -1184,17 +1186,17 @@ export function WatchlistPerformanceModal({
                                     </th>
 
                                     {isPeriodMode && (
-                                        <th className="text-right py-3 px-2 font-semibold text-muted-foreground uppercase tracking-wider sticky top-0 z-30 bg-card align-middle whitespace-nowrap">
+                                        <th className="hidden xl:table-cell text-right py-3 px-2 font-semibold text-muted-foreground uppercase tracking-wider sticky top-0 z-30 bg-card align-middle whitespace-nowrap">
                                             {selectedPeriod === 'BUY' ? 'Kaufpreis Ø' : 'Startkurs'}
                                         </th>
                                     )}
 
                                     <th
                                         onClick={() => handleSort('price')}
-                                        className="text-right py-3 px-2 font-semibold text-muted-foreground uppercase tracking-wider sticky top-0 z-30 bg-card align-middle cursor-pointer hover:text-foreground whitespace-nowrap"
+                                        className="text-right py-2 xl:py-3 px-2 font-semibold text-muted-foreground uppercase tracking-wider sticky top-0 z-30 bg-card align-middle cursor-pointer hover:text-foreground whitespace-nowrap w-[104px] lg:w-[112px] xl:w-auto"
                                     >
                                         <div className="flex items-center justify-end gap-1">
-                                            <span>Aktueller Kurs</span>
+                                            <span><span className="hidden xl:inline">Aktueller </span>Kurs</span>
                                             {sortConfig.key === 'price' && (
                                                 sortConfig.direction === 'desc' ? <ChevronDown className="size-3 text-primary" /> : <ChevronUp className="size-3 text-primary" />
                                             )}
@@ -1203,9 +1205,9 @@ export function WatchlistPerformanceModal({
 
                                     <th
                                         onClick={() => handleSort('gain')}
-                                        className="text-right py-3 px-4 font-semibold text-muted-foreground uppercase tracking-wider sticky top-0 z-30 bg-card align-middle cursor-pointer hover:text-foreground whitespace-nowrap min-w-[140px]"
+                                        className="text-right py-2 xl:py-3 px-2 xl:px-4 font-semibold text-muted-foreground uppercase tracking-wider sticky top-0 z-30 bg-card align-middle cursor-pointer hover:text-foreground whitespace-nowrap w-[108px] lg:w-[120px] xl:w-auto xl:min-w-[140px]"
                                     >
-                                        <div className="flex flex-nowrap items-center justify-end gap-1.5 whitespace-nowrap">
+                                        <div className="flex flex-nowrap items-center justify-end gap-1 whitespace-nowrap">
                                             {isPeriodMode ? (
                                                 <>
                                                     <span className="whitespace-nowrap">Rendite</span>
@@ -1223,7 +1225,7 @@ export function WatchlistPerformanceModal({
                                     {!isPeriodMode && (
                                         <th
                                             onClick={() => handleSort('dailyChf')}
-                                            className="text-right py-3 px-2 font-semibold text-muted-foreground uppercase tracking-wider sticky top-0 z-30 bg-card align-middle cursor-pointer hover:text-foreground whitespace-nowrap"
+                                            className="hidden xl:table-cell text-right py-3 px-2 font-semibold text-muted-foreground uppercase tracking-wider sticky top-0 z-30 bg-card align-middle cursor-pointer hover:text-foreground whitespace-nowrap"
                                             title="Nach Tagesgewinn/-verlust in CHF sortieren"
                                         >
                                             <div className="flex items-center justify-end gap-1">
@@ -1237,7 +1239,7 @@ export function WatchlistPerformanceModal({
 
                                     <th
                                         onClick={() => handleSort('fairValue')}
-                                        className="text-right py-3 px-3 font-semibold text-muted-foreground uppercase tracking-wider border-l border-border/50 sticky top-0 z-30 bg-card align-middle cursor-pointer hover:text-foreground whitespace-nowrap"
+                                        className="text-right py-2 xl:py-3 px-2 xl:px-3 font-semibold text-muted-foreground uppercase tracking-wider border-l border-border/50 sticky top-0 z-30 bg-card align-middle cursor-pointer hover:text-foreground whitespace-nowrap w-[122px] lg:w-[132px] xl:w-auto"
                                         title="Nach Abstand zum Fairen Wert sortieren"
                                     >
                                         <div className="flex items-center justify-end gap-1">
@@ -1250,7 +1252,7 @@ export function WatchlistPerformanceModal({
 
                                     <th
                                         onClick={() => handleSort('gap')}
-                                        className="text-right py-3 px-3 font-semibold text-muted-foreground uppercase tracking-wider border-l border-border/50 sticky top-0 z-30 bg-card align-middle cursor-pointer hover:text-foreground whitespace-nowrap"
+                                        className="hidden lg:table-cell text-right py-2 xl:py-3 px-2 xl:px-3 font-semibold text-muted-foreground uppercase tracking-wider border-l border-border/50 sticky top-0 z-30 bg-card align-middle cursor-pointer hover:text-foreground whitespace-nowrap lg:w-[136px] xl:w-auto"
                                     >
                                         <div className="flex items-center justify-end gap-1">
                                             <span>Kauflimit & Gap</span>
@@ -1262,7 +1264,7 @@ export function WatchlistPerformanceModal({
 
                                     <th
                                         onClick={() => handleSort('total')}
-                                        className="text-right py-3 px-4 font-semibold text-muted-foreground uppercase tracking-wider sticky top-0 z-30 bg-card align-middle cursor-pointer hover:text-foreground"
+                                        className="hidden xl:table-cell text-right py-3 px-4 font-semibold text-muted-foreground uppercase tracking-wider sticky top-0 z-30 bg-card align-middle cursor-pointer hover:text-foreground"
                                     >
                                         <div className="flex items-center justify-end gap-1">
                                             <span>Portfolio</span>
@@ -1408,15 +1410,15 @@ export function WatchlistPerformanceModal({
                                             className="hover:bg-muted/30 transition-colors cursor-pointer group"
                                         >
                                             {/* Rank */}
-                                            <td className="py-2.5 sm:py-3 px-2 text-center bg-card group-hover:bg-muted/30 transition-colors w-12">
+                                            <td className="py-1.5 xl:py-2.5 px-1.5 xl:px-2 text-center bg-card group-hover:bg-muted/30 transition-colors w-11 min-w-[44px] max-w-[48px]">
                                                 <div className="flex items-center justify-center">
                                                     {rankBadge}
                                                 </div>
                                             </td>
 
                                             {/* Stock Info */}
-                                            <td className="py-2.5 sm:py-3 px-3 sm:px-4 bg-card group-hover:bg-muted/30 transition-colors min-w-[200px] lg:min-w-[240px]">
-                                                <div className="flex items-center gap-2.5 sm:gap-3">
+                                            <td className="py-1.5 xl:py-2.5 px-2 xl:px-4 bg-card group-hover:bg-muted/30 transition-colors xl:min-w-[240px] overflow-hidden">
+                                                <div className="flex items-center gap-2 xl:gap-3 min-w-0">
                                                     <Logo
                                                         url={stock.logoUrl}
                                                         alt={stock.name}
@@ -1457,12 +1459,12 @@ export function WatchlistPerformanceModal({
                                                                 );
                                                             })()}
                                                         </div>
-                                                        <div className="flex items-center gap-1.5 sm:gap-2 text-[10px] text-muted-foreground font-mono mt-0.5">
+                                                        <div className="flex items-center gap-1.5 sm:gap-2 text-xs text-muted-foreground font-mono mt-0.5 min-w-0">
                                                             <span className="shrink-0">{stock.symbol}</span>
                                                             {stock.sector && (
                                                                 <>
                                                                     <span>•</span>
-                                                                    <span className="truncate max-w-[140px]">{stock.sector}</span>
+                                                                    <span className="truncate">{stock.sector}</span>
                                                                 </>
                                                             )}
                                                         </div>
@@ -1472,12 +1474,12 @@ export function WatchlistPerformanceModal({
 
                                             {/* Dividende % */}
                                             <td
-                                                className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap"
+                                                className="hidden xl:table-cell py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap"
                                                 title={dividendYield > 0 ? (divFreqLabel ? `Dividendenrendite · ${divFreqLabel}` : 'Dividendenrendite') : 'Keine Dividende'}
                                             >
                                                 {dividendYield > 0 ? (
                                                     <span className="text-xs sm:text-sm font-semibold text-emerald-600 dark:text-emerald-400">
-                                                        {dividendYield.toFixed(2)}%
+                                                        {dividendYield.toFixed(2)} %
                                                     </span>
                                                 ) : (
                                                     <span className="text-muted-foreground/35 text-xs">-</span>
@@ -1486,7 +1488,7 @@ export function WatchlistPerformanceModal({
 
                                             {/* Start Price (Period Mode) */}
                                             {isPeriodMode && (
-                                                <td className="py-3 px-2 text-right font-mono tabular-nums text-muted-foreground whitespace-nowrap">
+                                                <td className="hidden xl:table-cell py-2.5 px-2 text-right font-mono tabular-nums text-muted-foreground whitespace-nowrap">
                                                     {isLoadingPeriod ? (
                                                         <span className="animate-pulse">...</span>
                                                     ) : selectedPeriod === 'BUY' && !isOwned ? (
@@ -1495,7 +1497,7 @@ export function WatchlistPerformanceModal({
                                                         <div className="flex flex-col items-end leading-tight">
                                                             <span>{formatCurrency(baselinePrice, baselineCurrency, false)}</span>
                                                             {periodStartDate && (
-                                                                <span className="text-[10px] text-muted-foreground/70 mt-0.5">
+                                                                <span className="text-xs text-muted-foreground/70 mt-0.5">
                                                                     {new Date(periodStartDate).toLocaleDateString('de-CH', { day: '2-digit', month: '2-digit', year: '2-digit' })}
                                                                 </span>
                                                             )}
@@ -1505,12 +1507,12 @@ export function WatchlistPerformanceModal({
                                             )}
 
                                             {/* Current Price */}
-                                            <td className="py-3 px-2 text-right font-bold font-mono tabular-nums whitespace-nowrap">
+                                            <td className="py-1.5 xl:py-2.5 px-2 text-right font-bold font-mono tabular-nums whitespace-nowrap w-[104px] lg:w-[112px] xl:w-auto">
                                                 {formatCurrency(stock.currentPrice, stock.currency, false)}
                                             </td>
 
                                             {/* Gain / Performance */}
-                                            <td className="py-3 px-4 text-right whitespace-nowrap min-w-[140px]">
+                                            <td className="py-1.5 xl:py-2.5 px-2 xl:px-4 text-right whitespace-nowrap w-[108px] lg:w-[120px] xl:w-auto xl:min-w-[140px]">
                                                 {isPeriodMode ? (
                                                     isLoadingPeriod ? (
                                                         <div className="font-mono text-xs text-muted-foreground animate-pulse">Lade...</div>
@@ -1519,17 +1521,17 @@ export function WatchlistPerformanceModal({
                                                     ) : (
                                                         <div className="flex flex-col items-end gap-1">
                                                             <div className={cn(
-                                                                "font-mono tabular-nums font-bold text-sm sm:text-base",
+                                                                "font-mono tabular-nums font-bold text-sm xl:text-base",
                                                                 isZero
                                                                     ? "text-muted-foreground"
                                                                     : isPos
                                                                         ? "text-green-600 dark:text-green-400"
                                                                         : "text-red-600 dark:text-red-400"
                                                             )}>
-                                                                {isZero ? '0.00%' : `${isPos ? '+' : ''}${effectiveGainPercent.toFixed(2)}%`}
+                                                                {isZero ? '0.00 %' : `${isPos ? '+' : ''}${effectiveGainPercent.toFixed(2)} %`}
                                                             </div>
                                                             {/* Mini Visual Bar */}
-                                                            <div className="w-24 h-1.5 bg-muted rounded-full overflow-hidden flex justify-start">
+                                                            <div className="w-20 xl:w-24 h-1.5 bg-muted rounded-full overflow-hidden flex justify-start">
                                                                 <div
                                                                     className={cn(
                                                                         "h-full rounded-full transition-all duration-500",
@@ -1551,14 +1553,14 @@ export function WatchlistPerformanceModal({
                                                                     ? "text-green-600 dark:text-green-400"
                                                                     : "text-red-600 dark:text-red-400"
                                                     )}>
-                                                        {isWaitingForOpen || isDailyZero(dailyGainPercent) ? '0.00%' : `${dailyGainPercent >= 0 ? '+' : ''}${dailyGainPercent.toFixed(2)}%`}
+                                                        {isWaitingForOpen || isDailyZero(dailyGainPercent) ? '0.00 %' : `${dailyGainPercent >= 0 ? '+' : ''}${dailyGainPercent.toFixed(2)} %`}
                                                     </div>
                                                 )}
                                             </td>
 
                                             {/* Tag CHF (only 1D mode) */}
                                             {!isPeriodMode && (
-                                                <td className="py-3 px-2 text-right font-semibold font-mono tabular-nums whitespace-nowrap opacity-85">
+                                                <td className="hidden xl:table-cell py-2.5 px-2 text-right font-semibold font-mono tabular-nums whitespace-nowrap opacity-85">
                                                     {isOwned && dailyGainChfConverted !== null ? (
                                                         <span className={cn(dailyGainPercent >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400")}>
                                                             {dailyGainPercent >= 0 ? '+' : ''}{formatCurrency(dailyGainChfConverted, 'CHF').replace('CHF', '').trim()}
@@ -1572,7 +1574,7 @@ export function WatchlistPerformanceModal({
                                             {/* Fairer Wert & Modus (A / B / C / M) - Direkt-Klick öffnet Rechner */}
                                             <td
                                                 onClick={(e) => handleFairValueClick(e, stock)}
-                                                className="py-3 px-3 text-right border-l border-border/50 whitespace-nowrap hover:bg-primary/10 transition-colors cursor-pointer"
+                                                className="py-1.5 xl:py-2.5 px-2 xl:px-3 text-right border-l border-border/50 whitespace-nowrap hover:bg-primary/10 transition-colors cursor-pointer w-[122px] lg:w-[132px] xl:w-auto"
                                                 title="Fairer Wert im Rechner öffnen"
                                             >
                                                 {fairValue > 0 ? (() => {
@@ -1606,17 +1608,17 @@ export function WatchlistPerformanceModal({
                                                     const isUndervalued = fairValueGap !== null && fairValueGap <= 0;
                                                     return (
                                                         <div className="flex flex-col items-end">
-                                                            <div className="inline-flex items-center justify-end gap-2">
+                                                            <div className="inline-flex items-center justify-end gap-1.5 xl:gap-2">
                                                                 <span
                                                                     className={cn(
-                                                                        "inline-flex items-center justify-center w-[26px] h-5 text-xs font-bold leading-none rounded border shrink-0",
+                                                                        "inline-flex items-center justify-center w-[24px] xl:w-[26px] h-5 text-xs font-bold leading-none rounded border shrink-0",
                                                                         modeStyle.badge
                                                                     )}
                                                                     title={modeStyle.title}
                                                                 >
                                                                     {modeStyle.label}
                                                                 </span>
-                                                                <span className={cn("font-mono tabular-nums text-xs sm:text-sm font-semibold min-w-[88px] sm:min-w-[98px] text-right", modeStyle.text)}>
+                                                                <span className={cn("font-mono tabular-nums text-xs sm:text-sm font-semibold min-w-[74px] xl:min-w-[98px] text-right", modeStyle.text)}>
                                                                     {formatCurrency(fairValue, stock.currency, false)}
                                                                 </span>
                                                             </div>
@@ -1628,7 +1630,7 @@ export function WatchlistPerformanceModal({
                                                                         ? "text-green-600 dark:text-green-400"
                                                                         : "text-red-600 dark:text-red-400"
                                                             )}>
-                                                                {fairValueGap !== null ? `${fairValueGap > 0 ? '+' : ''}${fairValueGap.toFixed(1)}%` : '-'}
+                                                                {fairValueGap !== null ? `${fairValueGap > 0 ? '+' : ''}${fairValueGap.toFixed(1)} %` : '-'}
                                                             </div>
                                                         </div>
                                                     );
@@ -1638,7 +1640,7 @@ export function WatchlistPerformanceModal({
                                             </td>
 
                                             {/* Kauflimit & Gap */}
-                                            <td className="py-3 px-3 text-right border-l border-border/50 whitespace-nowrap">
+                                            <td className="hidden lg:table-cell py-1.5 xl:py-2.5 px-2 xl:px-3 text-right border-l border-border/50 whitespace-nowrap lg:w-[136px] xl:w-auto">
                                                 {targetPrice ? (() => {
                                                     const limitBadge = targetPriceMode === 'manual'
                                                         ? { label: 'M', title: 'Kauflimit Manuell', cls: 'bg-pink-500/15 text-pink-700 dark:text-pink-300 border-pink-500/35' }
@@ -1657,17 +1659,17 @@ export function WatchlistPerformanceModal({
                                                                     : { label: 'A', title: 'Kauflimit Sicherheit A', cls: 'bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/35' };
                                                     return (
                                                         <div className="flex flex-col items-end">
-                                                            <div className="inline-flex items-center justify-end gap-2">
+                                                            <div className="inline-flex items-center justify-end gap-1.5 xl:gap-2">
                                                                 <span
                                                                     className={cn(
-                                                                        "inline-flex items-center justify-center w-[26px] h-5 text-xs font-bold leading-none rounded border shrink-0",
+                                                                        "inline-flex items-center justify-center w-[24px] xl:w-[26px] h-5 text-xs font-bold leading-none rounded border shrink-0",
                                                                         limitBadge.cls
                                                                     )}
                                                                     title={limitBadge.title}
                                                                 >
                                                                     {limitBadge.label}
                                                                 </span>
-                                                                <span className="font-mono tabular-nums text-xs sm:text-sm font-medium text-foreground min-w-[88px] sm:min-w-[98px] text-right">
+                                                                <span className="font-mono tabular-nums text-xs sm:text-sm font-medium text-foreground min-w-[74px] xl:min-w-[98px] text-right">
                                                                     {formatCurrency(targetPrice, stock.currency, false)}
                                                                 </span>
                                                             </div>
@@ -1682,9 +1684,9 @@ export function WatchlistPerformanceModal({
                                                                                 ? "text-amber-500 dark:text-amber-400"
                                                                                 : "text-red-600 dark:text-red-400"
                                                                 )}
-                                                                title={isLimitReached ? 'Kauflimit erreicht' : isNearLimit ? 'Nah am Kauflimit ≤ 5%' : undefined}
+                                                                title={isLimitReached ? 'Kauflimit erreicht' : isNearLimit ? 'Nah am Kauflimit ≤ 5 %' : undefined}
                                                             >
-                                                                {buyGap !== null ? `${buyGap > 0 ? '+' : ''}${buyGap.toFixed(1)}%` : '-'}
+                                                                {buyGap !== null ? `${buyGap > 0 ? '+' : ''}${buyGap.toFixed(1)} %` : '-'}
                                                                 {isLimitReached && <ShoppingBag className="size-3.5 inline-block ml-0.5" />}
                                                             </div>
                                                         </div>
@@ -1695,13 +1697,13 @@ export function WatchlistPerformanceModal({
                                             </td>
 
                                             {/* Portfolio Status */}
-                                            <td className="py-3 px-4 bg-muted/10 whitespace-nowrap">
+                                            <td className="hidden xl:table-cell py-2.5 px-4 bg-muted/10 whitespace-nowrap">
                                                 {isOwned && pos ? (
                                                     <div
                                                         className="flex flex-col items-end"
                                                         title={matchedViaSymbol ? `Im Depot über ${matchedViaSymbol}` : undefined}
                                                     >
-                                                        <div className="text-[10px] text-muted-foreground font-semibold">
+                                                        <div className="text-xs text-muted-foreground font-semibold">
                                                             {pos.shares} Stk. im Depot{matchedViaSymbol ? ` · ${matchedViaSymbol}` : ''}
                                                         </div>
                                                         <div className={cn(

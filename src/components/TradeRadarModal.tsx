@@ -904,7 +904,7 @@ export function TradeRadarModal({
                 </div>
 
                 {/* Table Body */}
-                <div className="flex-1 overflow-y-auto overflow-x-auto radar-scrollbar">
+                <div className="flex-1 overflow-y-auto overflow-x-hidden xl:overflow-x-auto overscroll-x-none touch-pan-y radar-scrollbar">
                     {visibleItems.length === 0 ? (
                         <div className="flex flex-col items-center justify-center text-center py-14 px-6 space-y-2.5">
                             <div className="p-3 rounded-full bg-muted/60 text-muted-foreground">
@@ -946,10 +946,10 @@ export function TradeRadarModal({
                         </div>
                     ) : (
                         <>
-                        <table className="w-full text-left border-collapse">
+                        <table className="w-full max-w-full text-left border-collapse table-fixed xl:table-auto">
                             <thead className="sticky top-0 z-10 bg-muted/95 backdrop-blur-xs border-b border-border text-xs font-bold text-foreground uppercase tracking-wider">
                                 <tr>
-                                    <th className="py-2.5 pl-4 pr-2">
+                                    <th className="py-2.5 pl-3 xl:pl-4 pr-2">
                                         <button
                                             type="button"
                                             onClick={() => handleSort('name')}
@@ -966,7 +966,7 @@ export function TradeRadarModal({
                                             )}
                                         </button>
                                     </th>
-                                    <th className="py-2.5 px-2.5">
+                                    <th className="py-2.5 px-2 xl:px-2.5 w-[165px] xl:w-auto">
                                         <button
                                             type="button"
                                             onClick={() => handleSort('signal')}
@@ -983,7 +983,7 @@ export function TradeRadarModal({
                                             )}
                                         </button>
                                     </th>
-                                    <th className="py-2.5 px-2.5 text-right">
+                                    <th className="py-2.5 px-2 xl:px-2.5 text-right w-[108px] xl:w-auto">
                                         <button
                                             type="button"
                                             onClick={() => handleSort('price')}
@@ -1000,7 +1000,7 @@ export function TradeRadarModal({
                                             )}
                                         </button>
                                     </th>
-                                    <th className="py-2.5 px-2.5 text-right">
+                                    <th className="hidden xl:table-cell py-2.5 px-2.5 text-right">
                                         <button
                                             type="button"
                                             onClick={() => handleSort('fairValue')}
@@ -1017,7 +1017,7 @@ export function TradeRadarModal({
                                             )}
                                         </button>
                                     </th>
-                                    <th className="py-2.5 px-2.5 text-right">
+                                    <th className="hidden lg:table-cell py-2.5 px-2 xl:px-2.5 text-right lg:w-[155px] xl:w-auto">
                                         <button
                                             type="button"
                                             onClick={() => handleSort('limit')}
@@ -1034,7 +1034,7 @@ export function TradeRadarModal({
                                             )}
                                         </button>
                                     </th>
-                                    <th className="py-2.5 pl-2.5 pr-4 text-right">Aktion</th>
+                                    <th className="py-2.5 pl-2 pr-3 xl:pl-2.5 xl:pr-4 text-right w-[132px] xl:w-auto">Aktion</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-border/50 text-xs">
@@ -1270,7 +1270,7 @@ export function TradeRadarModal({
                                             </td>
 
                                             {/* 4. Fairer Wert (direkt neben dem Kurs — klickbar zum Fairen-Wert-Rechner) */}
-                                            <td className="py-2.5 px-2.5 text-right align-middle whitespace-nowrap">
+                                            <td className="hidden xl:table-cell py-2.5 px-2.5 text-right align-middle whitespace-nowrap">
                                                 {item.fairValue > 0 ? (
                                                     <button
                                                         type="button"
@@ -1337,7 +1337,7 @@ export function TradeRadarModal({
                                             </td>
 
                                             {/* 5. Kauflimit & Zonen (Kauf-Modus) ODER Verkaufslimit (Verkauf-Modus) — klickbar zum Ändern/Setzen im Fairen-Wert-Rechner */}
-                                            <td className="py-2.5 px-2.5 text-right align-middle whitespace-nowrap">
+                                            <td className="hidden lg:table-cell py-2.5 px-2 xl:px-2.5 text-right align-middle whitespace-nowrap">
                                                 {radarMode === 'buy' ? (
                                                     item.effectiveBuyLimit ? (
                                                         <button

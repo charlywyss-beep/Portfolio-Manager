@@ -1110,7 +1110,7 @@ export function Dashboard() {
                             </div>
 
                             {/* History Table */}
-                            <div className="overflow-hidden border border-border rounded-lg bg-background/50 overflow-x-auto">
+                            <div className="overflow-hidden border border-border rounded-lg bg-background/50 overflow-x-auto md:overflow-x-hidden xl:overflow-x-auto overscroll-x-none">
                                 <table className="w-full text-sm text-left min-w-[500px]">
                                     <thead className="bg-muted/50 text-muted-foreground font-medium border-b border-border">
                                         <tr>

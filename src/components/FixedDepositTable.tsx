@@ -38,16 +38,16 @@ export function FixedDepositTable({ searchTerm, setIsAddFixedDepositModalOpen, s
                 </button>
             </div>
             <div className="flex-1 min-h-0 flex flex-col rounded-xl border border-border bg-card shadow-sm overflow-hidden">
-                <div className="overflow-y-auto overflow-x-auto flex-1 min-h-0 p-0 w-full snap-y snap-mandatory scroll-pt-[48px] md:snap-none md:scroll-pt-0">
-                    <table className="w-full text-sm text-left border-collapse">
+                <div className="overflow-y-auto overflow-x-hidden xl:overflow-x-auto overscroll-x-none touch-pan-y flex-1 min-h-0 p-0 w-full snap-y snap-mandatory scroll-pt-[48px] md:snap-none md:scroll-pt-0">
+                    <table className="w-full max-w-full text-sm text-left border-collapse table-fixed xl:table-auto">
                         <thead className="text-muted-foreground text-xs uppercase tracking-wider font-semibold">
                             <tr className="border-b border-border bg-muted/20">
-                                <th className="px-4 py-3 sticky top-0 left-0 z-40 bg-card shadow-[5px_0_5px_-5px_rgba(0,0,0,0.1)] w-[180px] lg:w-[250px] min-w-[180px] lg:min-w-[250px] max-w-[180px] lg:max-w-[250px] align-middle">Bank / Institut</th>
-                                <th className="px-4 py-3 sticky top-0 z-30 bg-card w-[130px] lg:w-[150px] min-w-[130px] lg:min-w-[150px] max-w-[130px] lg:max-w-[150px] align-middle">Konto-Typ</th>
-                                <th className="px-4 py-3 sticky top-0 z-30 bg-card text-right whitespace-nowrap min-w-[120px] align-middle">Betrag</th>
-                                <th className="px-4 py-3 sticky top-0 z-30 bg-card text-right min-w-[100px] align-middle">Zins p.a.</th>
-                                <th className="px-4 py-3 sticky top-0 z-30 bg-card text-right whitespace-nowrap min-w-[120px] align-middle">Jährlicher Ertrag</th>
-                                <th className="px-1 py-3 sticky top-0 md:sticky md:-right-px text-center bg-card z-30 md:z-40 w-[60px] min-w-[60px] max-w-[60px] md:shadow-[-5px_0_5px_-5px_rgba(0,0,0,0.1)] align-middle">Aktion</th>
+                                <th className="px-3 xl:px-4 py-3 sticky top-0 left-0 z-40 bg-card shadow-[5px_0_5px_-5px_rgba(0,0,0,0.1)] lg:w-[220px] xl:w-[250px] align-middle">Bank / Institut</th>
+                                <th className="hidden lg:table-cell px-4 py-3 sticky top-0 z-30 bg-card lg:w-[130px] xl:w-[150px] align-middle">Konto-Typ</th>
+                                <th className="px-3 xl:px-4 py-3 sticky top-0 z-30 bg-card text-right whitespace-nowrap w-[120px] xl:w-auto align-middle">Betrag</th>
+                                <th className="px-3 xl:px-4 py-3 sticky top-0 z-30 bg-card text-right w-[92px] xl:w-auto align-middle">Zins p.a.</th>
+                                <th className="px-3 xl:px-4 py-3 sticky top-0 z-30 bg-card text-right whitespace-nowrap w-[130px] xl:w-auto align-middle">Jährlicher Ertrag</th>
+                                <th className="px-1 py-3 sticky top-0 md:sticky md:-right-px text-center bg-card z-30 md:z-40 w-[64px] min-w-[64px] max-w-[64px] md:shadow-[-5px_0_5px_-5px_rgba(0,0,0,0.1)] align-middle">Aktion</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-border">
@@ -83,7 +83,7 @@ export function FixedDepositTable({ searchTerm, setIsAddFixedDepositModalOpen, s
                                                 </div>
                                             </div>
                                         </td>
-                                        <td className="px-4 py-3">
+                                        <td className="hidden lg:table-cell px-4 py-3">
                                             <span className={cn(
                                                 "px-2 py-0.5 rounded-md text-xs font-medium border",
                                                 fd.accountType === 'sparkonto'

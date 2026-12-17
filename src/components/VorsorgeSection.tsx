@@ -61,16 +61,16 @@ export function VorsorgeSection({ searchTerm, setIsAddFixedDepositModalOpen, set
             </div>
 
             <div className="flex-1 min-h-0 flex flex-col rounded-xl border border-border bg-card shadow-sm overflow-hidden">
-                <div className="overflow-auto flex-1 min-h-0 p-0 w-full">
-                    <table className="w-full text-sm text-left">
+                <div className="overflow-y-auto overflow-x-hidden xl:overflow-x-auto overscroll-x-none touch-pan-y flex-1 min-h-0 p-0 w-full">
+                    <table className="w-full max-w-full text-sm text-left table-fixed xl:table-auto">
                         <thead className="bg-muted/50 text-muted-foreground text-xs uppercase tracking-wider font-semibold border-b border-border">
                             <tr>
-                                <th className="px-4 py-3 sticky top-0 left-0 z-40 bg-card shadow-[5px_0_5px_-5px_rgba(0,0,0,0.1)] w-[180px] lg:w-[250px] min-w-[180px] lg:min-w-[250px] max-w-[180px] lg:max-w-[250px] align-middle">Bank / Institut</th>
-                                <th className="px-4 py-3 sticky top-0 z-30 bg-card w-[120px] lg:w-[140px] min-w-[120px] lg:min-w-[140px] max-w-[120px] lg:max-w-[140px] align-middle">Konto-Typ</th>
-                                <th className="px-4 py-3 sticky top-0 z-30 bg-card text-right whitespace-nowrap min-w-[140px] align-middle">Vorsorgekapital Stand {currentMonthShort} {currentYear}</th>
-                                <th className="px-4 py-3 sticky top-0 z-30 bg-card text-right min-w-[100px] align-middle">Zins p.a.</th>
-                                <th className="px-4 py-3 sticky top-0 z-30 bg-card text-right whitespace-nowrap min-w-[120px] align-middle">Jährlicher Ertrag</th>
-                                <th className="px-4 py-3 sticky top-0 z-30 bg-card min-w-[280px] align-middle">Einzahlung {currentYear} Fortschritt</th>
+                                <th className="px-3 xl:px-4 py-3 sticky top-0 left-0 z-40 bg-card shadow-[5px_0_5px_-5px_rgba(0,0,0,0.1)] lg:w-[200px] xl:w-[250px] align-middle">Bank / Institut</th>
+                                <th className="hidden xl:table-cell px-4 py-3 sticky top-0 z-30 bg-card xl:w-[140px] align-middle">Konto-Typ</th>
+                                <th className="px-3 xl:px-4 py-3 sticky top-0 z-30 bg-card text-right whitespace-nowrap w-[155px] xl:w-auto align-middle"><span className="hidden xl:inline">Vorsorgekapital </span>Stand {currentMonthShort} {currentYear}</th>
+                                <th className="px-3 xl:px-4 py-3 sticky top-0 z-30 bg-card text-right w-[90px] xl:w-auto align-middle">Zins p.a.</th>
+                                <th className="px-3 xl:px-4 py-3 sticky top-0 z-30 bg-card text-right whitespace-nowrap w-[130px] xl:w-auto align-middle">Jährlicher Ertrag</th>
+                                <th className="hidden lg:table-cell px-3 xl:px-4 py-3 sticky top-0 z-30 bg-card lg:w-[210px] xl:min-w-[280px] align-middle">Einzahlung {currentYear} Fortschritt</th>
                                 <th className="text-center py-3 px-1 w-[60px] min-w-[60px] max-w-[60px] sticky top-0 md:sticky md:-right-px bg-card z-30 md:z-40 shadow-[-5px_0_5px_-5px_rgba(0,0,0,0.1)] align-middle">Aktion</th>
                             </tr>
                         </thead>
@@ -107,7 +107,7 @@ export function VorsorgeSection({ searchTerm, setIsAddFixedDepositModalOpen, set
 
                                 return (
                                     <tr key={fd.id} className="group hover:bg-muted/30 transition-colors">
-                                        <td className="px-4 py-3 font-medium sticky -left-px z-10 group-hover:bg-muted/30 transition-colors shadow-[5px_0_5px_-5px_rgba(0,0,0,0.1)] align-middle w-[180px] lg:w-[250px] min-w-[180px] lg:min-w-[250px] max-w-[180px] lg:max-w-[250px]">
+                                        <td className="px-3 xl:px-4 py-3 font-medium sticky -left-px z-10 group-hover:bg-muted/30 transition-colors shadow-[5px_0_5px_-5px_rgba(0,0,0,0.1)] align-middle lg:w-[200px] xl:w-[250px]">
                                             <div className="absolute inset-0 bg-card -z-10" />
                                             <div className="relative flex items-center gap-3">
                                                 <Logo
@@ -126,7 +126,7 @@ export function VorsorgeSection({ searchTerm, setIsAddFixedDepositModalOpen, set
                                                 </div>
                                             </div>
                                         </td>
-                                        <td className="px-4 py-3 align-middle w-[120px] lg:w-[140px] min-w-[120px]">
+                                        <td className="hidden xl:table-cell px-4 py-3 align-middle xl:w-[140px]">
                                             <span className="px-2 py-0.5 rounded-md text-xs font-medium border bg-blue-100 text-blue-900 border-blue-300 dark:bg-blue-900/20 dark:text-blue-400 dark:border-blue-900/50">
                                                 Vorsorge 3a
                                             </span>
@@ -152,7 +152,7 @@ export function VorsorgeSection({ searchTerm, setIsAddFixedDepositModalOpen, set
                                         )}>
                                             {isNegative ? '-' : '+'}CHF {Math.abs(netAnnualReturn).toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                         </td>
-                                        <td className="px-4 py-3 align-middle min-w-[280px]">
+                                        <td className="hidden lg:table-cell px-3 xl:px-4 py-3 align-middle lg:w-[210px] xl:min-w-[280px]">
                                             <div className="flex flex-col gap-1.5 py-0.5 max-w-lg">
                                                 <div className="flex justify-between items-baseline">
                                                     <span className="text-sm font-bold !text-white tracking-tight">

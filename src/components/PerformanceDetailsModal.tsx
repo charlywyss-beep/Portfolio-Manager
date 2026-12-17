@@ -454,15 +454,15 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                 <div
                     onTouchStart={handleTouchStart}
                     onTouchEnd={handleTouchEnd}
-                    className="overflow-y-auto overflow-x-hidden overscroll-x-none touch-pan-y md:overflow-x-auto p-0 flex-1 w-full snap-y snap-mandatory scroll-pt-[48px] md:snap-none md:scroll-pt-0"
+                    className="overflow-y-auto overflow-x-hidden overscroll-x-none touch-pan-y xl:overflow-x-auto p-0 flex-1 w-full snap-y snap-mandatory scroll-pt-[48px] md:snap-none md:scroll-pt-0"
                 >
-                    <table className="w-full text-xs md:text-sm border-collapse table-fixed md:table-auto">
+                    <table className="w-full max-w-full text-xs md:text-sm border-collapse table-fixed lg:table-auto">
                         <thead>
                             <tr className="border-b border-border bg-muted/20">
                                 {/* 0. Aktie / ETF */}
                                 <th
                                     onClick={() => setSortConfig({ key: 'default', direction: 'desc' })}
-                                    className="text-left px-3 md:px-4 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-sm md:text-xs uppercase tracking-wider sticky top-0 left-0 z-40 bg-card shadow-[5px_0_5px_-5px_rgba(0,0,0,0.1)] w-[46%] md:w-[280px] md:min-w-[260px] lg:w-[340px] lg:min-w-[320px] md:max-w-none touch-pan-y align-middle cursor-pointer select-none overflow-hidden"
+                                    className="text-left px-3 md:px-4 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-sm md:text-xs uppercase tracking-wider sticky top-0 left-0 z-40 bg-card shadow-[5px_0_5px_-5px_rgba(0,0,0,0.1)] w-[46%] md:w-[215px] md:min-w-[200px] lg:w-[320px] lg:min-w-[280px] md:max-w-none touch-pan-y align-middle cursor-pointer select-none overflow-hidden"
                                     title="Standard-Sortierung (Offene Börsen zuerst, A-Z)"
                                 >
                                     Aktie / ETF
@@ -549,8 +549,8 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                 {/* 3. CHF am Datum */}
                                 <th
                                     className={cn(
-                                        "px-1 md:px-2 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-xs uppercase tracking-wider text-center md:text-right sticky top-0 z-30 bg-card align-middle w-[54%] md:w-[120px] lg:w-[130px] whitespace-nowrap overflow-hidden",
-                                        mobileColIndex === 2 ? "table-cell" : "hidden md:table-cell"
+                                        "px-1 md:px-2 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-xs uppercase tracking-wider text-center md:text-right sticky top-0 z-30 bg-card align-middle w-[54%] lg:w-[130px] whitespace-nowrap overflow-hidden",
+                                        mobileColIndex === 2 ? "table-cell md:hidden lg:table-cell" : "hidden lg:table-cell"
                                     )}
                                 >
                                     <div className="flex md:hidden items-center justify-between w-full h-12">
@@ -716,7 +716,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                         className="hover:bg-muted/30 transition-colors cursor-pointer group border-b border-border/50 snap-start snap-always h-[60px] md:h-auto"
                                     >
                                         {/* 0. Aktie / ETF */}
-                                        <td className="px-3 py-1.5 md:py-1.5 md:px-4 h-[60px] md:h-auto font-medium sticky left-0 z-10 group-hover:bg-muted/30 transition-colors shadow-[5px_0_5px_-5px_rgba(0,0,0,0.1)] w-[46%] md:w-[280px] md:min-w-[260px] lg:w-[340px] lg:min-w-[320px] md:max-w-none overflow-hidden touch-pan-y align-middle">
+                                        <td className="px-3 py-1.5 md:py-1.5 md:px-4 h-[60px] md:h-auto font-medium sticky left-0 z-10 group-hover:bg-muted/30 transition-colors shadow-[5px_0_5px_-5px_rgba(0,0,0,0.1)] w-[46%] md:w-[215px] md:min-w-[200px] lg:w-[320px] lg:min-w-[280px] md:max-w-none overflow-hidden touch-pan-y align-middle">
                                             <div className="absolute inset-0 bg-card -z-10" />
                                             <div className="flex items-center gap-2 md:gap-3 relative">
                                                 <Logo
@@ -777,8 +777,8 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                         {/* 3. Daily Performance CHF */}
                                         <td
                                             className={cn(
-                                                "pl-2 pr-3.5 py-1.5 md:py-1.5 md:px-2 h-[60px] md:h-auto text-right font-bold text-sm whitespace-nowrap align-middle w-[54%] md:w-[120px] lg:w-[130px] overflow-hidden",
-                                                mobileColIndex === 2 ? "table-cell" : "hidden md:table-cell",
+                                                "pl-2 pr-3.5 py-1.5 md:py-1.5 md:px-2 h-[60px] md:h-auto text-right font-bold text-sm whitespace-nowrap align-middle w-[54%] lg:w-[130px] overflow-hidden",
+                                                mobileColIndex === 2 ? "table-cell md:hidden lg:table-cell" : "hidden lg:table-cell",
                                                 isWaitingForOpen
                                                     ? "text-muted-foreground/60 dark:text-slate-500"
                                                     : isDailyZero
