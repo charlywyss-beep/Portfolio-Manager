@@ -2577,45 +2577,42 @@ export function PriceHistoryChart({
 
     const positionMetricsElement = positionMetrics ? (
         <div
-            className={cn(
-                "h-7 inline-flex items-center leading-none py-0 px-2.5 sm:px-3 rounded-lg border border-border/80 bg-muted/40 text-xs font-mono tabular-nums shrink-0 whitespace-nowrap gap-2 sm:gap-2.5 shadow-2xs",
-                isFullscreen ? "sm:ml-auto" : "lg:ml-auto"
-            )}
+            className="inline-flex items-center leading-normal text-base sm:text-lg font-mono tabular-nums shrink-0 whitespace-nowrap gap-3 ml-3 sm:ml-7"
             title={(() => {
                 const parts = [
                     `Bestand: ${positionMetrics.formattedShares} Stk. · ${formatCurrency(positionMetrics.positionValue, displayCurrency, false)}`
                 ];
                 if (positionMetrics.totalGain !== null && positionMetrics.totalGainPct !== null) {
                     const totalLabel = positionMetrics.totalGain >= 0 ? 'Gewinn' : 'Verlust';
-                    parts.push(`${totalLabel} Seit Kauf: ${positionMetrics.totalGainPct >= 0 ? '+' : ''}${positionMetrics.totalGainPct.toFixed(2)}% · ${positionMetrics.totalGain >= 0 ? '+' : ''}${formatCurrency(positionMetrics.totalGain, displayCurrency, false)}`);
+                    parts.push(`${totalLabel} Seit Kauf: ${positionMetrics.totalGainPct >= 0 ? '+' : ''}${positionMetrics.totalGainPct.toFixed(2)} % · ${positionMetrics.totalGain >= 0 ? '+' : ''}${formatCurrency(positionMetrics.totalGain, displayCurrency, false)}`);
                 }
-                return parts.join(' | ');
+                return parts.join(' · ');
             })()}
         >
-            <div className="inline-flex items-center gap-1.5 leading-none">
-                <span className="font-sans font-semibold text-muted-foreground hidden md:inline">Bestand</span>
+            <div className="inline-flex items-center gap-2">
+                <span className="font-sans font-bold text-foreground">Bestand</span>
                 <span className="font-bold text-foreground">{positionMetrics.formattedShares} Stk.</span>
-                <span className="text-muted-foreground/60">·</span>
+                <span className="text-foreground">·</span>
                 <span className="font-bold text-foreground">
                     {formatCurrency(positionMetrics.positionValue, displayCurrency, false)}
                 </span>
             </div>
             {positionMetrics.totalGain !== null && positionMetrics.totalGainPct !== null && (
                 <>
-                    <span className="h-3.5 w-px bg-border/80 shrink-0" />
-                    <div className="inline-flex items-center gap-1.5 leading-none">
+                    <span className="h-5 w-px bg-foreground/30 shrink-0" />
+                    <div className="inline-flex items-center gap-2">
                         <span className={cn(
                             "font-sans font-bold",
                             positionMetrics.totalGain >= 0 ? "text-green-600 dark:text-green-400" : "text-red-500"
                         )}>
                             {positionMetrics.totalGain >= 0 ? 'Gewinn' : 'Verlust'}
                         </span>
-                        <span className="font-sans font-semibold text-muted-foreground">Seit Kauf</span>
+                        <span className="font-sans font-bold text-foreground">Seit Kauf</span>
                         <span className={cn(
                             "font-bold",
                             positionMetrics.totalGain >= 0 ? "text-green-600 dark:text-green-400" : "text-red-500"
                         )}>
-                            {positionMetrics.totalGainPct >= 0 ? '+' : ''}{positionMetrics.totalGainPct.toFixed(2)}%
+                            {positionMetrics.totalGainPct >= 0 ? '+' : ''}{positionMetrics.totalGainPct.toFixed(2)} %
                         </span>
                         <span className={cn(
                             "font-bold",
@@ -2974,18 +2971,15 @@ export function PriceHistoryChart({
                                     </span>
                                 </button>
                             )}
+                            {/* Bestand & Gewinn Seit Kauf: direkt neben T: mit gutem Abstand, in Normalansicht & Vollbild identisch */}
+                            {!isMeasureMode && positionMetricsElement}
                             </div>
                         </div>
 
-                        {/* Spalte 3 (Rechts in Normalansicht): Tradegate (und Bestand nur auf kleineren Screens < xl, da auf Desktop rechts im Sticky-Header) */}
-                        {!isFullscreen && (rightMetaSlot || positionMetricsElement) && (
+                        {/* Spalte 3 (Rechts in Normalansicht): Tradegate */}
+                        {!isFullscreen && rightMetaSlot && (
                             <div className="flex flex-wrap items-center justify-end gap-1.5 lg:ml-auto">
                                 {rightMetaSlot}
-                                {positionMetricsElement && (
-                                    <div className="xl:hidden">
-                                        {positionMetricsElement}
-                                    </div>
-                                )}
                             </div>
                         )}
 
@@ -3510,9 +3504,6 @@ export function PriceHistoryChart({
                                     {extendedHoursBadgeElement}
                                 </div>
                             )}
-
-                            {/* Group 4: Bestand & Gewinn/Verlust im Vollbild (in Normalansicht rechts im Sticky-Header) */}
-                            {isFullscreen && !isMeasureMode && positionMetricsElement}
                         </div>
                     );
                 })()}

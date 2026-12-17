@@ -1640,65 +1640,6 @@ export function StockDetail() {
                                 </span>
                             </button>
                         </div>
-                        {position && position.shares > 0 && stock.currentPrice > 0 && (() => {
-                            const posValue = stock.currentPrice * position.shares;
-                            const hasBuyCost = Boolean(position.buyPriceAvg && position.buyPriceAvg > 0);
-                            const purchaseCost = hasBuyCost ? position.buyPriceAvg * position.shares : 0;
-                            const totalGain = hasBuyCost ? (posValue - purchaseCost) : null;
-                            const totalGainPct = (hasBuyCost && purchaseCost > 0 && totalGain !== null)
-                                ? (totalGain / purchaseCost) * 100
-                                : null;
-                            const formattedShares = Number.isInteger(position.shares)
-                                ? position.shares.toLocaleString('de-CH')
-                                : position.shares.toLocaleString('de-CH', { maximumFractionDigits: 4 });
-                            const titleParts = [
-                                `Bestand: ${formattedShares} Stk. · ${formatCurrency(posValue, stock.currency, false)}`
-                            ];
-                            if (totalGain !== null && totalGainPct !== null) {
-                                titleParts.push(`${totalGain >= 0 ? 'Gewinn' : 'Verlust'} Seit Kauf: ${totalGainPct >= 0 ? '+' : ''}${totalGainPct.toFixed(2)}% · ${totalGain >= 0 ? '+' : ''}${formatCurrency(totalGain, stock.currency, false)}`);
-                            }
-                            return (
-                                <div
-                                    className="hidden xl:inline-flex h-7 items-center leading-none py-0 px-2.5 rounded-lg border border-border/80 bg-muted/40 text-xs font-mono tabular-nums shrink-0 whitespace-nowrap gap-2 shadow-2xs"
-                                    title={titleParts.join(' | ')}
-                                >
-                                    <div className="inline-flex items-center gap-1.5 leading-none">
-                                        <span className="font-sans font-semibold text-muted-foreground hidden 2xl:inline">Bestand</span>
-                                        <span className="font-bold text-foreground">{formattedShares} Stk.</span>
-                                        <span className="text-muted-foreground/60">·</span>
-                                        <span className="font-bold text-foreground">
-                                            {formatCurrency(posValue, stock.currency, false)}
-                                        </span>
-                                    </div>
-                                    {totalGain !== null && totalGainPct !== null && (
-                                        <>
-                                            <span className="h-3.5 w-px bg-border/80 shrink-0" />
-                                            <div className="inline-flex items-center gap-1.5 leading-none">
-                                                <span className={cn(
-                                                    "font-sans font-bold",
-                                                    totalGain >= 0 ? "text-green-600 dark:text-green-400" : "text-red-500"
-                                                )}>
-                                                    {totalGain >= 0 ? 'Gewinn' : 'Verlust'}
-                                                </span>
-                                                <span className="font-sans font-semibold text-muted-foreground">Seit Kauf</span>
-                                                <span className={cn(
-                                                    "font-bold",
-                                                    totalGain >= 0 ? "text-green-600 dark:text-green-400" : "text-red-500"
-                                                )}>
-                                                    {totalGainPct >= 0 ? '+' : ''}{totalGainPct.toFixed(2)} %
-                                                </span>
-                                                <span className={cn(
-                                                    "font-bold",
-                                                    totalGain >= 0 ? "text-green-600 dark:text-green-400" : "text-red-500"
-                                                )}>
-                                                    {totalGain >= 0 ? '+' : ''}{formatCurrency(totalGain, stock.currency, false)}
-                                                </span>
-                                            </div>
-                                        </>
-                                    )}
-                                </div>
-                            );
-                        })()}
                     </div>
                 </div>
             </div>
