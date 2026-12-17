@@ -66,7 +66,7 @@ export interface Stock {
     previousClose: number; // For daily performance calculation
     open?: number; // NEW: Opening price
     currency: Currency;
-    type?: 'stock' | 'etf';
+    type?: 'stock' | 'etf' | 'crypto';
     dividendYield?: number; // Percentage (e.g., 3.5 for 3.5%)
     dividendAmount?: number; // Amount per share (e.g., 2.80)
     dividendCurrency?: Currency; // Currency of dividend payment

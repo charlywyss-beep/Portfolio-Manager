@@ -3,7 +3,7 @@ import { usePortfolio } from '../context/PortfolioContext';
 import { useExchangeRates } from '../context/ExchangeRateContext';
 import { convertToCHF } from '../utils/currency';
 import { isLikelyEtf } from '../utils/stockMetadata';
-import { hasMarketOpenedToday, isAnyStockMarketActiveToday } from '../utils/market';
+import { hasMarketOpenedToday, isAnyStockMarketActiveToday, isSpotCryptoSymbol } from '../utils/market';
 import { saveYesterdaySnapshot, getLocalDateKey, type PositionDailySnapshot } from '../utils/dailyPerformanceSnapshot';
 
 // Helper to get frequency multiplication factor
@@ -100,12 +100,15 @@ export function usePortfolioData() {
 
     const totals = useMemo(() => {
         // Separate Stock vs ETF
-        const isEtfPos = (p: any) => p.stock?.type?.toLowerCase() === 'etf' || isLikelyEtf(p.stock);
-        const stockPositions = positions.filter(p => !isEtfPos(p));
+        const isCryptoPos = (p: any) => p.stock?.type?.toLowerCase() === 'crypto' || isSpotCryptoSymbol(p.stock?.symbol || '');
+        const isEtfPos = (p: any) => !isCryptoPos(p) && (p.stock?.type?.toLowerCase() === 'etf' || isLikelyEtf(p.stock));
+        const cryptoPositions = positions.filter(isCryptoPos);
+        const stockPositions = positions.filter(p => !isCryptoPos(p) && !isEtfPos(p));
         const etfPositions = positions.filter(isEtfPos);
 
         const totalValueStockOnly = stockPositions.reduce((sum, p) => sum + convertToCHF(p.currentValue, p.stock.currency, rates), 0);
         const totalValueEtf = etfPositions.reduce((sum, p) => sum + convertToCHF(p.currentValue, p.stock.currency, rates), 0);
+        const totalValueCrypto = cryptoPositions.reduce((sum, p) => sum + convertToCHF(p.currentValue, p.stock.currency, rates), 0);
 
         const totalCostStockOnly = stockPositions.reduce((sum, p) => {
             const entryFxRate = p.averageEntryFxRate ?? 1;
@@ -120,6 +123,13 @@ export function usePortfolioData() {
         }, 0);
         const etfGain = totalValueEtf - totalCostEtf;
         const etfGainPercent = totalCostEtf > 0 ? (etfGain / totalCostEtf) * 100 : 0;
+
+        const totalCostCrypto = cryptoPositions.reduce((sum, p) => {
+            const entryFxRate = p.averageEntryFxRate ?? 1;
+            return sum + (p.costBasis * entryFxRate);
+        }, 0);
+        const cryptoGain = totalValueCrypto - totalCostCrypto;
+        const cryptoGainPercent = totalCostCrypto > 0 ? (cryptoGain / totalCostCrypto) * 100 : 0;
 
         const totalValueStock = positions.reduce((sum, p) => sum + convertToCHF(p.currentValue, p.stock.currency, rates), 0);
 
@@ -216,6 +226,10 @@ export function usePortfolioData() {
             etfGain,
             etfGainPercent,
             etfValue: totalValueEtf,
+            cryptoValue: totalValueCrypto,
+            cryptoCost: totalCostCrypto,
+            cryptoGain,
+            cryptoGainPercent,
             cashValue: totalValueBank,
             vorsorgeValue: totalValueVorsorge, // Also exposing this if needed explicitly
             dailyGain: totalDailyGainForStocks, // NEW

@@ -1496,24 +1496,34 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
         const isAlreadyExecuted = entry.status === 'executed';
 
         if (entry.mode === 'buy') {
+            const isCryptoOrder = isSpotCryptoSymbol(entry.stockSymbol || '');
             let targetStockId = entry.stockId;
             if (!targetStockId || targetStockId === 'new') {
                 const existing = stocks.find(s => s.symbol === entry.stockSymbol || (entry.stockIsin && s.isin === entry.stockIsin));
                 if (existing) {
                     targetStockId = existing.id;
+                    if (isCryptoOrder && existing.type !== 'crypto') {
+                        updateStock(existing.id, { type: 'crypto' });
+                    }
                 } else {
                     targetStockId = addStock({
                         symbol: entry.stockSymbol,
                         name: entry.stockName,
                         isin: entry.stockIsin,
                         currency: (entry.currency as any) || 'CHF',
+                        type: isCryptoOrder ? 'crypto' : 'stock',
                         currentPrice: actualPrice,
                         previousClose: actualPrice,
-                        sector: '',
-                        dividendAmount: entry.dividendPerShare || 0,
-                        dividendYield: actualPrice > 0 && entry.dividendPerShare ? (entry.dividendPerShare / actualPrice) * 100 : 0,
-                        dividendFrequency: entry.dividendFrequency || 'annually'
+                        sector: isCryptoOrder ? 'Krypto' : '',
+                        dividendAmount: isCryptoOrder ? 0 : (entry.dividendPerShare || 0),
+                        dividendYield: isCryptoOrder ? 0 : (actualPrice > 0 && entry.dividendPerShare ? (entry.dividendPerShare / actualPrice) * 100 : 0),
+                        dividendFrequency: isCryptoOrder ? 'none' : (entry.dividendFrequency || 'annually')
                     });
+                }
+            } else if (isCryptoOrder) {
+                const existing = stocks.find(s => s.id === targetStockId);
+                if (existing && existing.type !== 'crypto') {
+                    updateStock(existing.id, { type: 'crypto' });
                 }
             }
 

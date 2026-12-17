@@ -1,7 +1,7 @@
 {
   "name": "portfolio-manager",
   "private": true,
-  "version": "3.14.1374",
+  "version": "3.14.1377",
   "type": "module",
   "scripts": {
     "dev": "vite",

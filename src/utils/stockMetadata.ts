@@ -486,13 +486,15 @@ export function enrichStockMetadata(stock: Stock): Stock {
     const baseSym = sym.split('.')[0];
     const known = KNOWN_STOCK_METADATA[sym] || KNOWN_STOCK_METADATA[baseSym] || findKnownByName(stock.name);
     const etf = isLikelyEtf(stock);
-    const resolvedType: 'stock' | 'etf' = etf ? 'etf' : (known?.type || stock.type || 'stock');
+    const resolvedType: 'stock' | 'etf' | 'crypto' = stock.type === 'crypto' ? 'crypto' : (etf ? 'etf' : (known?.type || stock.type || 'stock'));
 
     // 1. Resolve Sector
     let resolvedSector = stock.sector && stock.sector !== 'Simuliert' ? translateSector(stock.sector) : '';
     if (!resolvedSector || resolvedSector === 'Andere' || resolvedSector === 'Unbekannt') {
         if (known?.sector) {
             resolvedSector = known.sector;
+        } else if (resolvedType === 'crypto') {
+            resolvedSector = 'Krypto';
         } else if (resolvedType === 'etf') {
             resolvedSector = 'ETF';
         }

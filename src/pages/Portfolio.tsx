@@ -3,9 +3,9 @@ import { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { usePortfolio } from '../context/PortfolioContext';
 import { usePortfolioData } from '../hooks/usePortfolioData';
-import { Plus, PieChart, BarChart3, Landmark, RefreshCw, ShieldCheck, ArrowLeft, ArrowRight, ChevronRight } from 'lucide-react';
+import { Plus, PieChart, BarChart3, Landmark, RefreshCw, ShieldCheck, ArrowLeft, ArrowRight, ChevronRight, Bitcoin } from 'lucide-react';
 import { useCurrencyFormatter } from '../utils/currency';
-import { estimateMarketState } from '../utils/market';
+import { estimateMarketState, isSpotCryptoSymbol } from '../utils/market';
 import { cn } from '../utils'; // Import cn
 import { EditPositionModal } from '../components/EditPositionModal';
 import { AddFixedDepositModal } from '../components/AddFixedDepositModal';
@@ -28,9 +28,9 @@ export function Portfolio() {
     const { convertToCHF } = useCurrencyFormatter();
 
     // Persistent Tab State
-    const [activeTab, setActiveTab] = useState<'stocks' | 'etfs' | 'vorsorge' | 'bank'>(() => {
+    const [activeTab, setActiveTab] = useState<'stocks' | 'etfs' | 'crypto' | 'vorsorge' | 'bank'>(() => {
         const saved = localStorage.getItem('portfolio_active_tab');
-        if (saved === 'stocks' || saved === 'etfs' || saved === 'vorsorge' || saved === 'bank') {
+        if (saved === 'stocks' || saved === 'etfs' || saved === 'crypto' || saved === 'vorsorge' || saved === 'bank') {
             return saved;
         }
         return 'stocks';
@@ -39,6 +39,16 @@ export function Portfolio() {
     useEffect(() => {
         localStorage.setItem('portfolio_active_tab', activeTab);
     }, [activeTab]);
+
+    useEffect(() => {
+        const requestedTab = searchParams.get('tab');
+        if (requestedTab === 'stocks' || requestedTab === 'etfs' || requestedTab === 'crypto' || requestedTab === 'vorsorge' || requestedTab === 'bank') {
+            setActiveTab(requestedTab);
+            const next = new URLSearchParams(searchParams);
+            next.delete('tab');
+            setSearchParams(next, { replace: true });
+        }
+    }, [searchParams, setSearchParams]);
 
     useEffect(() => {
         if (searchParams.get('openPerformance') === 'true') {
@@ -261,8 +271,10 @@ export function Portfolio() {
 
     const sortedPositions = getSortedPositions(positions);
 
-    const stockPositions = sortedPositions.filter(p => !p.stock.type || p.stock.type === 'stock');
-    const etfPositions = sortedPositions.filter(p => p.stock.type === 'etf');
+    const isCryptoPosition = (p: any) => p.stock?.type === 'crypto' || isSpotCryptoSymbol(p.stock?.symbol || '');
+    const cryptoPositions = sortedPositions.filter(isCryptoPosition);
+    const stockPositions = sortedPositions.filter(p => !isCryptoPosition(p) && (!p.stock.type || p.stock.type === 'stock'));
+    const etfPositions = sortedPositions.filter(p => !isCryptoPosition(p) && p.stock.type === 'etf');
 
     const handleUpdate = (id: string, newShares: number, newAvgPrice?: number, newBuyDate?: string, newFxRate?: number, newPurchases?: any[], newBroker?: string) => {
         const updates: any = { shares: newShares };
@@ -298,7 +310,7 @@ export function Portfolio() {
                                 </div>
                                 <div>
                                     <h1 className="text-3xl font-bold tracking-tight whitespace-nowrap iphone-landscape-portfolio-title">Positionen</h1>
-                                    <p className="text-muted-foreground hidden md:block iphone-landscape-portfolio-subtitle">Aktien, ETFs und Festgeld verwalten</p>
+                                    <p className="text-muted-foreground hidden md:block iphone-landscape-portfolio-subtitle">Aktien, ETFs, Krypto und Bankguthaben verwalten</p>
                                 </div>
                             </div>
 
@@ -392,6 +404,19 @@ export function Portfolio() {
                 </button>
 
                 <button
+                    onClick={() => setActiveTab('crypto')}
+                    className={cn(
+                        "flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs md:text-sm font-semibold transition-all border shadow-sm shrink-0",
+                        activeTab === 'crypto'
+                            ? "bg-primary text-primary-foreground border-primary"
+                            : "bg-card text-muted-foreground border-border hover:bg-accent hover:text-foreground"
+                    )}
+                >
+                    <Bitcoin className="size-4" />
+                    <span>Krypto</span>
+                </button>
+
+                <button
                     onClick={() => setActiveTab('vorsorge')}
                     className={cn(
                         "flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs md:text-sm font-semibold transition-all border shadow-sm shrink-0",
@@ -439,6 +464,20 @@ export function Portfolio() {
                     icon={PieChart}
                     data={etfPositions}
                     emptyMessage="Noch keine ETFs im Depot."
+                    setSelectedPosition={setSelectedPosition}
+                    setIsEditModalOpen={setIsEditModalOpen}
+                    hideHeader={true}
+                    sortConfig={sortConfig}
+                    onSort={handleSort}
+                />
+            )}
+
+            {activeTab === 'crypto' && (
+                <PositionTable
+                    title="Krypto"
+                    icon={Bitcoin}
+                    data={cryptoPositions}
+                    emptyMessage="Noch keine Krypto-Positionen im Depot. Du kannst ausgeführte Aufträge direkt im Auftragsbuch über «Jetzt ausführen» einbuchen."
                     setSelectedPosition={setSelectedPosition}
                     setIsEditModalOpen={setIsEditModalOpen}
                     hideHeader={true}
@@ -545,6 +584,27 @@ export function Portfolio() {
                                     <div className="min-w-0">
                                         <div className="font-bold text-sm sm:text-base text-foreground">ETF</div>
                                         <div className="text-xs text-muted-foreground truncate">ETF kaufen oder im Depot erfassen</div>
+                                    </div>
+                                </div>
+                                <ChevronRight className="size-5 text-muted-foreground group-hover:text-foreground shrink-0 transition-transform group-hover:translate-x-0.5" />
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setIsAddChoiceModalOpen(false);
+                                    updateSimulatorState({ mode: 'buy', simType: 'crypto' });
+                                    navigate('/calculator?mode=buy&type=crypto&from=portfolio');
+                                }}
+                                className="w-full flex items-center justify-between gap-3 p-3.5 rounded-xl border border-border bg-secondary/40 hover:bg-secondary/80 transition-all text-left group active:scale-[0.99]"
+                            >
+                                <div className="flex items-center gap-3 min-w-0">
+                                    <div className="p-2.5 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 shrink-0">
+                                        <Bitcoin className="size-5" />
+                                    </div>
+                                    <div className="min-w-0">
+                                        <div className="font-bold text-sm sm:text-base text-foreground">Krypto</div>
+                                        <div className="text-xs text-muted-foreground truncate">Bitcoin, Ethereum & weitere Kryptos erfassen</div>
                                     </div>
                                 </div>
                                 <ChevronRight className="size-5 text-muted-foreground group-hover:text-foreground shrink-0 transition-transform group-hover:translate-x-0.5" />

@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { useCurrencyFormatter } from '../utils/currency';
 import { cn } from '../utils';
 import { Logo } from './Logo';
-import { estimateMarketState, hasMarketOpenedToday, isAnyStockMarketActiveToday, getMarketOpeningTimeHint } from '../utils/market';
+import { estimateMarketState, hasMarketOpenedToday, isAnyStockMarketActiveToday, getMarketOpeningTimeHint, isSpotCryptoSymbol } from '../utils/market';
 import { loadYesterdaySnapshot, getPreviousTradingDate } from '../utils/dailyPerformanceSnapshot';
 import { isLikelyEtf } from '../utils/stockMetadata';
 import { usePortfolio } from '../context/PortfolioContext';
@@ -30,7 +30,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
     const location = useLocation();
 
     // 0: Kurs, 1: % am DD.MM., 2: CHF am DD.MM., 3: Performance %, 4: Performance CHF
-    const [assetFilter, setAssetFilter] = useState<'all' | 'stock' | 'etf'>('all');
+    const [assetFilter, setAssetFilter] = useState<'all' | 'stock' | 'etf' | 'crypto'>('all');
     const [mobileColIndex, setMobileColIndex] = useState(0);
     const [viewMode, setViewMode] = useState<'live' | 'yesterday'>('live');
     const yesterdaySnapshot = useMemo(() => loadYesterdaySnapshot(), [isOpen, refreshTick]);
@@ -159,10 +159,13 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
     // 1. Priorität: Geöffnete Börsen zuerst (Live-Handel), danach geschlossene Börsen
     // 2. Priorität: Aktien vor ETFs
     // 3. Priorität: Alphabetisch A - Z
-    const isPositionEtf = (p: any) => p.stock?.type?.toLowerCase() === 'etf' || isLikelyEtf(p.stock);
+    const isPositionCrypto = (p: any) => p.stock?.type?.toLowerCase() === 'crypto' || isSpotCryptoSymbol(p.stock?.symbol || '');
+    const isPositionEtf = (p: any) => !isPositionCrypto(p) && (p.stock?.type?.toLowerCase() === 'etf' || isLikelyEtf(p.stock));
+    const hasCryptoPositions = positions.some(isPositionCrypto);
     const filteredPositions = positions.filter((p) => {
-        if (assetFilter === 'stock') return !isPositionEtf(p);
+        if (assetFilter === 'stock') return !isPositionEtf(p) && !isPositionCrypto(p);
         if (assetFilter === 'etf') return isPositionEtf(p);
+        if (assetFilter === 'crypto') return isPositionCrypto(p);
         return true;
     });
 
@@ -304,13 +307,13 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                         </h2>
                     </div>
                     <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                        {/* Filter Tabs: Alle / Aktien / ETFs */}
+                        {/* Filter Tabs: Alle / Aktien / ETFs / Krypto */}
                         <div className="flex items-center bg-secondary/80 p-0.5 rounded-lg border border-border">
                             <button
                                 type="button"
                                 onClick={() => setAssetFilter('all')}
                                 className={cn(
-                                    "px-2 sm:px-2.5 py-0.5 sm:py-1 text-[11px] sm:text-xs font-semibold rounded-md transition-all cursor-pointer",
+                                    "px-2 sm:px-2.5 py-0.5 sm:py-1 text-xs font-semibold rounded-md transition-all cursor-pointer",
                                     assetFilter === 'all'
                                         ? "bg-primary text-primary-foreground shadow-sm"
                                         : "text-muted-foreground hover:text-foreground"
@@ -322,7 +325,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                 type="button"
                                 onClick={() => setAssetFilter('stock')}
                                 className={cn(
-                                    "px-2 sm:px-2.5 py-0.5 sm:py-1 text-[11px] sm:text-xs font-semibold rounded-md transition-all cursor-pointer",
+                                    "px-2 sm:px-2.5 py-0.5 sm:py-1 text-xs font-semibold rounded-md transition-all cursor-pointer",
                                     assetFilter === 'stock'
                                         ? "bg-primary text-primary-foreground shadow-sm"
                                         : "text-muted-foreground hover:text-foreground"
@@ -334,7 +337,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                 type="button"
                                 onClick={() => setAssetFilter('etf')}
                                 className={cn(
-                                    "px-2 sm:px-2.5 py-0.5 sm:py-1 text-[11px] sm:text-xs font-semibold rounded-md transition-all cursor-pointer",
+                                    "px-2 sm:px-2.5 py-0.5 sm:py-1 text-xs font-semibold rounded-md transition-all cursor-pointer",
                                     assetFilter === 'etf'
                                         ? "bg-primary text-primary-foreground shadow-sm"
                                         : "text-muted-foreground hover:text-foreground"
@@ -342,6 +345,20 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                             >
                                 ETFs
                             </button>
+                            {hasCryptoPositions && (
+                                <button
+                                    type="button"
+                                    onClick={() => setAssetFilter('crypto')}
+                                    className={cn(
+                                        "px-2 sm:px-2.5 py-0.5 sm:py-1 text-xs font-semibold rounded-md transition-all cursor-pointer",
+                                        assetFilter === 'crypto'
+                                            ? "bg-primary text-primary-foreground shadow-sm"
+                                            : "text-muted-foreground hover:text-foreground"
+                                    )}
+                                >
+                                    Krypto
+                                </button>
+                            )}
                         </div>
                         <button
                             onClick={() => refreshAllPrices(true)}

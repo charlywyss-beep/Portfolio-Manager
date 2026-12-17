@@ -2167,8 +2167,12 @@ export function DividendCalculator() {
                     /=F$/i.test(simSymbol) ||
                     /\.(SW|DE|L)$/i.test(simSymbol)
                 );
-                const resolvedSaveType: 'stock' | 'etf' =
-                    simulatorState.simType === 'etf' || isMetalEtfOrSpot ? 'etf' : 'stock';
+                const resolvedSaveType: 'stock' | 'etf' | 'crypto' =
+                    simulatorState.simType === 'crypto' || isSpotCryptoSymbol(simSymbol)
+                        ? 'crypto'
+                        : simulatorState.simType === 'etf' || isMetalEtfOrSpot
+                            ? 'etf'
+                            : 'stock';
                 targetStockId = addStock({
                     symbol: simSymbol,
                     name: simName,
@@ -2226,7 +2230,8 @@ export function DividendCalculator() {
         setTimeout(() => {
             setShowSuccess(false);
             if (searchParams.get('from') === 'portfolio') {
-                navigate('/portfolio');
+                const isCryptoSaved = simulatorState.simType === 'crypto' || isSpotCryptoSymbol(simSymbol);
+                navigate(isCryptoSaved ? '/portfolio?tab=crypto' : '/portfolio');
             }
         }, 1500);
     };

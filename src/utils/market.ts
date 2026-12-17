@@ -461,17 +461,15 @@ export function hasMarketOpenedToday(symbol: string, currency: string, now: Date
 }
 
 /**
- * Checks whether ANY equity market in the provided stock list has opened today.
- * If true, today's trading day has begun (e.g. 09:00 CET European open).
- * If false (e.g. at 06:00 CET before European open or on weekends), no market has opened today yet.
+ * Checks whether ANY held market (including 24/7 spot crypto positions) has opened today.
+ * If true, today's live session is active: open markets count live today while closed markets
+ * stay at 0.00 % / 0.00 CHF (dimmed) so yesterday's closing moves are never mixed into today.
  */
 export function isAnyStockMarketActiveToday(
     stocks: { symbol: string; currency: string }[],
     now: Date = new Date()
 ): boolean {
-    const equityStocks = stocks.filter(s => isStockOrEtf(s.symbol));
-    const list = equityStocks.length > 0 ? equityStocks : stocks;
-    return list.some(s => hasMarketOpenedToday(s.symbol, s.currency, now));
+    return stocks.some(s => hasMarketOpenedToday(s.symbol, s.currency, now));
 }
 
 /**

@@ -5,6 +5,7 @@ import { Logo } from './Logo';
 import { useExchangeRates } from '../context/ExchangeRateContext';
 import { usePortfolio } from '../context/PortfolioContext';
 import { buildSortedBrokerList } from '../utils/brokerFees';
+import { isSpotCryptoSymbol } from '../utils/market';
 import type { OrderBookEntry, ExecuteOrderParams } from '../types';
 
 interface ExecuteOrderModalProps {
@@ -22,6 +23,7 @@ export function ExecuteOrderModal({ isOpen, onClose, order, onExecute }: Execute
     const currency = order?.currency || 'CHF';
     const isForeign = currency !== 'CHF';
     const isAlreadyExecuted = order?.status === 'executed';
+    const isCryptoOrder = Boolean(order?.stockSymbol && isSpotCryptoSymbol(order.stockSymbol));
 
     // Collect broker suggestions from positions & common Swiss brokers (sorted A-Z)
     const brokerOptions = useMemo(() => {
@@ -45,8 +47,8 @@ export function ExecuteOrderModal({ isOpen, onClose, order, onExecute }: Execute
         if (!order) return;
 
         const initialShares = order.executedShares || order.shares || 1;
-        // Pre-fill with rounded executedPrice or currentPrice or limitPrice
-        const rawPrice = order.executedPrice || (order.currentPrice && order.currentPrice > 0 ? order.currentPrice : order.limitPrice);
+        // Bei Limit-Aufträgen das gesetzte Limit als Standard-Ausführungspreis vorbelegen (statt aktuellem Marktpreis)
+        const rawPrice = order.executedPrice || (order.limitPrice && order.limitPrice > 0 ? order.limitPrice : (order.currentPrice || 0));
         const initialPrice = parseFloat(rawPrice.toFixed(2));
         setShares(initialShares);
         setExecutedPrice(initialPrice);
@@ -183,7 +185,7 @@ export function ExecuteOrderModal({ isOpen, onClose, order, onExecute }: Execute
 
     return createPortal(
         <div
-            className="fixed inset-0 bg-black/75 backdrop-blur-xs z-[2100] flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-150"
+            className="fixed inset-0 bg-black/75 backdrop-blur-xs z-[100050] flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-150"
             onClick={onClose}
         >
             <div
@@ -231,9 +233,11 @@ export function ExecuteOrderModal({ isOpen, onClose, order, onExecute }: Execute
                 {/* Form */}
                 <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs sm:text-sm">
                     {/* Limit info banner */}
-                    <div className="flex items-center justify-between p-2.5 rounded-lg bg-muted/40 border border-border/70 text-xs">
-                        <span className="text-muted-foreground">Ursprüngliches Limit:</span>
-                        <span className="font-mono font-bold text-foreground">
+                    <div className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-muted/40 border border-border/70 text-xs">
+                        <span className="text-muted-foreground">
+                            {isCryptoOrder ? 'Abteilung: Positionen · Krypto · Ursprüngliches Limit:' : 'Ursprüngliches Limit:'}
+                        </span>
+                        <span className="font-mono font-bold text-foreground whitespace-nowrap">
                             {fmtMoney(order.limitPrice, currency)}
                         </span>
                     </div>
@@ -271,7 +275,7 @@ export function ExecuteOrderModal({ isOpen, onClose, order, onExecute }: Execute
                             <input
                                 type="number"
                                 step="any"
-                                min="0.0001"
+                                min="0.00000001"
                                 required
                                 value={shares || ''}
                                 onChange={e => handlePriceOrSharesChange(executedPrice, parseFloat(e.target.value) || 0)}
