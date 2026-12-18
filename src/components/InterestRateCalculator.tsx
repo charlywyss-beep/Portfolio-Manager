@@ -5,6 +5,7 @@ import { cn } from '../utils';
 import { usePortfolio } from '../context/PortfolioContext';
 import { usePortfolioData } from '../hooks/usePortfolioData';
 import { useExchangeRates } from '../context/ExchangeRateContext';
+import { fetchStockQuote } from '../services/yahoo-finance';
 import { convertToCHF } from '../utils/currency';
 import { CalculatorPresetSelect, type PresetSelectOption } from './CalculatorPresetSelect';
 import type { LinkedSelectionEvent } from '../pages/ExchangeRates';
@@ -65,9 +66,10 @@ export function InterestRateCalculator({
     linkedSelection,
     onEmitLinkedSelection
 }: InterestRateCalculatorProps) {
-    const { fixedDeposits } = usePortfolio();
+    const { fixedDeposits, stocks, updateStock } = usePortfolio();
     const { positions, totals } = usePortfolioData();
-    const { rates } = useExchangeRates();
+    const { rates, refreshRates } = useExchangeRates();
+    const [isRefreshing, setIsRefreshing] = useState(false);
 
     const [initial] = useState<Partial<SavedInterestState>>(() => loadSavedInterestState());
     const [mode, setMode] = useState<InterestMode>(
@@ -152,7 +154,14 @@ export function InterestRateCalculator({
             setSyncedAggregate(null);
         }
         setSelectedPreset(val);
-        if (!val || val === 'sync:aggregate') return;
+        if (!val) {
+            setSyncedAggregate(null);
+            setCapital('');
+            setInterestIncome('');
+            setInterestRate('');
+            return;
+        }
+        if (val === 'sync:aggregate') return;
 
         if (val === 'portfolio:all') {
             const cap = chfToDisplay(totals.totalValueStock);
@@ -235,7 +244,43 @@ export function InterestRateCalculator({
         (mode === 'capital' && (interestIncome !== '' || interestRate !== '')) ||
         (mode === 'income' && (capital !== '' || interestRate !== ''));
 
-    const handleClear = () => {
+    const handleClear = async () => {
+        if (selectedPreset) {
+            if (isRefreshing) return;
+            setIsRefreshing(true);
+            try {
+                if (selectedPreset.startsWith('pos:')) {
+                    const posId = selectedPreset.slice(4);
+                    const pos = positions.find(p => p.id === posId);
+                    const stock = pos ? stocks.find(s => s.id === pos.stockId) : null;
+                    const [quoteRes] = await Promise.all([
+                        stock?.symbol ? fetchStockQuote(stock.symbol).catch(() => null) : Promise.resolve(null),
+                        refreshRates().catch(() => undefined)
+                    ]);
+                    if (stock && quoteRes && !quoteRes.error && typeof quoteRes.price === 'number' && quoteRes.price > 0) {
+                        updateStock(stock.id, { currentPrice: quoteRes.price });
+                        const isGBp = stock.currency === 'GBp';
+                        const normPrice = isGBp ? quoteRes.price / 100 : quoteRes.price;
+                        const normCur = isGBp ? 'GBP' : stock.currency;
+                        const freshCapCHF = convertToCHF((pos?.shares || 0) * normPrice, normCur, rates);
+                        const item = dividendPositions.find(p => p.id === posId);
+                        const annualDivCHF = item ? item.annualDivCHF : 0;
+                        const freshYield = freshCapCHF > 0 ? (annualDivCHF / freshCapCHF) * 100 : 0;
+                        setCapital(chfToDisplay(freshCapCHF).toFixed(2));
+                        setInterestIncome(chfToDisplay(annualDivCHF).toFixed(2));
+                        setInterestRate(freshYield.toFixed(2));
+                    } else {
+                        handleSelectPreset(selectedPreset, true);
+                    }
+                } else {
+                    await refreshRates().catch(() => undefined);
+                    handleSelectPreset(selectedPreset, true);
+                }
+            } finally {
+                setIsRefreshing(false);
+            }
+            return;
+        }
         setSyncedAggregate(null);
         setSelectedPreset('');
         setCapital('');
@@ -248,33 +293,33 @@ export function InterestRateCalculator({
 
     let resultLabel = 'Berechneter Zinssatz';
     let result: React.ReactNode = null;
-    let infoFormula = 'Formel: (Zins-Ertrag × 100) / Kapital — berechnet den Prozentsatz aus Ertrag und Kapital.';
+    let infoFormula = 'Formel: Zins-Ertrag × 100 / Kapital – berechnet den Prozentsatz aus Ertrag und Kapital.';
 
     if (mode === 'rate') {
         resultLabel = 'Berechneter Zinssatz';
-        infoFormula = 'Formel: (Zins-Ertrag × 100) / Kapital — berechnet den Prozentsatz aus Ertrag und Kapital.';
+        infoFormula = 'Formel: Zins-Ertrag × 100 / Kapital – berechnet den Prozentsatz aus Ertrag und Kapital.';
         if (!isNaN(zNum) && !isNaN(kNum) && kNum !== 0) {
             const p = (zNum * 100) / kNum;
             result = (
                 <span className="text-2xl font-bold tracking-tight font-mono tabular-nums leading-tight block text-foreground">
-                    {p.toFixed(2)}%
+                    {p.toFixed(2)} %
                 </span>
             );
         }
     } else if (mode === 'capital') {
         resultLabel = 'Benötigtes Kapital';
-        infoFormula = 'Formel: (Zins-Ertrag × 100) / Zinssatz — berechnet, wie viel Kapital für den gewünschten Ertrag nötig ist.';
+        infoFormula = 'Formel: Zins-Ertrag × 100 / Zinssatz – berechnet, wie viel Kapital für den gewünschten Ertrag nötig ist.';
         if (!isNaN(zNum) && !isNaN(pNum) && pNum !== 0) {
             const neededCapital = (zNum * 100) / pNum;
             result = (
                 <span className="text-2xl font-bold tracking-tight font-mono tabular-nums leading-tight block text-foreground">
-                    {formatNumber(neededCapital)} <span className="text-xs font-sans font-normal text-muted-foreground">{currency}</span>
+                    {formatNumber(neededCapital)} <span className="text-xs font-sans font-normal text-foreground/90">{currency}</span>
                 </span>
             );
         }
     } else {
         resultLabel = 'Berechneter Zins-Ertrag';
-        infoFormula = 'Formel: (Kapital × Zinssatz) / 100 — berechnet den jährlichen Ertrag bei gegebenem Kapital und Zinssatz.';
+        infoFormula = 'Formel: Kapital × Zinssatz / 100 – berechnet den jährlichen Ertrag bei gegebenem Kapital und Zinssatz.';
         if (!isNaN(kNum) && !isNaN(pNum)) {
             const earned = (kNum * pNum) / 100;
             const isPositive = earned >= 0;
@@ -283,7 +328,7 @@ export function InterestRateCalculator({
                     "text-2xl font-bold tracking-tight font-mono tabular-nums leading-tight block",
                     isPositive ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"
                 )}>
-                    {isPositive ? '+' : ''}{formatNumber(earned)} <span className="text-xs font-sans font-normal text-muted-foreground">{currency}</span>
+                    {isPositive ? '+' : ''}{formatNumber(earned)} <span className="text-xs font-sans font-normal text-foreground/90">{currency}</span>
                 </span>
             );
         }
@@ -343,15 +388,15 @@ export function InterestRateCalculator({
     ];
 
     return (
-        <div className={cn("bg-card rounded-xl border border-border p-5 shadow-sm flex flex-col", className)}>
+        <div className={cn("bg-card rounded-xl border border-slate-300 dark:border-slate-700/80 p-5 shadow-sm flex flex-col", className)}>
             <div className="flex items-center justify-between gap-2 h-[42px] mb-3 shrink-0">
-                <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
                     <div className="p-2 rounded-lg bg-primary/10 text-primary shrink-0">
                         <Percent className="size-4" />
                     </div>
                     <div className="min-w-0">
                         <h3 className="text-base font-semibold leading-tight truncate">Zinssatz Rechner</h3>
-                        <p className="text-xs text-muted-foreground truncate">Zinssatz, Kapital & Ertrag</p>
+                        <p className="text-xs text-foreground/85 truncate">Zinssatz, Kapital & Ertrag</p>
                     </div>
                 </div>
 
@@ -367,27 +412,33 @@ export function InterestRateCalculator({
                                 type="button"
                                 onClick={() => setMode(m.id)}
                                 className={cn(
-                                    "h-7 inline-flex items-center justify-center leading-none px-2 py-0 text-xs font-medium rounded-md transition-all whitespace-nowrap cursor-pointer",
+                                    "h-7 inline-flex items-center justify-center leading-normal px-2 py-0 text-xs font-medium rounded-md transition-all whitespace-nowrap cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
                                     mode === m.id
                                         ? "bg-background text-foreground shadow-sm border border-border/70"
-                                        : "text-muted-foreground hover:text-foreground border border-transparent"
+                                        : "text-foreground/85 hover:text-foreground border border-transparent"
                                 )}
                             >
                                 {m.label}
                             </button>
                         ))}
                     </div>
-                    {hasAnyValue && (
-                        <button
-                            type="button"
-                            onClick={handleClear}
-                            className="h-7 w-7 inline-flex items-center justify-center rounded-lg border border-border bg-card hover:bg-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer shrink-0"
-                            title="Eingaben leeren"
-                            aria-label="Eingaben leeren"
-                        >
-                            <RotateCcw className="size-3.5" />
-                        </button>
-                    )}
+                    <button
+                        type="button"
+                        disabled={!hasAnyValue || isRefreshing}
+                        onClick={handleClear}
+                        className={cn(
+                            "h-7 w-7 inline-flex items-center justify-center rounded-lg border transition-colors shrink-0",
+                            hasAnyValue
+                                ? "border-slate-300 dark:border-slate-700/80 bg-card hover:bg-muted text-foreground/85 hover:text-foreground cursor-pointer"
+                                : "border-slate-300/50 dark:border-slate-700/40 bg-muted/20 text-muted-foreground/40 cursor-not-allowed"
+                        )}
+                        title={selectedPreset
+                            ? 'Aktuellen Kurs, Wechselkurs und Werte aktualisieren · geladener Titel bleibt erhalten'
+                            : 'Eingaben leeren'}
+                        aria-label={selectedPreset ? 'Werte aktualisieren' : 'Eingaben leeren'}
+                    >
+                        <RotateCcw className={cn("size-3.5", isRefreshing && "animate-spin")} />
+                    </button>
                 </div>
             </div>
 
@@ -408,10 +459,10 @@ export function InterestRateCalculator({
                             type="button"
                             onClick={() => handleSelectCurrency(c)}
                             className={cn(
-                                "h-7 inline-flex items-center justify-center leading-none px-2 py-0 text-xs font-bold rounded-md transition-all whitespace-nowrap cursor-pointer",
+                                "h-7 inline-flex items-center justify-center leading-normal px-2 py-0 text-xs font-bold rounded-md transition-all whitespace-nowrap cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
                                 currency === c
                                     ? "bg-background text-foreground shadow-sm border border-border/70"
-                                    : "text-muted-foreground hover:text-foreground border border-transparent"
+                                    : "text-foreground/85 hover:text-foreground border border-transparent"
                             )}
                         >
                             {c}
@@ -420,14 +471,14 @@ export function InterestRateCalculator({
                 </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-stretch">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-stretch">
                 {/* Inputs */}
-                <div className="space-y-3">
+                <div className="flex flex-col gap-3">
                     {mode === 'rate' && (
                         <>
-                            <div className="bg-muted/30 rounded-xl p-3 border border-border/50">
+                            <div className="bg-muted/30 rounded-xl p-3 border border-slate-300 dark:border-slate-700/80">
                                 <div className="h-5 mb-1.5 flex items-center justify-between gap-1">
-                                    <label className="text-xs leading-5 font-medium text-muted-foreground truncate tracking-tight">Kapital · {currency}</label>
+                                    <label className="text-xs leading-5 font-medium text-foreground/90 truncate tracking-tight">Kapital · {currency}</label>
                                 </div>
                                 <div className="relative">
                                     <input
@@ -436,14 +487,14 @@ export function InterestRateCalculator({
                                         value={capital}
                                         onChange={(e) => setCapital(e.target.value)}
                                         onKeyDown={preventArrowStep}
-                                        placeholder="z.B. 10000"
-                                        className="w-full h-10 pl-3 pr-8 py-0 text-base font-bold font-mono tabular-nums rounded-lg bg-background text-foreground border border-input focus:outline-none focus:ring-2 focus:ring-primary/20 no-spinner"
+                                        placeholder="z. B. 10000"
+                                        className="w-full h-9 pl-2.5 pr-8 py-0 text-sm font-bold font-mono tabular-nums text-right rounded-lg bg-background text-foreground border border-slate-300 dark:border-slate-700/80 focus:outline-none focus:ring-2 focus:ring-primary/20 no-spinner"
                                     />
                                     {capital !== '' && (
                                         <button
                                             type="button"
                                             onClick={() => setCapital('')}
-                                            className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+                                            className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 rounded text-foreground/80 hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
                                             title="Feld leeren"
                                             aria-label="Kapital leeren"
                                         >
@@ -453,9 +504,9 @@ export function InterestRateCalculator({
                                 </div>
                             </div>
 
-                            <div className="bg-muted/30 rounded-xl p-3 border border-border/50">
+                            <div className="bg-muted/30 rounded-xl p-3 border border-slate-300 dark:border-slate-700/80">
                                 <div className="h-5 mb-1.5 flex items-center justify-between gap-1">
-                                    <label className="text-xs leading-5 font-medium text-muted-foreground truncate tracking-tight">Zins-Ertrag · {currency}</label>
+                                    <label className="text-xs leading-5 font-medium text-foreground/90 truncate tracking-tight">Zins-Ertrag · {currency}</label>
                                 </div>
                                 <div className="relative">
                                     <input
@@ -464,14 +515,14 @@ export function InterestRateCalculator({
                                         value={interestIncome}
                                         onChange={(e) => setInterestIncome(e.target.value)}
                                         onKeyDown={preventArrowStep}
-                                        placeholder="z.B. 400"
-                                        className="w-full h-10 pl-3 pr-8 py-0 text-base font-bold font-mono tabular-nums rounded-lg bg-background text-foreground border border-input focus:outline-none focus:ring-2 focus:ring-primary/20 no-spinner"
+                                        placeholder="z. B. 400"
+                                        className="w-full h-9 pl-2.5 pr-8 py-0 text-sm font-bold font-mono tabular-nums text-right rounded-lg bg-background text-foreground border border-slate-300 dark:border-slate-700/80 focus:outline-none focus:ring-2 focus:ring-primary/20 no-spinner"
                                     />
                                     {interestIncome !== '' && (
                                         <button
                                             type="button"
                                             onClick={() => setInterestIncome('')}
-                                            className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+                                            className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 rounded text-foreground/80 hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
                                             title="Feld leeren"
                                             aria-label="Zins-Ertrag leeren"
                                         >
@@ -485,9 +536,9 @@ export function InterestRateCalculator({
 
                     {mode === 'capital' && (
                         <>
-                            <div className="bg-muted/30 rounded-xl p-3 border border-border/50">
+                            <div className="bg-muted/30 rounded-xl p-3 border border-slate-300 dark:border-slate-700/80">
                                 <div className="h-5 mb-1.5 flex items-center justify-between gap-1">
-                                    <label className="text-xs leading-5 font-medium text-muted-foreground truncate tracking-tight">Gewünschter Zins-Ertrag · {currency}</label>
+                                    <label className="text-xs leading-5 font-medium text-foreground/90 truncate tracking-tight">Gewünschter Zins-Ertrag · {currency}</label>
                                 </div>
                                 <div className="relative">
                                     <input
@@ -496,14 +547,14 @@ export function InterestRateCalculator({
                                         value={interestIncome}
                                         onChange={(e) => setInterestIncome(e.target.value)}
                                         onKeyDown={preventArrowStep}
-                                        placeholder="z.B. 1000"
-                                        className="w-full h-10 pl-3 pr-8 py-0 text-base font-bold font-mono tabular-nums rounded-lg bg-background text-foreground border border-input focus:outline-none focus:ring-2 focus:ring-primary/20 no-spinner"
+                                        placeholder="z. B. 1000"
+                                        className="w-full h-9 pl-2.5 pr-8 py-0 text-sm font-bold font-mono tabular-nums text-right rounded-lg bg-background text-foreground border border-slate-300 dark:border-slate-700/80 focus:outline-none focus:ring-2 focus:ring-primary/20 no-spinner"
                                     />
                                     {interestIncome !== '' && (
                                         <button
                                             type="button"
                                             onClick={() => setInterestIncome('')}
-                                            className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+                                            className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 rounded text-foreground/80 hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
                                             title="Feld leeren"
                                             aria-label="Zins-Ertrag leeren"
                                         >
@@ -513,9 +564,9 @@ export function InterestRateCalculator({
                                 </div>
                             </div>
 
-                            <div className="bg-muted/30 rounded-xl p-3 border border-border/50">
+                            <div className="bg-muted/30 rounded-xl p-3 border border-slate-300 dark:border-slate-700/80">
                                 <div className="h-5 mb-1.5 flex items-center justify-between gap-1">
-                                    <label className="text-xs leading-5 font-medium text-muted-foreground truncate tracking-tight">Zinssatz %</label>
+                                    <label className="text-xs leading-5 font-medium text-foreground/90 truncate tracking-tight">Zinssatz %</label>
                                 </div>
                                 <div className="relative">
                                     <input
@@ -524,14 +575,14 @@ export function InterestRateCalculator({
                                         value={interestRate}
                                         onChange={(e) => setInterestRate(e.target.value)}
                                         onKeyDown={preventArrowStep}
-                                        placeholder="z.B. 4.0"
-                                        className="w-full h-10 pl-3 pr-8 py-0 text-base font-bold font-mono tabular-nums rounded-lg bg-background text-foreground border border-input focus:outline-none focus:ring-2 focus:ring-primary/20 no-spinner"
+                                        placeholder="z. B. 4.0"
+                                        className="w-full h-9 pl-2.5 pr-8 py-0 text-sm font-bold font-mono tabular-nums text-right rounded-lg bg-background text-foreground border border-slate-300 dark:border-slate-700/80 focus:outline-none focus:ring-2 focus:ring-primary/20 no-spinner"
                                     />
                                     {interestRate !== '' && (
                                         <button
                                             type="button"
                                             onClick={() => setInterestRate('')}
-                                            className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+                                            className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 rounded text-foreground/80 hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
                                             title="Feld leeren"
                                             aria-label="Zinssatz leeren"
                                         >
@@ -545,9 +596,9 @@ export function InterestRateCalculator({
 
                     {mode === 'income' && (
                         <>
-                            <div className="bg-muted/30 rounded-xl p-3 border border-border/50">
+                            <div className="bg-muted/30 rounded-xl p-3 border border-slate-300 dark:border-slate-700/80">
                                 <div className="h-5 mb-1.5 flex items-center justify-between gap-1">
-                                    <label className="text-xs leading-5 font-medium text-muted-foreground truncate tracking-tight">Kapital · {currency}</label>
+                                    <label className="text-xs leading-5 font-medium text-foreground/90 truncate tracking-tight">Kapital · {currency}</label>
                                 </div>
                                 <div className="relative">
                                     <input
@@ -556,14 +607,14 @@ export function InterestRateCalculator({
                                         value={capital}
                                         onChange={(e) => setCapital(e.target.value)}
                                         onKeyDown={preventArrowStep}
-                                        placeholder="z.B. 25000"
-                                        className="w-full h-10 pl-3 pr-8 py-0 text-base font-bold font-mono tabular-nums rounded-lg bg-background text-foreground border border-input focus:outline-none focus:ring-2 focus:ring-primary/20 no-spinner"
+                                        placeholder="z. B. 25000"
+                                        className="w-full h-9 pl-2.5 pr-8 py-0 text-sm font-bold font-mono tabular-nums text-right rounded-lg bg-background text-foreground border border-slate-300 dark:border-slate-700/80 focus:outline-none focus:ring-2 focus:ring-primary/20 no-spinner"
                                     />
                                     {capital !== '' && (
                                         <button
                                             type="button"
                                             onClick={() => setCapital('')}
-                                            className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+                                            className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 rounded text-foreground/80 hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
                                             title="Feld leeren"
                                             aria-label="Kapital leeren"
                                         >
@@ -573,9 +624,9 @@ export function InterestRateCalculator({
                                 </div>
                             </div>
 
-                            <div className="bg-muted/30 rounded-xl p-3 border border-border/50">
+                            <div className="bg-muted/30 rounded-xl p-3 border border-slate-300 dark:border-slate-700/80">
                                 <div className="h-5 mb-1.5 flex items-center justify-between gap-1">
-                                    <label className="text-xs leading-5 font-medium text-muted-foreground truncate tracking-tight">Zinssatz %</label>
+                                    <label className="text-xs leading-5 font-medium text-foreground/90 truncate tracking-tight">Zinssatz %</label>
                                 </div>
                                 <div className="relative">
                                     <input
@@ -584,14 +635,14 @@ export function InterestRateCalculator({
                                         value={interestRate}
                                         onChange={(e) => setInterestRate(e.target.value)}
                                         onKeyDown={preventArrowStep}
-                                        placeholder="z.B. 4.0"
-                                        className="w-full h-10 pl-3 pr-8 py-0 text-base font-bold font-mono tabular-nums rounded-lg bg-background text-foreground border border-input focus:outline-none focus:ring-2 focus:ring-primary/20 no-spinner"
+                                        placeholder="z. B. 4.0"
+                                        className="w-full h-9 pl-2.5 pr-8 py-0 text-sm font-bold font-mono tabular-nums text-right rounded-lg bg-background text-foreground border border-slate-300 dark:border-slate-700/80 focus:outline-none focus:ring-2 focus:ring-primary/20 no-spinner"
                                     />
                                     {interestRate !== '' && (
                                         <button
                                             type="button"
                                             onClick={() => setInterestRate('')}
-                                            className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+                                            className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 rounded text-foreground/80 hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
                                             title="Feld leeren"
                                             aria-label="Zinssatz leeren"
                                         >
@@ -605,17 +656,17 @@ export function InterestRateCalculator({
                 </div>
 
                 {/* Result Display */}
-                <div className="flex flex-col items-center justify-center p-4 bg-muted/10 rounded-xl h-full border border-border/30">
-                    <span className="text-xs font-medium text-muted-foreground mb-1">{resultLabel}</span>
+                <div className="flex flex-col items-center justify-center p-4 bg-muted/15 rounded-xl h-full border border-slate-300 dark:border-slate-700/80">
+                    <span className="text-xs font-medium text-foreground/90 mb-1">{resultLabel}</span>
                     {result ? result : (
-                        <span className="text-2xl font-bold text-muted-foreground leading-tight">-</span>
+                        <span className="text-2xl font-bold text-foreground/60 leading-tight">-</span>
                     )}
                 </div>
             </div>
 
             {/* Hint */}
             <div className="mt-auto pt-4">
-                <div className="min-h-[36px] flex items-center gap-2 px-3 py-1.5 bg-muted/20 rounded-lg text-xs text-muted-foreground leading-snug">
+                <div className="min-h-[36px] flex items-center gap-2 px-3 py-1.5 bg-muted/20 rounded-lg border border-slate-300/60 dark:border-slate-700/60 text-xs text-foreground/90 leading-snug">
                     <span className="font-bold text-primary shrink-0">INFO:</span>
                     <p>{infoFormula}</p>
                 </div>

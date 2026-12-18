@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
-import { RefreshCcw, ArrowLeftRight, X, ArrowDown } from 'lucide-react';
+import { RefreshCcw, ArrowLeftRight, X, ArrowUp, ChevronDown, ChevronUp } from 'lucide-react';
 import { cn } from '../utils';
 import { fetchStockHistory } from '../services/yahoo-finance';
 import { useExchangeRates } from '../context/ExchangeRateContext';
@@ -11,10 +11,10 @@ interface RateHistory {
 }
 
 export type CurrencyCode = 'CHF' | 'EUR' | 'USD' | 'GBP';
-type ChartTimeRange = '1W' | '1M' | '3M' | '6M' | '1Y' | '3Y' | '5Y';
+type ChartTimeRange = '1D' | '1W' | '1M' | '3M' | '6M' | '1Y' | '3Y' | '5Y';
 
 const CURRENCIES: CurrencyCode[] = ['CHF', 'EUR', 'USD', 'GBP'];
-const VALID_RANGES: ChartTimeRange[] = ['1W', '1M', '3M', '6M', '1Y', '3Y', '5Y'];
+const VALID_RANGES: ChartTimeRange[] = ['1D', '1W', '1M', '3M', '6M', '1Y', '3Y', '5Y'];
 
 function isCurrencyCode(val: string | null): val is CurrencyCode {
     return val === 'CHF' || val === 'EUR' || val === 'USD' || val === 'GBP';
@@ -48,6 +48,25 @@ export function CurrencyChart({ inverse = false, onTransferToShareCalc }: Props)
         } catch {}
         return inverse ? 'CHF' : 'USD';
     });
+
+    const [isExpanded, setIsExpanded] = useState<boolean>(() => {
+        try {
+            const saved = localStorage.getItem(`${storageKeyPrefix}_expanded`);
+            return saved === null ? true : saved === 'true';
+        } catch {
+            return true;
+        }
+    });
+
+    const handleToggleExpanded = () => {
+        setIsExpanded(prev => {
+            const next = !prev;
+            try {
+                localStorage.setItem(`${storageKeyPrefix}_expanded`, String(next));
+            } catch {}
+            return next;
+        });
+    };
 
     const [historyData, setHistoryData] = useState<RateHistory[]>([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -157,15 +176,33 @@ export function CurrencyChart({ inverse = false, onTransferToShareCalc }: Props)
                 if (isCancelled) return;
 
                 if (data && data.length > 0) {
-                    const mapByDate = new Map<string, number>();
-                    data.forEach((p: any) => {
-                        const dateOnly = p.date.split('T')[0];
+                    const mapByBucket = new Map<string, { date: string; rate: number }>();
+                    data.forEach((p: any, idx: number) => {
                         const val = inverted ? (p.value > 0 ? 1 / p.value : 0) : p.value;
-                        if (val > 0 && isFinite(val)) {
-                            mapByDate.set(dateOnly, val);
+                        if (!(val > 0 && isFinite(val))) return;
+                        const rawDate = String(p.date || '');
+                        let bucketKey: string;
+                        if (timeRange === '1D') {
+                            // 5-Minuten-Intraday-Punkte vollständig behalten
+                            bucketKey = rawDate;
+                        } else if (timeRange === '1W') {
+                            // Stündliche Auflösung für die Woche (+ letzten Live-Punkt immer exakt behalten)
+                            const d = new Date(rawDate);
+                            if (!isNaN(d.getTime()) && idx < data.length - 1) {
+                                const yyyy = d.getFullYear();
+                                const mm = String(d.getMonth() + 1).padStart(2, '0');
+                                const dd = String(d.getDate()).padStart(2, '0');
+                                const hh = String(d.getHours()).padStart(2, '0');
+                                bucketKey = `${yyyy}-${mm}-${dd}T${hh}`;
+                            } else {
+                                bucketKey = rawDate;
+                            }
+                        } else {
+                            bucketKey = rawDate.split('T')[0];
                         }
+                        mapByBucket.set(bucketKey, { date: timeRange === '1D' || timeRange === '1W' ? rawDate : bucketKey, rate: val });
                     });
-                    const filtered = Array.from(mapByDate.entries()).map(([date, rate]) => ({ date, rate }));
+                    const filtered = Array.from(mapByBucket.values());
                     setHistoryData(filtered);
                     if (filtered.length > 0) {
                         setCurrRate(filtered[filtered.length - 1].rate);
@@ -197,13 +234,15 @@ export function CurrencyChart({ inverse = false, onTransferToShareCalc }: Props)
 
     const effectiveRate = currRate ?? getCrossRate(baseCurrency, targetCurrency);
 
-    // Calculate min/max for Y-Axis domain to make chart look dynamic
+    // Calculate min/max for Y-Axis domain to make chart look dynamic (tight padding for 1D / 1W FX moves)
     const domain = useMemo(() => {
         if (historyData.length === 0) return [0, 1];
         const rateVals = historyData.map(d => d.rate);
-        const min = Math.min(...rateVals) * 0.99;
-        const max = Math.max(...rateVals) * 1.01;
-        return [min, max];
+        const min = Math.min(...rateVals);
+        const max = Math.max(...rateVals);
+        const span = max - min;
+        const pad = span > 0 ? span * 0.15 : Math.max(max * 0.002, 0.0005);
+        return [min - pad, max + pad];
     }, [historyData]);
 
     const percentageChange = useMemo(() => {
@@ -281,13 +320,16 @@ export function CurrencyChart({ inverse = false, onTransferToShareCalc }: Props)
         if (!date) return '';
         const d = new Date(date.includes('T') ? date : date + 'T12:00:00');
         if (isNaN(d.getTime())) return date;
+        if (timeRange === '1D') {
+            return d.toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' });
+        }
         if (timeRange === '1W') {
             const days = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
             const w = days[d.getDay()];
             const dd = String(d.getDate()).padStart(2, '0');
             const mm = String(d.getMonth() + 1).padStart(2, '0');
-            const yy = String(d.getFullYear()).slice(-2);
-            return `${w} ${dd}.${mm}.${yy}`;
+            const hh = String(d.getHours()).padStart(2, '0');
+            return `${w} ${dd}.${mm}. ${hh}:00`;
         }
         if (timeRange === '1M' || timeRange === '3M') {
             return d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
@@ -295,25 +337,50 @@ export function CurrencyChart({ inverse = false, onTransferToShareCalc }: Props)
         return d.toLocaleDateString('de-DE', { month: 'short', year: '2-digit' });
     };
 
+    const formatRangeLabel = (range: ChartTimeRange) =>
+        range === '1D' ? '1T' : range.replace('Y', 'J');
+
     return (
-        <div className="p-5 sm:p-6 rounded-xl bg-card border border-border shadow-sm h-full flex flex-col">
+        <div className={cn(
+            "rounded-xl bg-card border border-slate-300 dark:border-slate-700/80 shadow-sm flex flex-col transition-all",
+            isExpanded ? "p-5 sm:p-6" : "px-5 py-3.5 sm:px-6"
+        )}>
             {/* Header */}
-            <div className="flex items-center justify-between mb-4 gap-3 flex-wrap">
-                <div className="flex items-center gap-3 min-w-0">
+            <div className={cn(
+                "flex items-center justify-between gap-3 flex-wrap",
+                isExpanded && "mb-4"
+            )}>
+                <button
+                    type="button"
+                    onClick={handleToggleExpanded}
+                    aria-expanded={isExpanded}
+                    className="flex items-center gap-3 min-w-0 text-left cursor-pointer group"
+                >
                     <div className="p-2 rounded-lg bg-indigo-100 text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-400 shrink-0">
                         <RefreshCcw className="size-5" />
                     </div>
-                    <div className="min-w-0">
-                        <h3 className="text-base sm:text-lg font-bold leading-tight truncate">
+                    <div className="min-w-0 flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <h3 className="text-base sm:text-lg font-bold leading-tight text-foreground group-hover:text-primary transition-colors">
                             Wechselkurs {baseCurrency} / {targetCurrency}
                         </h3>
-                        <div className="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold bg-primary/10 text-primary mt-1 whitespace-nowrap font-mono tabular-nums">
+                        <div className="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold bg-primary/10 text-primary whitespace-nowrap font-mono tabular-nums">
                             {effectiveRate ? `1 ${baseCurrency} = ${effectiveRate.toFixed(4)} ${targetCurrency}` : `Basis 1 ${baseCurrency}`}
                         </div>
                     </div>
-                </div>
+                </button>
+                <button
+                    type="button"
+                    onClick={handleToggleExpanded}
+                    aria-expanded={isExpanded}
+                    className="h-7 px-2.5 py-0 rounded-lg border border-slate-300 dark:border-slate-600/75 bg-white hover:bg-slate-50 dark:bg-slate-900/80 dark:hover:bg-slate-800 text-foreground text-xs font-semibold inline-flex items-center justify-center gap-1.5 leading-normal transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                >
+                    <span>{isExpanded ? 'Einklappen' : 'Anzeigen'}</span>
+                    {isExpanded ? <ChevronUp className="size-3.5 shrink-0" /> : <ChevronDown className="size-3.5 shrink-0" />}
+                </button>
             </div>
 
+            {isExpanded && (
+                <>
             <div className="mb-4">
                 {effectiveRate ? (
                     <>
@@ -482,7 +549,7 @@ export function CurrencyChart({ inverse = false, onTransferToShareCalc }: Props)
                                         )}
                                     >
                                         <span>Als Kaufbudget</span>
-                                        <ArrowDown className="size-3.5" />
+                                        <ArrowUp className="size-3.5" />
                                     </button>
                                 )}
                             </div>
@@ -500,8 +567,8 @@ export function CurrencyChart({ inverse = false, onTransferToShareCalc }: Props)
                                         ? "text-green-600 dark:text-green-400"
                                         : "text-red-600 dark:text-red-400"
                                 )}>
-                                    <span>{percentageChange >= 0 ? '+' : ''}{percentageChange.toFixed(2)}%</span>
-                                    <span className="text-muted-foreground font-sans font-medium text-xs">{timeRange.replace('Y', 'J')}</span>
+                                    <span>{percentageChange >= 0 ? '+' : ''}{percentageChange.toFixed(2)} %</span>
+                                    <span className="text-muted-foreground font-sans font-medium text-xs">{formatRangeLabel(timeRange)}</span>
                                 </div>
                             </div>
 
@@ -513,13 +580,13 @@ export function CurrencyChart({ inverse = false, onTransferToShareCalc }: Props)
                                         type="button"
                                         onClick={() => handleSelectTimeRange(range)}
                                         className={cn(
-                                            "h-7 inline-flex items-center justify-center leading-none px-2.5 py-0 text-xs font-semibold rounded-md transition-all cursor-pointer whitespace-nowrap",
+                                            "h-7 inline-flex items-center justify-center leading-normal px-2.5 py-0 text-xs font-semibold rounded-md transition-all cursor-pointer whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
                                             timeRange === range
                                                 ? "bg-background shadow-sm text-foreground border border-border/70"
-                                                : "text-muted-foreground hover:text-foreground hover:bg-background/50 border border-transparent"
+                                                : "text-foreground/85 hover:text-foreground hover:bg-background/50 border border-transparent"
                                         )}
                                     >
-                                        {range.replace('Y', 'J')}
+                                        {formatRangeLabel(range)}
                                     </button>
                                 ))}
                             </div>
@@ -538,7 +605,7 @@ export function CurrencyChart({ inverse = false, onTransferToShareCalc }: Props)
                 ) : (
                     hasMounted && (
                         <ResponsiveContainer width="100%" height="100%" debounce={100} minWidth={1} minHeight={1}>
-                            <AreaChart data={historyData} margin={{ top: 10, right: 6, left: -20, bottom: 0 }}>
+                            <AreaChart data={historyData} margin={{ top: 10, right: 8, left: 4, bottom: 0 }}>
                                 <defs>
                                     <linearGradient id={inverse ? "colorRateInverse" : "colorRateDirect"} x1="0" y1="0" x2="0" y2="1">
                                         <stop offset="5%" stopColor="hsl(var(--primary))" stopOpacity={0.2} />
@@ -548,8 +615,8 @@ export function CurrencyChart({ inverse = false, onTransferToShareCalc }: Props)
                                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" opacity={0.5} />
                                 <XAxis
                                     dataKey="date"
-                                    interval={timeRange === '1W' ? 0 : 'preserveEnd'}
-                                    minTickGap={timeRange === '1W' ? 0 : 30}
+                                    interval="preserveEnd"
+                                    minTickGap={timeRange === '1W' ? 65 : timeRange === '1D' ? 45 : 35}
                                     tickLine={false}
                                     axisLine={false}
                                     tick={(props: any) => {
@@ -563,7 +630,7 @@ export function CurrencyChart({ inverse = false, onTransferToShareCalc }: Props)
                                                 y={y + 12}
                                                 textAnchor={anchor}
                                                 fill="currentColor"
-                                                opacity={0.6}
+                                                opacity={0.75}
                                                 fontSize={12}
                                             >
                                                 {formatXAxisDate(payload.value)}
@@ -573,8 +640,9 @@ export function CurrencyChart({ inverse = false, onTransferToShareCalc }: Props)
                                 />
                                 <YAxis
                                     domain={domain}
-                                    tick={{ fontSize: 12, fill: 'currentColor', opacity: 0.5 }}
-                                    tickFormatter={(val) => val.toFixed(2)}
+                                    width={56}
+                                    tick={{ fontSize: 12, fill: 'currentColor', opacity: 0.7 }}
+                                    tickFormatter={(val) => val.toFixed(timeRange === '1D' || timeRange === '1W' ? 4 : 3)}
                                     tickLine={false}
                                     axisLine={false}
                                 />
@@ -587,6 +655,10 @@ export function CurrencyChart({ inverse = false, onTransferToShareCalc }: Props)
                                         if (isNaN(d.getTime())) return date;
                                         const days = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
                                         const w = days[d.getDay()];
+                                        if (timeRange === '1D' || timeRange === '1W') {
+                                            const timeStr = d.toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' });
+                                            return `${w}, ${d.toLocaleDateString('de-DE')} · ${timeStr}`;
+                                        }
                                         return `${w}, ${d.toLocaleDateString('de-DE')}`;
                                     }}
                                     formatter={(value: number) => [value.toFixed(4), targetCurrency]}
@@ -606,6 +678,8 @@ export function CurrencyChart({ inverse = false, onTransferToShareCalc }: Props)
                     )
                 )}
             </div>
+                </>
+            )}
         </div>
     );
 }

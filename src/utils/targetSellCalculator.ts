@@ -1,5 +1,6 @@
 import { convertToCHF } from './currency';
 import { isSpotCryptoSymbol } from './market';
+import { isLikelyEtf } from './stockMetadata';
 
 export const TARGET_SELL_TRANSFER_KEY = 'finanz_rechner_target_sell_transfer';
 
@@ -26,6 +27,8 @@ export interface TargetSellTransferPayload {
     frequency?: 'annually' | 'semi-annually' | 'quarterly' | 'monthly';
     shares: number;
     buyPrice: number;
+    sellPrice?: number;
+    action?: 'buy' | 'buyMore' | 'sell' | 'partialSell';
     dividendPerShare: number; // Annual gross dividend per share in display currency
     taxRate: number; // Withholding tax % (e.g. 26.375, 15, 0)
     broker?: string;
@@ -58,23 +61,70 @@ export interface TargetSellSolution {
     netProfitCHF: number;
     actualReturnPct: number;
     coveredByDividendOnly: boolean;
+    buyEffectiveRateToCHF: number;
+    sellEffectiveRateToCHF: number;
+    fxImpactCHF: number;
+    breakEvenPrice: number;
 }
 
 export const getStampDutyPercentForAsset = (asset: {
     currency?: string;
     symbol?: string;
     isin?: string;
+    name?: string;
+    type?: string;
 } | null | undefined): number => {
     if (!asset) return 0.075;
     if (isSpotCryptoSymbol(asset.symbol || '')) return 0;
     const curr = (asset.currency || '').toUpperCase();
     const sym = (asset.symbol || '').toUpperCase();
     const isin = (asset.isin || '').toUpperCase();
-    const isUK = curr === 'GBP' || sym.endsWith('.L') || isin.startsWith('GB');
-    if (isUK) return 0.65;
+    const isEtf = asset.type?.toLowerCase() === 'etf' || isLikelyEtf({
+        symbol: asset.symbol || '',
+        name: asset.name || '',
+        type: (asset.type === 'etf' || asset.type === 'stock') ? asset.type : undefined,
+        isin: asset.isin
+    });
+    // UK Stamp Duty (0.50 % UK + 0.15 % CH = 0.65 %) gilt nur für echte UK-Aktien (ISIN GB...),
+    // NICHT für ETFs (z. B. irische UCITS-ETFs wie VWRA.L mit ISIN IE...)
+    const hasNonUkIsin = isin.length >= 2 && !isin.startsWith('GB');
+    const isUKShare = !isEtf && !hasNonUkIsin && (isin.startsWith('GB') || curr === 'GBP' || sym.endsWith('.L'));
+    if (isUKShare) return 0.65;
     if (curr !== 'CHF' && curr !== '') return 0.15;
     return 0.075;
 };
+
+function solvePriceForNetProceedsCHF(params: {
+    requiredNetProceedsCHF: number;
+    shares: number;
+    buyPrice: number;
+    currency: string;
+    rates: Record<string, number>;
+    fees: TargetSellFees;
+}): number {
+    const { requiredNetProceedsCHF, shares, buyPrice, currency, rates, fees } = params;
+    if (requiredNetProceedsCHF <= 0) return 0;
+    let lo = 0;
+    let hi = Math.max(buyPrice * 2, 10);
+    let guard = 0;
+    while (
+        calcTradeLegCHF({ side: 'sell', shares, price: hi, currency, rates, fees }).netCHF < requiredNetProceedsCHF &&
+        guard < 60
+    ) {
+        hi *= 2;
+        guard += 1;
+    }
+    for (let i = 0; i < 64; i++) {
+        const mid = (lo + hi) / 2;
+        const midNet = calcTradeLegCHF({ side: 'sell', shares, price: mid, currency, rates, fees }).netCHF;
+        if (midNet < requiredNetProceedsCHF) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    return hi;
+}
 
 export function calcTradeLegCHF(params: {
     side: 'buy' | 'sell';
@@ -83,20 +133,28 @@ export function calcTradeLegCHF(params: {
     currency: string;
     rates: Record<string, number>;
     fees: TargetSellFees;
+    fxRateOverride?: number;
 }): TradeLegCHFResult {
-    const { side, shares, price, currency, rates, fees } = params;
+    const { side, shares, price, currency, rates, fees, fxRateOverride } = params;
     const displayCurrency = currency === 'GBp' ? 'GBP' : (currency || 'CHF');
     const safeShares = Math.max(0, Number.isFinite(shares) ? shares : 0);
     const safePrice = Math.max(0, Number.isFinite(price) ? price : 0);
     const volumeNative = safeShares * safePrice;
 
-    const baseRateToCHF = displayCurrency === 'CHF' ? 1 : convertToCHF(1, displayCurrency, rates);
+    const hasFxOverride = displayCurrency !== 'CHF' && typeof fxRateOverride === 'number' && Number.isFinite(fxRateOverride) && fxRateOverride > 0;
+    const baseRateToCHF = displayCurrency === 'CHF'
+        ? 1
+        : hasFxOverride
+            ? fxRateOverride
+            : convertToCHF(1, displayCurrency, rates);
     const fxMarkup = Math.max(0, fees.fxMarkupPercent || 0) / 100;
     const effectiveRateToCHF = displayCurrency === 'CHF'
         ? 1
-        : side === 'buy'
-            ? baseRateToCHF * (1 + fxMarkup)
-            : baseRateToCHF * (1 - fxMarkup);
+        : hasFxOverride
+            ? fxRateOverride
+            : side === 'buy'
+                ? baseRateToCHF * (1 + fxMarkup)
+                : baseRateToCHF * (1 - fxMarkup);
 
     const volumeCHF = volumeNative * effectiveRateToCHF;
 
@@ -142,6 +200,7 @@ export function solveTargetSellPrice(params: {
     annualDividendCHFGross: number;
     includeDividend: boolean;
     dividendYears: number;
+    buyFxRate?: number;
 }): TargetSellSolution | null {
     const {
         shares,
@@ -153,7 +212,8 @@ export function solveTargetSellPrice(params: {
         annualDividendCHFNet,
         annualDividendCHFGross,
         includeDividend,
-        dividendYears
+        dividendYears,
+        buyFxRate
     } = params;
 
     if (!(shares > 0) || !(buyPrice > 0) || !Number.isFinite(targetReturnPct)) {
@@ -166,7 +226,8 @@ export function solveTargetSellPrice(params: {
         price: buyPrice,
         currency,
         rates,
-        fees
+        fees,
+        fxRateOverride: buyFxRate
     });
 
     const investTotalCHF = buyLeg.netCHF;
@@ -186,28 +247,24 @@ export function solveTargetSellPrice(params: {
         coveredByDividendOnly = true;
         targetSellPrice = 0;
     } else {
-        let lo = 0;
-        let hi = Math.max(buyPrice * 2, 10);
-        let guard = 0;
-        while (
-            calcTradeLegCHF({ side: 'sell', shares, price: hi, currency, rates, fees }).netCHF < requiredNetProceedsCHF &&
-            guard < 60
-        ) {
-            hi *= 2;
-            guard += 1;
-        }
-
-        for (let i = 0; i < 64; i++) {
-            const mid = (lo + hi) / 2;
-            const midNet = calcTradeLegCHF({ side: 'sell', shares, price: mid, currency, rates, fees }).netCHF;
-            if (midNet < requiredNetProceedsCHF) {
-                lo = mid;
-            } else {
-                hi = mid;
-            }
-        }
-        targetSellPrice = hi;
+        targetSellPrice = solvePriceForNetProceedsCHF({
+            requiredNetProceedsCHF,
+            shares,
+            buyPrice,
+            currency,
+            rates,
+            fees
+        });
     }
+
+    const breakEvenPrice = solvePriceForNetProceedsCHF({
+        requiredNetProceedsCHF: investTotalCHF - dividendsReceivedCHF,
+        shares,
+        buyPrice,
+        currency,
+        rates,
+        fees
+    });
 
     const sellLeg = calcTradeLegCHF({
         side: 'sell',
@@ -223,6 +280,7 @@ export function solveTargetSellPrice(params: {
     const netProfitCHF = totalEndValueCHF - investTotalCHF;
     const actualReturnPct = investTotalCHF > 0 ? (netProfitCHF / investTotalCHF) * 100 : 0;
     const priceGainPct = buyPrice > 0 ? ((targetSellPrice - buyPrice) / buyPrice) * 100 : 0;
+    const fxImpactCHF = buyLeg.volumeNative * (sellLeg.effectiveRateToCHF - buyLeg.effectiveRateToCHF);
 
     return {
         investTotalCHF,
@@ -239,7 +297,11 @@ export function solveTargetSellPrice(params: {
         totalEndValueCHF,
         netProfitCHF,
         actualReturnPct,
-        coveredByDividendOnly
+        coveredByDividendOnly,
+        buyEffectiveRateToCHF: buyLeg.effectiveRateToCHF,
+        sellEffectiveRateToCHF: sellLeg.effectiveRateToCHF,
+        fxImpactCHF,
+        breakEvenPrice
     };
 }
 
@@ -254,6 +316,7 @@ export function evaluateTargetSellAtPrice(params: {
     annualDividendCHFGross: number;
     includeDividend: boolean;
     dividendYears: number;
+    buyFxRate?: number;
 }): TargetSellSolution | null {
     const {
         shares,
@@ -265,7 +328,8 @@ export function evaluateTargetSellAtPrice(params: {
         annualDividendCHFNet,
         annualDividendCHFGross,
         includeDividend,
-        dividendYears
+        dividendYears,
+        buyFxRate
     } = params;
 
     if (!(shares > 0) || !(buyPrice > 0) || !(sellPrice > 0) || !Number.isFinite(sellPrice)) {
@@ -278,7 +342,8 @@ export function evaluateTargetSellAtPrice(params: {
         price: buyPrice,
         currency,
         rates,
-        fees
+        fees,
+        fxRateOverride: buyFxRate
     });
     const investTotalCHF = buyLeg.netCHF;
     if (!(investTotalCHF > 0)) return null;
@@ -296,11 +361,21 @@ export function evaluateTargetSellAtPrice(params: {
     const dividendsReceivedCHF = includeDividend ? Math.max(0, annualDividendCHFNet) * years : 0;
     const dividendsGrossCHF = includeDividend ? Math.max(0, annualDividendCHFGross) * years : 0;
 
+    const breakEvenPrice = solvePriceForNetProceedsCHF({
+        requiredNetProceedsCHF: investTotalCHF - dividendsReceivedCHF,
+        shares,
+        buyPrice,
+        currency,
+        rates,
+        fees
+    });
+
     const totalFeesCHF = buyLeg.feesCHF + sellLeg.feesCHF;
     const totalEndValueCHF = sellLeg.netCHF + dividendsReceivedCHF;
     const netProfitCHF = totalEndValueCHF - investTotalCHF;
     const actualReturnPct = investTotalCHF > 0 ? (netProfitCHF / investTotalCHF) * 100 : 0;
     const priceGainPct = buyPrice > 0 ? ((sellPrice - buyPrice) / buyPrice) * 100 : 0;
+    const fxImpactCHF = buyLeg.volumeNative * (sellLeg.effectiveRateToCHF - buyLeg.effectiveRateToCHF);
 
     return {
         investTotalCHF,
@@ -317,6 +392,10 @@ export function evaluateTargetSellAtPrice(params: {
         totalEndValueCHF,
         netProfitCHF,
         actualReturnPct,
-        coveredByDividendOnly: false
+        coveredByDividendOnly: false,
+        buyEffectiveRateToCHF: buyLeg.effectiveRateToCHF,
+        sellEffectiveRateToCHF: sellLeg.effectiveRateToCHF,
+        fxImpactCHF,
+        breakEvenPrice
     };
 }

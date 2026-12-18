@@ -9,11 +9,15 @@ import { CompoundInterestProjection } from '../components/CompoundInterestProjec
 import type { TargetSellTransferPayload } from '../utils/targetSellCalculator';
 import { ArrowLeftRight, Link2, Unlink2 } from 'lucide-react';
 
+export type CalcTradeAction = 'buy' | 'buyMore' | 'sell' | 'partialSell';
+
 export interface CalcPairSyncEvent {
     stockId: string;
     selectStock?: boolean;
+    action?: CalcTradeAction;
     shares?: number;
     price?: number;
+    sellPrice?: number;
     currency?: string;
     key: number;
 }
@@ -224,9 +228,6 @@ export function ExchangeRates() {
                     onEmitLinkedSelection={handleEmitLinkedSelection}
                 />
 
-                {/* Single Full-Width Free-Choice Exchange Rate Card */}
-                <CurrencyChart onTransferToShareCalc={handleTransferToShareCalc} />
-
                 {/* 3 Compact Calculators cleanly side-by-side */}
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 items-stretch">
                     <div
@@ -265,6 +266,9 @@ export function ExchangeRates() {
                         className="h-full"
                     />
                 </div>
+
+                {/* Single Full-Width Free-Choice Exchange Rate Card (collapsible, at bottom) */}
+                <CurrencyChart onTransferToShareCalc={handleTransferToShareCalc} />
             </div>
         </div>
     );

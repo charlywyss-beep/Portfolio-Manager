@@ -199,14 +199,14 @@ export function StockPickerSelect({
                     isOpen
                         ? "bg-white dark:bg-slate-900 border-primary ring-2 ring-primary/20"
                         : "bg-white hover:bg-slate-50 border-slate-300 hover:border-slate-400 dark:bg-slate-900/85 dark:hover:bg-slate-800/95 dark:border-slate-500/75 dark:hover:border-blue-400/70",
-                    selectedItem ? "text-foreground font-medium" : "text-muted-foreground"
+                    selectedItem ? "text-foreground font-medium" : "text-foreground/85"
                 )}
             >
                 <span className="truncate min-w-0 flex-1">
                     {selectedItem ? (
                         <span className="flex items-center gap-1.5 min-w-0">
                             <span className="truncate">{selectedItem.stock.name}</span>
-                            <span className="text-xs font-mono text-muted-foreground shrink-0">
+                            <span className="text-xs font-mono text-foreground/85 shrink-0">
                                 {selectedItem.stock.symbol}
                             </span>
                         </span>
@@ -223,8 +223,8 @@ export function StockPickerSelect({
                                 e.stopPropagation();
                                 onChange('');
                             }}
-                            title="Auswahl zurücksetzen"
-                            className="p-0.5 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+                            title="Titel entfernen & Felder leeren"
+                            className="p-0.5 rounded text-foreground/80 hover:text-foreground hover:bg-muted transition-colors"
                         >
                             <X className="size-3" />
                         </span>

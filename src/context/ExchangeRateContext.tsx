@@ -1,5 +1,5 @@
 // Exchange rates context for live currency conversion
-import { createContext, useContext, useState, useEffect, type ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
 import { fetchStockQuote } from '../services/yahoo-finance';
 
 interface ExchangeRates {
@@ -10,6 +10,7 @@ interface ExchangeRateContextType {
     rates: ExchangeRates;
     lastUpdated: Date | null;
     isLoading: boolean;
+    refreshRates: () => Promise<void>;
 }
 
 const ExchangeRateContext = createContext<ExchangeRateContextType | undefined>(undefined);
@@ -28,10 +29,9 @@ export function ExchangeRateProvider({ children }: { children: ReactNode }) {
     });
     const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
     const [isLoading, setIsLoading] = useState(true);
+    const isMountedRef = useRef(true);
 
-    useEffect(() => {
-        let isMounted = true;
-
+    const fetchRates = useCallback(async () => {
         const fetchLiveYahooFx = async (baseRates: ExchangeRates): Promise<ExchangeRates> => {
             const nextRates: ExchangeRates = { ...baseRates, CHF: 1.0 };
             const results = await Promise.allSettled(
@@ -64,55 +64,56 @@ export function ExchangeRateProvider({ children }: { children: ReactNode }) {
             return nextRates;
         };
 
-        const fetchRates = async () => {
-            let baseRates: ExchangeRates = { CHF: 1.0 };
-            try {
-                const response = await fetch(API_URL);
-                const data = await response.json();
-                if (data?.rates) {
-                    baseRates = {
-                        CHF: 1.0,
-                        ...data.rates,
-                    };
-                }
-            } catch (error) {
-                console.error('Failed to fetch base exchange rates:', error);
-            }
-
-            try {
-                const merged = await fetchLiveYahooFx(baseRates);
-                if (!isMounted) return;
-                setRates((prev) => ({
-                    ...prev,
-                    ...merged,
+        let baseRates: ExchangeRates = { CHF: 1.0 };
+        try {
+            const response = await fetch(API_URL);
+            const data = await response.json();
+            if (data?.rates) {
+                baseRates = {
                     CHF: 1.0,
-                }));
-                setLastUpdated(new Date());
-                setIsLoading(false);
-            } catch (error) {
-                console.error('Failed to fetch live Yahoo FX rates:', error);
-                if (!isMounted) return;
-                if (Object.keys(baseRates).length > 1) {
-                    setRates((prev) => ({ ...prev, ...baseRates, CHF: 1.0 }));
-                    setLastUpdated(new Date());
-                }
-                setIsLoading(false);
+                    ...data.rates,
+                };
             }
-        };
+        } catch (error) {
+            console.error('Failed to fetch base exchange rates:', error);
+        }
 
+        try {
+            const merged = await fetchLiveYahooFx(baseRates);
+            if (!isMountedRef.current) return;
+            setRates((prev) => ({
+                ...prev,
+                ...merged,
+                CHF: 1.0,
+            }));
+            setLastUpdated(new Date());
+            setIsLoading(false);
+        } catch (error) {
+            console.error('Failed to fetch live Yahoo FX rates:', error);
+            if (!isMountedRef.current) return;
+            if (Object.keys(baseRates).length > 1) {
+                setRates((prev) => ({ ...prev, ...baseRates, CHF: 1.0 }));
+                setLastUpdated(new Date());
+            }
+            setIsLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        isMountedRef.current = true;
         fetchRates();
 
         // Refresh live FX rates every 15 minutes
         const interval = setInterval(fetchRates, 15 * 60 * 1000);
 
         return () => {
-            isMounted = false;
+            isMountedRef.current = false;
             clearInterval(interval);
         };
-    }, []);
+    }, [fetchRates]);
 
     return (
-        <ExchangeRateContext.Provider value={{ rates, lastUpdated, isLoading }}>
+        <ExchangeRateContext.Provider value={{ rates, lastUpdated, isLoading, refreshRates: fetchRates }}>
             {children}
         </ExchangeRateContext.Provider>
     );
