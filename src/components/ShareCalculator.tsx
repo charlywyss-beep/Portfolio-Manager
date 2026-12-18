@@ -1492,42 +1492,42 @@ export function ShareCalculator({ className, transferredBudget, onTransferToTarg
             </div>
 
             {/* Gebühren- & Netto-Übersicht (identische Berechnung wie im Gewinn Rechner) */}
-            <div className="mt-3 bg-muted/30 rounded-xl p-3 border border-slate-300 dark:border-slate-700/80 space-y-1 text-xs tabular-nums">
-                <div className="flex items-center justify-between gap-2">
-                    <span className="text-foreground/90 whitespace-nowrap">
+            <div className="mt-3 bg-muted/30 rounded-xl p-3 border border-slate-300 dark:border-slate-700/80 space-y-1 text-xs tabular-nums min-w-0">
+                <div className="flex items-center justify-between gap-2 min-w-0">
+                    <span className="text-foreground/90 truncate min-w-0">
                         {isSellAction ? 'Brutto Erlös' : 'Kaufvolumen'}
                         {orderLegSummary && currency !== 'CHF' && (
-                            <span className="ml-1.5 font-mono text-foreground/75">
+                            <span className="ml-1.5 font-mono text-foreground/85">
                                 {formatChfNumber(orderLegSummary.volumeNative)} {currency}
                             </span>
                         )}
                     </span>
-                    <span className="font-mono font-semibold text-foreground whitespace-nowrap">
+                    <span className="font-mono font-semibold text-foreground whitespace-nowrap shrink-0">
                         {orderLegSummary ? `${formatChfNumber(orderLegSummary.volumeCHF)} CHF` : '—'}
                     </span>
                 </div>
                 <div
-                    className="flex items-center justify-between gap-2"
+                    className="flex items-center justify-between gap-2 min-w-0"
                     title={`${effectiveOrderBrokerLabel ? `${effectiveOrderBrokerLabel} · ` : ''}Courtage ${effectiveOrderFees.courtagePercent} % · Min. ${effectiveOrderFees.courtageMin} CHF · Stempel ${effectiveOrderFees.stampDutyPercent} % · Börse ${effectiveOrderFees.exchangeFee} CHF · FX-Marge ${effectiveOrderFees.fxMarkupPercent || 0} %`}
                 >
-                    <span className="text-foreground/90 whitespace-nowrap">
+                    <span className="text-foreground/90 truncate min-w-0">
                         {isSellAction ? 'Verkaufsgebühren' : 'Kaufgebühren'}
                         <span className="ml-1.5 font-mono text-foreground/85">
                             {formatFeeSummaryShort(effectiveOrderFees, effectiveOrderBrokerLabel, currency)}
                         </span>
                     </span>
-                    <span className="font-mono font-semibold text-rose-600 dark:text-rose-400 whitespace-nowrap">
+                    <span className="font-mono font-semibold text-rose-600 dark:text-rose-400 whitespace-nowrap shrink-0">
                         {orderLegSummary
                             ? `${isSellAction ? '-' : '+'}${formatChfNumber(orderLegSummary.feesCHF)} CHF`
                             : '—'}
                     </span>
                 </div>
-                <div className="flex items-center justify-between gap-2 pt-1.5 mt-1 border-t border-slate-300/70 dark:border-slate-700/70">
+                <div className="flex items-center justify-between gap-2 pt-1.5 mt-1 border-t border-slate-300/70 dark:border-slate-700/70 min-w-0">
                     <span className="font-semibold text-foreground whitespace-nowrap">
                         {isSellAction ? 'Netto Erlös' : 'Total inkl. Gebühren'}
                     </span>
                     <span className={cn(
-                        "font-mono font-bold whitespace-nowrap",
+                        "font-mono font-bold whitespace-nowrap shrink-0",
                         orderLegSummary
                             ? (isSellAction ? "text-emerald-600 dark:text-emerald-400" : "text-foreground")
                             : "text-foreground/90"

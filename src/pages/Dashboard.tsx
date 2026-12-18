@@ -134,29 +134,45 @@ export function Dashboard() {
     const [performancePeriod, setPerformancePeriod] = useState<string>('1D'); // Performance Period selection
     const [periodPerformance, setPeriodPerformance] = useState<Record<string, { gainCHF: number; gainPercent: number; startDate: string; stockGainCHF: number; stockGainPercent: number; etfGainCHF: number; etfGainPercent: number; cryptoGainCHF: number; cryptoGainPercent: number }>>({});
     const [isPeriodLoading, setIsPeriodLoading] = useState(false);
+    const periodRequestIdRef = useRef(0);
+    const periodCacheRef = useRef(periodPerformance);
+    periodCacheRef.current = periodPerformance;
+    const positionsRef = useRef(positions);
+    positionsRef.current = positions;
+    const convertToCHFRef = useRef(convertToCHF);
+    convertToCHFRef.current = convertToCHF;
 
     // Reset cached period performance when portfolio is refreshed
     useEffect(() => {
         if (lastGlobalRefresh) {
+            periodCacheRef.current = {};
             setPeriodPerformance({});
         }
     }, [lastGlobalRefresh]);
 
     useEffect(() => {
-        if (performancePeriod === '1D' || positions.length === 0) return;
+        if (performancePeriod === '1D' || positionsRef.current.length === 0) {
+            setIsPeriodLoading(false);
+            return;
+        }
 
-        // If already cached in state, don't refetch
-        if (periodPerformance[performancePeriod]) return;
+        // If already cached in state, show immediately without refetch
+        if (periodCacheRef.current[performancePeriod]) {
+            setIsPeriodLoading(false);
+            return;
+        }
 
-        let isCancelled = false;
+        const requestId = ++periodRequestIdRef.current;
+        const activePeriod = performancePeriod;
+        const snapshotPositions = positionsRef.current;
 
         async function computePeriodPerformance() {
             setIsPeriodLoading(true);
 
             try {
-                const rangeKey = performancePeriod as '1W' | '1M' | '6M' | '1Y';
+                const rangeKey = activePeriod as '1W' | '1M' | '6M' | '1Y';
                 const results = await Promise.all(
-                    positions.map(async (pos) => {
+                    snapshotPositions.map(async (pos) => {
                         const symbol = pos.stock?.symbol;
                         if (!symbol) {
                             return {
@@ -186,7 +202,7 @@ export function Dashboard() {
                     })
                 );
 
-                if (isCancelled) return;
+                if (periodRequestIdRef.current !== requestId) return;
 
                 let totalPastCHF = 0;
                 let totalCurrentCHF = 0;
@@ -197,14 +213,15 @@ export function Dashboard() {
                 let cryptoPastCHF = 0;
                 let cryptoCurrentCHF = 0;
                 let earliestDate: string | null = null;
+                const toCHF = convertToCHFRef.current;
 
                 for (const r of results) {
                     const currentPrice = r.pos.stock.currentPrice || r.baselinePrice;
                     const pastValNative = r.pos.shares * r.baselinePrice;
                     const currValNative = r.pos.shares * currentPrice;
 
-                    const pastValCHF = convertToCHF(pastValNative, r.pos.stock.currency);
-                    const currValCHF = convertToCHF(currValNative, r.pos.stock.currency);
+                    const pastValCHF = toCHF(pastValNative, r.pos.stock.currency);
+                    const currValCHF = toCHF(currValNative, r.pos.stock.currency);
 
                     totalPastCHF += pastValCHF;
                     totalCurrentCHF += currValCHF;
@@ -243,7 +260,7 @@ export function Dashboard() {
                     formattedStartDate = `seit ${new Date(earliestDate).toLocaleDateString('de-CH')}`;
                 } else {
                     const daysMap: Record<string, number> = { '1W': 7, '1M': 30, '6M': 180, '1Y': 365 };
-                    const days = daysMap[performancePeriod] || 7;
+                    const days = daysMap[activePeriod] || 7;
                     const d = new Date();
                     d.setDate(d.getDate() - days);
                     formattedStartDate = `seit ${d.toLocaleDateString('de-CH')}`;
@@ -251,7 +268,7 @@ export function Dashboard() {
 
                 setPeriodPerformance(prev => ({
                     ...prev,
-                    [performancePeriod]: {
+                    [activePeriod]: {
                         gainCHF,
                         gainPercent,
                         startDate: formattedStartDate,
@@ -266,18 +283,14 @@ export function Dashboard() {
             } catch (err) {
                 console.error('[Dashboard] Error computing period performance:', err);
             } finally {
-                if (!isCancelled) {
+                if (periodRequestIdRef.current === requestId) {
                     setIsPeriodLoading(false);
                 }
             }
         }
 
         computePeriodPerformance();
-
-        return () => {
-            isCancelled = true;
-        };
-    }, [performancePeriod, positions, convertToCHF, periodPerformance]);
+    }, [performancePeriod, positions.length, lastGlobalRefresh]);
 
 
 
@@ -784,7 +797,7 @@ export function Dashboard() {
                                             displayValue >= 0 ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400" : "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400"
                                         )}>
                                             {displayValue >= 0 ? <ArrowUpRight className="size-3 mr-1" /> : <ArrowDownRight className="size-3 mr-1" />}
-                                            {Math.abs(displayPercent).toFixed(2)}%
+                                            {Math.abs(displayPercent).toFixed(2)} %
                                         </span>
                                         <span className="text-xs text-muted-foreground">
                                             {displayLabel}

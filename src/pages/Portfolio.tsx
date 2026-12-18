@@ -354,7 +354,7 @@ export function Portfolio() {
                                     <option value="value">Wert · Hoch - Tief</option>
                                     <option value="performance">Performance · Beste %</option>
                                     <option value="dailyChange">Tagesveränderung · %</option>
-                                    <option value="gainLoss">Gewinn / Verlust · + / -</option>
+                                    <option value="gainLoss">Brutto + / - · Gewinn / Verlust</option>
                                     <option value="invest">Investiertes Kapital</option>
                                     <option value="price">Aktueller Kurs</option>
                                     <option value="buyPrice">Ø Kaufkurs</option>

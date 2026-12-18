@@ -455,15 +455,15 @@ export function InterestRateCalculator({
             const totalEarned = showPeriod ? annualEarned * effectiveHorizonYears : annualEarned;
             const isPositive = totalEarned >= 0;
             result = (
-                <div className="text-center space-y-1">
+                <div className="text-center min-[1380px]:max-[1759px]:text-right space-y-1 min-[1380px]:max-[1759px]:space-y-0.5">
                     <span className={cn(
-                        "text-2xl font-bold tracking-tight font-mono tabular-nums leading-tight block",
+                        "text-2xl min-[1380px]:max-[1759px]:text-xl font-bold tracking-tight font-mono tabular-nums leading-tight block whitespace-nowrap",
                         isPositive ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"
                     )}>
                         {isPositive ? '+' : ''}{formatNumber(totalEarned)} <span className="text-xs font-sans font-normal text-foreground/90">{currency}</span>
                     </span>
                     {showPeriod && effectiveHorizon !== '1' && (
-                        <span className="text-xs font-mono tabular-nums text-foreground/80 block">
+                        <span className="text-xs font-mono tabular-nums text-foreground/80 block whitespace-nowrap">
                             {formatNumber(annualEarned)} {currency} / Jahr
                         </span>
                     )}
@@ -511,7 +511,7 @@ export function InterestRateCalculator({
                 value: `fd:${fd.id}`,
                 label: fd.bankName,
                 sublabel: fd.currency,
-                meta: `${fd.interestRate.toFixed(2)}%`,
+                meta: `${fd.interestRate.toFixed(2)} %`,
                 group: 'Festgeld & Konten',
                 category: 'deposit'
             });
@@ -526,112 +526,114 @@ export function InterestRateCalculator({
     ];
 
     return (
-        <div className={cn("bg-card rounded-xl border border-slate-300 dark:border-slate-700/80 p-5 shadow-sm flex flex-col", className)}>
-            <div className="flex items-center justify-between gap-2 h-[42px] mb-3 shrink-0">
-                <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                    <div className="p-2 rounded-lg bg-primary/10 text-primary shrink-0">
-                        <Percent className="size-4" />
+        <div className={cn("bg-card rounded-xl border border-slate-300 dark:border-slate-700/80 p-5 min-[1380px]:max-[1759px]:px-4 min-[1380px]:max-[1759px]:py-3 shadow-sm flex flex-col", className)}>
+            <div className="flex flex-col min-[1380px]:max-[1759px]:flex-row min-[1380px]:max-[1759px]:items-center min-[1380px]:max-[1759px]:justify-between min-[1380px]:max-[1759px]:gap-3 min-[1380px]:max-[1759px]:mb-2.5 shrink-0">
+                <div className="flex items-center justify-between gap-2 h-[42px] mb-3 min-[1380px]:max-[1759px]:h-8 min-[1380px]:max-[1759px]:mb-0 shrink-0 min-[1380px]:max-[1759px]:contents">
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1 min-[1380px]:max-[1759px]:flex-none min-[1380px]:max-[1759px]:order-1">
+                        <div className="p-2 min-[1380px]:max-[1759px]:p-1.5 rounded-lg bg-primary/10 text-primary shrink-0">
+                            <Percent className="size-4" />
+                        </div>
+                        <div className="min-w-0">
+                            <h3 className="text-base font-semibold leading-tight truncate">Zinssatz Rechner</h3>
+                            <p className="text-xs text-foreground/85 truncate min-[1380px]:max-[1759px]:hidden">Zinssatz, Kapital & Ertrag</p>
+                        </div>
                     </div>
-                    <div className="min-w-0">
-                        <h3 className="text-base font-semibold leading-tight truncate">Zinssatz Rechner</h3>
-                        <p className="text-xs text-foreground/85 truncate">Zinssatz, Kapital & Ertrag</p>
+
+                    <div className="flex items-center gap-1.5 shrink-0 min-[1380px]:max-[1759px]:order-3">
+                        <div className="inline-flex bg-muted/50 rounded-lg p-0.5 gap-0.5">
+                            {([
+                                { id: 'rate', label: 'Zinssatz' },
+                                { id: 'capital', label: 'Kapital' },
+                                { id: 'income', label: 'Ertrag' }
+                            ] as { id: InterestMode; label: string }[]).map((m) => (
+                                <button
+                                    key={m.id}
+                                    type="button"
+                                    onClick={() => setMode(m.id)}
+                                    className={cn(
+                                        "h-7 inline-flex items-center justify-center leading-normal px-2 py-0 text-xs font-medium rounded-md transition-all whitespace-nowrap cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
+                                        mode === m.id
+                                            ? "bg-background text-foreground shadow-sm border border-border/70"
+                                            : "text-foreground/85 hover:text-foreground border border-transparent"
+                                    )}
+                                >
+                                    {m.label}
+                                </button>
+                            ))}
+                        </div>
+                        {onToggleLinked && (
+                            <button
+                                type="button"
+                                aria-pressed={isLinked}
+                                onClick={onToggleLinked}
+                                className={cn(
+                                    "h-7 w-7 inline-flex items-center justify-center rounded-lg border transition-colors cursor-pointer shrink-0",
+                                    isLinked
+                                        ? "bg-blue-100 dark:bg-blue-500/20 border-blue-500/60 dark:border-blue-400/70 text-blue-800 dark:text-blue-300"
+                                        : "border-slate-300 dark:border-slate-700/80 bg-card hover:bg-muted text-foreground/75 hover:text-foreground"
+                                )}
+                                title={isLinked ? 'Gekoppelt · Titel & Zeitraum synchron · Klick zum Trennen' : 'Getrennt · Klick zum Koppeln aller Rechner'}
+                                aria-label={isLinked ? 'Rechner gekoppelt' : 'Rechner getrennt'}
+                            >
+                                {isLinked ? <Link2 className="size-3.5" /> : <Unlink2 className="size-3.5" />}
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            disabled={!hasAnyValue || isRefreshing}
+                            onClick={handleClear}
+                            className={cn(
+                                "h-7 w-7 inline-flex items-center justify-center rounded-lg border transition-colors shrink-0",
+                                hasAnyValue
+                                    ? "border-slate-300 dark:border-slate-700/80 bg-card hover:bg-muted text-foreground/85 hover:text-foreground cursor-pointer"
+                                    : "border-slate-300/50 dark:border-slate-700/40 bg-muted/20 text-muted-foreground/40 cursor-not-allowed"
+                            )}
+                            title={selectedPreset
+                                ? 'Aktuellen Kurs, Wechselkurs und Werte aktualisieren · geladener Titel bleibt erhalten'
+                                : 'Eingaben leeren'}
+                            aria-label={selectedPreset ? 'Werte aktualisieren' : 'Eingaben leeren'}
+                        >
+                            <RotateCcw className={cn("size-3.5", isRefreshing && "animate-spin")} />
+                        </button>
                     </div>
                 </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
-                    <div className="inline-flex bg-muted/50 rounded-lg p-0.5 gap-0.5">
-                        {([
-                            { id: 'rate', label: 'Zinssatz' },
-                            { id: 'capital', label: 'Kapital' },
-                            { id: 'income', label: 'Ertrag' }
-                        ] as { id: InterestMode; label: string }[]).map((m) => (
+                {/* Optional Portfolio / Fixed Deposit Quick-Select (in wide strip inline in header) */}
+                <div className="flex items-center gap-1.5 h-8 mb-3 min-[1380px]:max-[1759px]:mb-0 min-[1380px]:max-[1759px]:flex-1 min-[1380px]:max-[1759px]:min-w-0 min-[1380px]:max-[1759px]:max-w-[460px] min-[1380px]:max-[1759px]:order-2 shrink-0">
+                    <CalculatorPresetSelect
+                        value={selectedPreset}
+                        onChange={handleSelectPreset}
+                        options={presetOptions}
+                        placeholder="Depot / Festgeld laden · optional"
+                        ariaLabel="Depot oder Festgeld laden"
+                        categoryFilters={categoryFilters}
+                    />
+                    <div className="inline-flex bg-muted/50 rounded-lg p-0.5 gap-0.5 shrink-0" title="Währung der Beträge, Umrechnung mit aktuellen Kursen">
+                        {DISPLAY_CURRENCIES.map(c => (
                             <button
-                                key={m.id}
+                                key={c}
                                 type="button"
-                                onClick={() => setMode(m.id)}
+                                onClick={() => handleSelectCurrency(c)}
                                 className={cn(
-                                    "h-7 inline-flex items-center justify-center leading-normal px-2 py-0 text-xs font-medium rounded-md transition-all whitespace-nowrap cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
-                                    mode === m.id
+                                    "h-7 inline-flex items-center justify-center leading-normal px-2 py-0 text-xs font-bold rounded-md transition-all whitespace-nowrap cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
+                                    currency === c
                                         ? "bg-background text-foreground shadow-sm border border-border/70"
                                         : "text-foreground/85 hover:text-foreground border border-transparent"
                                 )}
                             >
-                                {m.label}
+                                {c}
                             </button>
                         ))}
                     </div>
-                    {onToggleLinked && (
-                        <button
-                            type="button"
-                            aria-pressed={isLinked}
-                            onClick={onToggleLinked}
-                            className={cn(
-                                "h-7 w-7 inline-flex items-center justify-center rounded-lg border transition-colors cursor-pointer shrink-0",
-                                isLinked
-                                    ? "bg-blue-100 dark:bg-blue-500/20 border-blue-500/60 dark:border-blue-400/70 text-blue-800 dark:text-blue-300"
-                                    : "border-slate-300 dark:border-slate-700/80 bg-card hover:bg-muted text-foreground/75 hover:text-foreground"
-                            )}
-                            title={isLinked ? 'Gekoppelt · Titel & Zeitraum synchron · Klick zum Trennen' : 'Getrennt · Klick zum Koppeln aller Rechner'}
-                            aria-label={isLinked ? 'Rechner gekoppelt' : 'Rechner getrennt'}
-                        >
-                            {isLinked ? <Link2 className="size-3.5" /> : <Unlink2 className="size-3.5" />}
-                        </button>
-                    )}
-                    <button
-                        type="button"
-                        disabled={!hasAnyValue || isRefreshing}
-                        onClick={handleClear}
-                        className={cn(
-                            "h-7 w-7 inline-flex items-center justify-center rounded-lg border transition-colors shrink-0",
-                            hasAnyValue
-                                ? "border-slate-300 dark:border-slate-700/80 bg-card hover:bg-muted text-foreground/85 hover:text-foreground cursor-pointer"
-                                : "border-slate-300/50 dark:border-slate-700/40 bg-muted/20 text-muted-foreground/40 cursor-not-allowed"
-                        )}
-                        title={selectedPreset
-                            ? 'Aktuellen Kurs, Wechselkurs und Werte aktualisieren · geladener Titel bleibt erhalten'
-                            : 'Eingaben leeren'}
-                        aria-label={selectedPreset ? 'Werte aktualisieren' : 'Eingaben leeren'}
-                    >
-                        <RotateCcw className={cn("size-3.5", isRefreshing && "animate-spin")} />
-                    </button>
                 </div>
             </div>
 
-            {/* Optional Portfolio / Fixed Deposit Quick-Select */}
-            <div className="flex items-center gap-1.5 h-8 mb-3 shrink-0">
-                <CalculatorPresetSelect
-                    value={selectedPreset}
-                    onChange={handleSelectPreset}
-                    options={presetOptions}
-                    placeholder="Depot / Festgeld laden · optional"
-                    ariaLabel="Depot oder Festgeld laden"
-                    categoryFilters={categoryFilters}
-                />
-                <div className="inline-flex bg-muted/50 rounded-lg p-0.5 gap-0.5 shrink-0" title="Währung der Beträge, Umrechnung mit aktuellen Kursen">
-                    {DISPLAY_CURRENCIES.map(c => (
-                        <button
-                            key={c}
-                            type="button"
-                            onClick={() => handleSelectCurrency(c)}
-                            className={cn(
-                                "h-7 inline-flex items-center justify-center leading-normal px-2 py-0 text-xs font-bold rounded-md transition-all whitespace-nowrap cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
-                                currency === c
-                                    ? "bg-background text-foreground shadow-sm border border-border/70"
-                                    : "text-foreground/85 hover:text-foreground border border-transparent"
-                            )}
-                        >
-                            {c}
-                        </button>
-                    ))}
-                </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-stretch">
-                {/* Inputs */}
-                <div className="flex flex-col gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 min-[1380px]:max-[1759px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.45fr)] gap-3 items-stretch">
+                {/* Inputs (im 2-Spalten-Breitmodus als 2 Nebeneinander-Spalten links vom Ergebnis) */}
+                <div className="flex flex-col gap-3 min-[1380px]:max-[1759px]:contents">
                     {mode === 'rate' && (
                         <>
-                            <div className="bg-muted/30 rounded-xl p-3 border border-slate-300 dark:border-slate-700/80">
+                            <div className="bg-muted/30 rounded-xl p-3 min-[1380px]:max-[1759px]:py-2 border border-slate-300 dark:border-slate-700/80">
                                 <div className="h-5 mb-1.5 flex items-center justify-between gap-1">
                                     <label className="text-xs leading-5 font-medium text-foreground/90 truncate tracking-tight">Kapital · {currency}</label>
                                 </div>
@@ -659,7 +661,7 @@ export function InterestRateCalculator({
                                 </div>
                             </div>
 
-                            <div className="bg-muted/30 rounded-xl p-3 border border-slate-300 dark:border-slate-700/80">
+                            <div className="bg-muted/30 rounded-xl p-3 min-[1380px]:max-[1759px]:py-2 border border-slate-300 dark:border-slate-700/80">
                                 <div className="h-5 mb-1.5 flex items-center justify-between gap-1">
                                     <label className="text-xs leading-5 font-medium text-foreground/90 truncate tracking-tight">Zins-Ertrag · {currency}</label>
                                 </div>
@@ -691,7 +693,7 @@ export function InterestRateCalculator({
 
                     {mode === 'capital' && (
                         <>
-                            <div className="bg-muted/30 rounded-xl p-3 border border-slate-300 dark:border-slate-700/80">
+                            <div className="bg-muted/30 rounded-xl p-3 min-[1380px]:max-[1759px]:py-2 border border-slate-300 dark:border-slate-700/80">
                                 <div className="h-5 mb-1.5 flex items-center justify-between gap-1">
                                     <label className="text-xs leading-5 font-medium text-foreground/90 truncate tracking-tight">Gewünschter Zins-Ertrag · {currency}</label>
                                 </div>
@@ -719,7 +721,7 @@ export function InterestRateCalculator({
                                 </div>
                             </div>
 
-                            <div className="bg-muted/30 rounded-xl p-3 border border-slate-300 dark:border-slate-700/80">
+                            <div className="bg-muted/30 rounded-xl p-3 min-[1380px]:max-[1759px]:py-2 border border-slate-300 dark:border-slate-700/80">
                                 <div className="h-5 mb-1.5 flex items-center justify-between gap-1">
                                     <label className="text-xs leading-5 font-medium text-foreground/90 truncate tracking-tight">Zinssatz %</label>
                                 </div>
@@ -751,7 +753,7 @@ export function InterestRateCalculator({
 
                     {mode === 'income' && (
                         <>
-                            <div className="bg-muted/30 rounded-xl p-3 border border-slate-300 dark:border-slate-700/80">
+                            <div className="bg-muted/30 rounded-xl p-3 min-[1380px]:max-[1759px]:py-2 border border-slate-300 dark:border-slate-700/80">
                                 <div className="h-5 mb-1.5 flex items-center justify-between gap-1">
                                     <label className="text-xs leading-5 font-medium text-foreground/90 truncate tracking-tight">Kapital · {currency}</label>
                                 </div>
@@ -779,7 +781,7 @@ export function InterestRateCalculator({
                                 </div>
                             </div>
 
-                            <div className="bg-muted/30 rounded-xl p-3 border border-slate-300 dark:border-slate-700/80">
+                            <div className="bg-muted/30 rounded-xl p-3 min-[1380px]:max-[1759px]:py-2 border border-slate-300 dark:border-slate-700/80">
                                 <div className="h-5 mb-1.5 flex items-center justify-between gap-1">
                                     <label className="text-xs leading-5 font-medium text-foreground/90 truncate tracking-tight">Zinssatz %</label>
                                 </div>
@@ -811,44 +813,48 @@ export function InterestRateCalculator({
                 </div>
 
                 {/* Result Display */}
-                <div className="flex flex-col items-center justify-center p-4 bg-muted/15 rounded-xl h-full border border-slate-300 dark:border-slate-700/80">
-                    {isSelectedAccumulating && (
-                        <div
-                            className="h-6 px-2.5 py-0 mb-2 rounded-md border border-indigo-500/50 bg-indigo-100 dark:bg-indigo-500/15 text-indigo-900 dark:text-indigo-300 text-xs font-semibold inline-flex items-center justify-center leading-normal whitespace-nowrap"
-                            title="Thesaurierender ETF – Erträge werden intern im Kurs wiederangelegt statt ausgeschüttet · du kannst links aber jederzeit einen eigenen Wachstums-Zinssatz eintippen"
-                        >
-                            Thesaurierend · 0 % Ausschüttung
-                        </div>
-                    )}
-                    {interestHorizonOptions.length > 0 && (
-                        <div className="inline-flex flex-wrap items-center justify-center bg-muted/60 rounded-lg p-0.5 gap-0.5 mb-2.5">
-                            {interestHorizonOptions.map(opt => (
-                                <button
-                                    key={opt.id}
-                                    type="button"
-                                    onClick={() => handleSelectHorizon(opt.id)}
-                                    title={opt.title}
-                                    className={cn(
-                                        "h-6 inline-flex items-center justify-center leading-normal px-1.5 py-0 text-xs font-semibold rounded-md transition-all whitespace-nowrap cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
-                                        effectiveHorizon === opt.id
-                                            ? "bg-background text-emerald-600 dark:text-emerald-400 shadow-xs border border-emerald-500/40"
-                                            : "text-foreground/90 hover:text-foreground border border-transparent"
-                                    )}
-                                >
-                                    {opt.label}
-                                </button>
-                            ))}
-                        </div>
-                    )}
-                    <span className="text-xs font-medium text-foreground/90 mb-1">{resultLabel}</span>
-                    {result ? result : (
-                        <span className="text-2xl font-bold text-foreground/60 leading-tight">-</span>
-                    )}
+                <div className="flex flex-col items-center justify-center p-4 min-[1380px]:max-[1759px]:py-2 min-[1380px]:max-[1759px]:px-3.5 min-[1380px]:max-[1759px]:flex-row min-[1380px]:max-[1759px]:justify-between min-[1380px]:max-[1759px]:gap-3 bg-muted/15 rounded-xl h-full border border-slate-300 dark:border-slate-700/80">
+                    <div className="flex flex-col items-center min-[1380px]:max-[1759px]:items-start">
+                        {isSelectedAccumulating && (
+                            <div
+                                className="h-6 px-2.5 py-0 mb-2 min-[1380px]:max-[1759px]:mb-1 rounded-md border border-indigo-500/50 bg-indigo-100 dark:bg-indigo-500/15 text-indigo-900 dark:text-indigo-300 text-xs font-semibold inline-flex items-center justify-center leading-normal whitespace-nowrap"
+                                title="Thesaurierender ETF – Erträge werden intern im Kurs wiederangelegt statt ausgeschüttet · du kannst links aber jederzeit einen eigenen Wachstums-Zinssatz eintippen"
+                            >
+                                Thesaurierend · 0 % Ausschüttung
+                            </div>
+                        )}
+                        {interestHorizonOptions.length > 0 && (
+                            <div className="inline-flex flex-wrap items-center justify-center min-[1380px]:max-[1759px]:justify-start bg-muted/60 rounded-lg p-0.5 gap-0.5 mb-2 min-[1380px]:max-[1759px]:mb-1">
+                                {interestHorizonOptions.map(opt => (
+                                    <button
+                                        key={opt.id}
+                                        type="button"
+                                        onClick={() => handleSelectHorizon(opt.id)}
+                                        title={opt.title}
+                                        className={cn(
+                                            "h-6 inline-flex items-center justify-center leading-normal px-1.5 py-0 text-xs font-semibold rounded-md transition-all whitespace-nowrap cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
+                                            effectiveHorizon === opt.id
+                                                ? "bg-background text-emerald-600 dark:text-emerald-400 shadow-xs border border-emerald-500/40"
+                                                : "text-foreground/90 hover:text-foreground border border-transparent"
+                                        )}
+                                    >
+                                        {opt.label}
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+                        <span className="text-xs font-medium text-foreground/90 mb-1 min-[1380px]:max-[1759px]:mb-0">{resultLabel}</span>
+                    </div>
+                    <div className="min-[1380px]:max-[1759px]:text-right shrink-0">
+                        {result ? result : (
+                            <span className="text-2xl font-bold text-foreground/60 leading-tight">-</span>
+                        )}
+                    </div>
                 </div>
             </div>
 
-            {/* Hint */}
-            <div className="mt-auto pt-4">
+            {/* Hint (im kompakten Breitmodus ausgeblendet, damit alle 3 Kacheln auf einen Blick passen) */}
+            <div className="mt-auto pt-4 min-[1380px]:max-[1759px]:hidden">
                 <div className="min-h-[36px] flex items-center gap-2 px-3 py-1.5 bg-muted/20 rounded-lg border border-slate-300/60 dark:border-slate-700/60 text-xs text-foreground/90 leading-snug">
                     <span className="font-bold text-primary shrink-0">INFO:</span>
                     <p>{infoFormula}</p>

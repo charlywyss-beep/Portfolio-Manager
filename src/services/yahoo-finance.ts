@@ -424,8 +424,8 @@ export async function fetchHistoricalClose(
     }
 
     const rangeParamMap: Record<HistoricalRange, { period: string; interval: string }> = {
-        '1W': { period: '5d', interval: '15m' },
-        '1M': { period: '1mo', interval: '15m' },
+        '1W': { period: '5d', interval: '1d' },
+        '1M': { period: '1mo', interval: '1d' },
         '3M': { period: '3mo', interval: '1d' },
         '6M': { period: '6mo', interval: '1d' },
         '1Y': { period: '1y', interval: '1d' },
@@ -433,19 +433,29 @@ export async function fetchHistoricalClose(
         '5Y': { period: '5y', interval: '1wk' }
     };
 
-    const { period, interval } = rangeParamMap[range] || { period: '5d', interval: '15m' };
+    const { period, interval } = rangeParamMap[range] || { period: '5d', interval: '1d' };
+
+    const fetchWithTimeout = async (reqUrl: string, timeoutMs: number): Promise<Response> => {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
+        try {
+            return await fetch(reqUrl, { signal: controller.signal });
+        } finally {
+            clearTimeout(timer);
+        }
+    };
 
     try {
         const url = `/api/yahoo-finance?symbol=${encodeURIComponent(symbol)}&period=${period}&interval=${interval}&_=${Date.now()}`;
         let data: any = null;
 
         try {
-            const response = await fetch(url);
+            const response = await fetchWithTimeout(url, 6000);
             if (response.ok) {
                 data = await response.json();
             }
         } catch {
-            // Local proxy unavailable
+            // Local proxy unavailable or timed out
         }
 
         // Fallback proxy (e.g. for GitHub Pages / CORS):
@@ -453,7 +463,7 @@ export async function fetchHistoricalClose(
             try {
                 const targetUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=${period}&interval=${interval}&_=${Date.now()}`;
                 const proxyUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}`;
-                const fallbackRes = await fetch(proxyUrl);
+                const fallbackRes = await fetchWithTimeout(proxyUrl, 5000);
                 if (fallbackRes.ok) {
                     data = await fallbackRes.json();
                 }

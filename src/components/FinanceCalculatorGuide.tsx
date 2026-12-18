@@ -198,7 +198,7 @@ export function FinanceCalculatorGuide() {
                                 <strong>Zinseszins Rechner ganz oben:</strong> Simuliert langfristiges Vermögens- und Dividendenwachstum für einzelne Titel, Depot-Gruppen oder eine freie Multi-Auswahl inklusive Sparrate, Reinvestition, Rücksetzer-Szenario und einklappbarem Verlauf-Chart sowie Jahrestabelle.
                             </>,
                             <>
-                                <strong>Wechselkurs-Feld ganz unten:</strong> Lässt sich über die Kopfzeile oder den Button <Pill>Einklappen / Anzeigen</Pill> platzsparend zuklappen – der aktuelle Kurs bleibt auch eingeklappt sichtbar.
+                                <strong>Wechselkurs-Feld ganz unten · gekoppelt mit Kauf-FX:</strong> Lässt sich über die Kopfzeile oder <Pill>Einklappen / Anzeigen</Pill> zuklappen. Bei aktivem <Pill tone="blue">Gekoppelt</Pill> schaltet es beim Laden eines Fremdwährungs-Titels automatisch auf das passende Paar wie <Pill>EUR / CHF</Pill>, <Pill>USD / CHF</Pill> oder <Pill>GBP / CHF</Pill>, füllt den Einstand ein und zeigt direkt in der Kopfzeile – auch eingeklappt – den reinen Währungseffekt seit Kauf in Prozent und CHF sowie im Chart die gestrichelte Kauf-FX-Linie.
                             </>,
                             <>
                                 <strong>Präzise FX-Zeiträume & Übergabe:</strong> Der Chart unterstützt jetzt <Pill>1T</Pill> mit 5-Minuten-Intraday-Daten und <Pill>1W</Pill> mit stündlicher Auflösung sowie 4 Nachkommastellen auf der Y-Achse. Über <Pill tone="emerald">Als Kaufbudget ↑</Pill> übernimmst du den umgerechneten Betrag mit einem Klick direkt nach oben in den Aktien Rechner.

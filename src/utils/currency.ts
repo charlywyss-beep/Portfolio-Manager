@@ -1,4 +1,5 @@
 // Currency utilities with live exchange rates support
+import { useCallback, useMemo } from 'react';
 import { useExchangeRates } from '../context/ExchangeRateContext';
 
 // Static fallback rates (used only if API fails)
@@ -69,11 +70,24 @@ export function formatCurrency(amount: number, currency: string, showCHF: boolea
 export function useCurrencyFormatter() {
     const { rates } = useExchangeRates();
 
-    return {
-        formatCurrency: (amount: number, currency: string, showCHF: boolean = true) =>
+    const formatCurrencyCb = useCallback(
+        (amount: number, currency: string, showCHF: boolean = true) =>
             formatCurrency(amount, currency, showCHF, rates),
-        convertToCHF: (amount: number, fromCurrency: string) =>
+        [rates]
+    );
+
+    const convertToCHFCb = useCallback(
+        (amount: number, fromCurrency: string) =>
             convertToCHF(amount, fromCurrency, rates),
-        rates,
-    };
+        [rates]
+    );
+
+    return useMemo(
+        () => ({
+            formatCurrency: formatCurrencyCb,
+            convertToCHF: convertToCHFCb,
+            rates,
+        }),
+        [formatCurrencyCb, convertToCHFCb, rates]
+    );
 }

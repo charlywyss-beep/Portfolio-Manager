@@ -482,66 +482,102 @@ export function EditPositionModal({ isOpen, onClose, position, onUpdate, onDelet
                                 ))}
                             </div>
 
-                            {/* Summary / Average Row for Multiple Purchases */}
-                            {purchases.length > 1 && calculatedTotals.shares > 0 && (
-                                <div className="bg-primary/5 border border-primary/20 rounded-lg p-2.5 shadow-xs space-y-1.5 mt-2">
-                                    <div className="grid grid-cols-12 gap-3 items-center text-xs">
-                                        <div className="col-span-3 flex items-center gap-1.5 text-primary font-bold uppercase tracking-wider pl-1">
-                                            <Calculator className="size-3.5 shrink-0" />
-                                            <span>Ø Kaufpreis</span>
-                                        </div>
-                                        <div className="col-span-2 text-center font-mono font-bold text-foreground">
-                                            {calculatedTotals.shares.toLocaleString('de-CH')}
-                                            <span className="text-[10px] text-muted-foreground ml-1 font-normal">Stk</span>
-                                        </div>
-                                        <div className="col-span-3 text-center font-mono font-bold text-primary">
-                                            <div>
-                                                {inputInCHF && selectedCurrency !== 'CHF'
-                                                    ? (calculatedTotals.totalCHFCost / calculatedTotals.shares).toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-                                                    : calculatedAvgPriceUI.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                                <span className="text-[11px] text-muted-foreground ml-1 font-sans">
-                                                    {inputInCHF && selectedCurrency !== 'CHF' ? 'CHF' : (isGBX ? 'GBP' : selectedCurrency)}
-                                                </span>
+                            {/* Summary / Average Row for 1 or more Purchases */}
+                            {purchases.length >= 1 && calculatedTotals.shares > 0 && (() => {
+                                const hasForeignFx = selectedCurrency !== 'CHF' && liveFxRate > 0 && calculatedAvgFx > 0 && calculatedTotals.totalNativeCost > 0;
+                                const fxDiffPct = hasForeignFx ? ((liveFxRate - calculatedAvgFx) / calculatedAvgFx) * 100 : 0;
+                                const fxDiffCHF = hasForeignFx ? calculatedTotals.totalNativeCost * (liveFxRate - calculatedAvgFx) : 0;
+                                const isFxPos = fxDiffCHF >= 0;
+                                return (
+                                    <div className="bg-primary/5 border border-primary/25 rounded-lg p-3 shadow-xs space-y-2 mt-2">
+                                        <div className="grid grid-cols-12 gap-3 items-center text-xs">
+                                            <div className="col-span-3 flex items-center gap-1.5 text-primary font-bold uppercase tracking-wider pl-1">
+                                                <Calculator className="size-3.5 shrink-0" />
+                                                <span>{purchases.length > 1 ? 'Ø Kaufpreis' : 'Kaufpreis'}</span>
                                             </div>
-                                            {selectedCurrency !== 'CHF' && !inputInCHF && (
-                                                <div className="text-[10px] text-muted-foreground font-normal">
-                                                    ≈ {(calculatedTotals.totalCHFCost / calculatedTotals.shares).toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} CHF
-                                                </div>
-                                            )}
-                                        </div>
-                                        <div className="col-span-3 text-center font-mono text-xs text-muted-foreground">
-                                            {selectedCurrency === 'CHF' ? (
-                                                '1.0000'
-                                            ) : (
+                                            <div className="col-span-2 text-center font-mono font-bold text-foreground tabular-nums">
+                                                {calculatedTotals.shares.toLocaleString('de-CH')}
+                                                <span className="text-xs text-foreground/80 ml-1 font-sans font-normal">Stk.</span>
+                                            </div>
+                                            <div className="col-span-3 text-center font-mono font-bold text-primary tabular-nums">
                                                 <div>
-                                                    <span className="text-foreground font-semibold">{calculatedAvgFx.toFixed(4)}</span>
-                                                    <span className="text-[10px] text-muted-foreground ml-1">Ø Wechselkurs</span>
+                                                    {inputInCHF && selectedCurrency !== 'CHF'
+                                                        ? (calculatedTotals.totalCHFCost / calculatedTotals.shares).toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+                                                        : calculatedAvgPriceUI.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                    <span className="text-xs text-foreground/85 ml-1 font-sans">
+                                                        {inputInCHF && selectedCurrency !== 'CHF' ? 'CHF' : (isGBX ? 'GBP' : selectedCurrency)}
+                                                    </span>
                                                 </div>
-                                            )}
+                                                {selectedCurrency !== 'CHF' && !inputInCHF && (
+                                                    <div className="text-xs text-foreground/80 font-normal">
+                                                        ≈ {(calculatedTotals.totalCHFCost / calculatedTotals.shares).toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} CHF
+                                                    </div>
+                                                )}
+                                            </div>
+                                            <div className="col-span-3 text-center font-mono text-xs text-foreground/85 tabular-nums">
+                                                {selectedCurrency === 'CHF' ? (
+                                                    '1.0000'
+                                                ) : (
+                                                    <div>
+                                                        <span className="text-foreground font-semibold">{calculatedAvgFx.toFixed(4)}</span>
+                                                        <span className="text-xs text-foreground/80 ml-1 font-sans">
+                                                            {purchases.length > 1 ? 'Ø FX' : 'Kauf-FX'}
+                                                        </span>
+                                                    </div>
+                                                )}
+                                            </div>
+                                            <div className="col-span-1"></div>
                                         </div>
-                                        <div className="col-span-1"></div>
-                                    </div>
 
-                                    {/* Total Invested breakdown */}
-                                    <div className="grid grid-cols-12 gap-3 items-center pt-1.5 border-t border-border/40 text-[11px]">
-                                        <div className="col-span-3 pl-1 text-[10px] uppercase tracking-wider font-semibold text-muted-foreground">
-                                            Gesamtinvestition:
+                                        {/* Total Invested breakdown */}
+                                        <div className="grid grid-cols-12 gap-3 items-center pt-2 border-t border-slate-300/60 dark:border-slate-700/70 text-xs">
+                                            <div className="col-span-3 pl-1 uppercase tracking-wider font-semibold text-foreground/90">
+                                                Gesamtinvestition:
+                                            </div>
+                                            <div className="col-span-2 text-center text-foreground/85 font-medium">
+                                                {purchases.length} {purchases.length === 1 ? 'Kauf' : 'Käufe'}
+                                            </div>
+                                            <div className="col-span-3 text-center font-mono font-bold text-foreground tabular-nums whitespace-nowrap">
+                                                {calculatedTotals.totalNativeCost.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {isGBX ? 'GBP' : selectedCurrency}
+                                            </div>
+                                            <div className="col-span-3 text-center font-mono font-bold text-foreground tabular-nums whitespace-nowrap">
+                                                {selectedCurrency !== 'CHF' && (
+                                                    <span>{calculatedTotals.totalCHFCost.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} CHF</span>
+                                                )}
+                                            </div>
+                                            <div className="col-span-1"></div>
                                         </div>
-                                        <div className="col-span-2 text-center text-[10px] text-muted-foreground font-medium">
-                                            {purchases.length} Käufe
-                                        </div>
-                                        <div className="col-span-3 text-center font-mono font-bold text-foreground">
-                                            {calculatedTotals.totalNativeCost.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {isGBX ? 'GBP' : selectedCurrency}
-                                        </div>
-                                        <div className="col-span-3 text-center font-mono font-bold text-foreground">
-                                            {selectedCurrency !== 'CHF' && (
-                                                <span>{calculatedTotals.totalCHFCost.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} CHF</span>
-                                            )}
-                                        </div>
-                                        <div className="col-span-1"></div>
+
+                                        {/* Live FX Impact since purchase */}
+                                        {hasForeignFx && (
+                                            <div
+                                                className="grid grid-cols-12 gap-3 items-center pt-2 border-t border-slate-300/60 dark:border-slate-700/70 text-xs tabular-nums"
+                                                title={`Reiner Wechselkurs-Effekt vom Kauf-FX ${calculatedAvgFx.toFixed(4)} zum Live-Kurs ${liveFxRate.toFixed(4)} CHF / ${isGBX ? 'GBP' : selectedCurrency}`}
+                                            >
+                                                <div className="col-span-3 pl-1 uppercase tracking-wider font-semibold text-foreground/90">
+                                                    Währungseffekt:
+                                                </div>
+                                                <div className={cn(
+                                                    "col-span-2 text-center font-mono font-bold whitespace-nowrap",
+                                                    isFxPos ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"
+                                                )}>
+                                                    {fxDiffPct >= 0 ? '+' : ''}{fxDiffPct.toFixed(2)} %
+                                                </div>
+                                                <div className="col-span-3 text-center font-mono text-foreground/90 whitespace-nowrap">
+                                                    {calculatedAvgFx.toFixed(4)} → {liveFxRate.toFixed(4)}
+                                                </div>
+                                                <div className={cn(
+                                                    "col-span-3 text-center font-mono font-bold whitespace-nowrap",
+                                                    isFxPos ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"
+                                                )}>
+                                                    {isFxPos ? '+' : ''}{fxDiffCHF.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} CHF
+                                                </div>
+                                                <div className="col-span-1"></div>
+                                            </div>
+                                        )}
                                     </div>
-                                </div>
-                            )}
+                                );
+                            })()}
                                 </div>
                             </div>
 

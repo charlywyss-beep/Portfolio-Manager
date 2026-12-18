@@ -21,6 +21,17 @@ export interface HorizonSyncEvent {
     key: number;
 }
 
+export interface LinkedFxContext {
+    stockId: string;
+    stockName: string;
+    stockSymbol: string;
+    currency: CurrencyCode;
+    buyFxRate: number;
+    buyDateLabel?: string;
+    investNative: number;
+    shares: number;
+}
+
 export interface CalcPairSyncEvent {
     stockId: string;
     selectStock?: boolean;
@@ -72,6 +83,7 @@ export function ExchangeRates() {
     const [syncShareToGain, setSyncShareToGain] = useState<CalcPairSyncEvent | null>(null);
     const [linkedSelection, setLinkedSelection] = useState<LinkedSelectionEvent | null>(null);
     const [horizonSync, setHorizonSync] = useState<HorizonSyncEvent | null>(null);
+    const [linkedFxContext, setLinkedFxContext] = useState<LinkedFxContext | null>(null);
     const shareCalcRef = useRef<HTMLDivElement>(null);
     const gainCalcRef = useRef<HTMLDivElement>(null);
     const isRestoringScrollRef = useRef(false);
@@ -244,8 +256,8 @@ export function ExchangeRates() {
                     onEmitLinkedSelection={handleEmitLinkedSelection}
                 />
 
-                {/* 3 Compact Calculators cleanly side-by-side */}
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 items-stretch">
+                {/* 3 Compact Calculators cleanly side-by-side (always >= 528 px per card across 100 % – 200 % zoom) */}
+                <div className="grid grid-cols-1 min-[1380px]:grid-cols-2 min-[1760px]:grid-cols-3 gap-5 items-stretch">
                     <div
                         ref={gainCalcRef}
                         className={`flex flex-col h-full rounded-xl transition-shadow duration-500 ${highlightGainCalc ? 'ring-2 ring-primary/70 shadow-lg shadow-primary/20' : ''}`}
@@ -260,6 +272,7 @@ export function ExchangeRates() {
                             onEmitLinkedSelection={handleEmitLinkedSelection}
                             horizonSync={horizonSync}
                             onEmitHorizonSync={handleEmitHorizonSync}
+                            onEmitLinkedFxContext={setLinkedFxContext}
                             className="h-full"
                         />
                     </div>
@@ -286,12 +299,17 @@ export function ExchangeRates() {
                         onEmitLinkedSelection={handleEmitLinkedSelection}
                         horizonSync={horizonSync}
                         onEmitHorizonSync={handleEmitHorizonSync}
-                        className="h-full"
+                        className="h-full min-[1380px]:col-span-2 min-[1760px]:col-span-1"
                     />
                 </div>
 
                 {/* Single Full-Width Free-Choice Exchange Rate Card (collapsible, at bottom) */}
-                <CurrencyChart onTransferToShareCalc={handleTransferToShareCalc} />
+                <CurrencyChart
+                    onTransferToShareCalc={handleTransferToShareCalc}
+                    linkedFxContext={pairLinked ? linkedFxContext : null}
+                    isLinked={pairLinked}
+                    onToggleLinked={() => handleTogglePairLinked(!pairLinked)}
+                />
             </div>
         </div>
     );

@@ -490,7 +490,7 @@ export function PositionTable({
                                         mobileColIndex === 7 ? "table-cell" : "hidden md:table-cell"
                                     )}
                                 >
-                                    <div className="flex md:hidden items-center justify-between w-[110px] ml-auto h-12">
+                                    <div className="flex md:hidden items-center justify-between w-[132px] ml-auto h-12">
                                         <button
                                             type="button"
                                             onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.max(0, i - 1)); }}
@@ -500,7 +500,7 @@ export function PositionTable({
                                             <ChevronLeft className="size-4" />
                                         </button>
                                         <span className="whitespace-nowrap font-semibold text-center flex-1 px-0.5">
-                                            + / -
+                                            Brutto + / -
                                         </span>
                                         <button
                                             type="button"
@@ -513,10 +513,10 @@ export function PositionTable({
                                     </div>
                                     <span
                                         onClick={() => onSort?.('gainLoss')}
-                                        className="hidden md:inline-flex items-center justify-end gap-1 w-full cursor-pointer hover:text-foreground select-none transition-colors"
-                                        title="Nach Gewinn / Verlust sortieren"
+                                        className="hidden md:inline-flex items-center justify-end gap-1 w-full cursor-pointer hover:text-foreground select-none transition-colors whitespace-nowrap"
+                                        title="Buchgewinn / Buchverlust Brutto · Kurs & Währung ohne Gebühren und Dividenden · Klick zum Sortieren"
                                     >
-                                        <span>+ / -</span>
+                                        <span>Brutto + / -</span>
                                         {sortConfig?.key === 'gainLoss' && (
                                             <span className="text-primary font-bold">{sortConfig.direction === 'asc' ? '↑' : '↓'}</span>
                                         )}
