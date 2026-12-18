@@ -2675,7 +2675,7 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                                                         </button>
 
                                                         {isPurchasesMenuOpen && (
-                                                            <div className="absolute right-0 top-6 z-50 w-[290px] rounded-xl border border-slate-300 dark:border-slate-600 bg-card shadow-xl p-1.5 space-y-1 text-xs">
+                                                            <div className="absolute left-0 top-6 z-50 w-[290px] max-w-[calc(100vw-3rem)] rounded-xl border border-slate-300 dark:border-slate-600 bg-card shadow-xl p-1.5 space-y-1 text-xs">
                                                                 <div className="px-2 py-1 flex items-center justify-between border-b border-slate-300/70 dark:border-slate-700/80">
                                                                     <span className="font-semibold text-foreground">Einzelne Käufe laden</span>
                                                                     <span className="text-foreground/80 tabular-nums">{positionPurchases.length} {positionPurchases.length === 1 ? 'Kauf' : 'Käufe'}</span>
