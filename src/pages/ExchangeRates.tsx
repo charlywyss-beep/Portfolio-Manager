@@ -6,10 +6,20 @@ import { CurrencyGainCalculator } from '../components/CurrencyGainCalculator';
 import { ShareCalculator } from '../components/ShareCalculator';
 import { InterestRateCalculator } from '../components/InterestRateCalculator';
 import { CompoundInterestProjection } from '../components/CompoundInterestProjection';
+import { FinanceCalculatorGuide } from '../components/FinanceCalculatorGuide';
 import type { TargetSellTransferPayload } from '../utils/targetSellCalculator';
 import { ArrowLeftRight, Link2, Unlink2 } from 'lucide-react';
 
 export type CalcTradeAction = 'buy' | 'buyMore' | 'sell' | 'partialSell';
+export type SharedDividendHorizon = 'sinceBuy' | '1' | '2' | '3' | '4' | '5';
+
+export interface HorizonSyncEvent {
+    source: 'gain' | 'interest';
+    stockId?: string;
+    horizon: SharedDividendHorizon;
+    purchaseDate?: string | null;
+    key: number;
+}
 
 export interface CalcPairSyncEvent {
     stockId: string;
@@ -61,6 +71,7 @@ export function ExchangeRates() {
     const [syncGainToShare, setSyncGainToShare] = useState<CalcPairSyncEvent | null>(null);
     const [syncShareToGain, setSyncShareToGain] = useState<CalcPairSyncEvent | null>(null);
     const [linkedSelection, setLinkedSelection] = useState<LinkedSelectionEvent | null>(null);
+    const [horizonSync, setHorizonSync] = useState<HorizonSyncEvent | null>(null);
     const shareCalcRef = useRef<HTMLDivElement>(null);
     const gainCalcRef = useRef<HTMLDivElement>(null);
     const isRestoringScrollRef = useRef(false);
@@ -180,6 +191,10 @@ export function ExchangeRates() {
         setLinkedSelection({ ...evt, key: Date.now() + Math.random() });
     };
 
+    const handleEmitHorizonSync = (evt: Omit<HorizonSyncEvent, 'key'>) => {
+        setHorizonSync({ ...evt, key: Date.now() + Math.random() });
+    };
+
     return (
         <div className="p-4 md:p-6 space-y-6 bg-gradient-to-br from-background via-background to-muted/20 animate-in fade-in duration-500 overflow-x-clip iphone-landscape-page-root">
             {/* Sticky Header - Consistent Design */}
@@ -198,6 +213,7 @@ export function ExchangeRates() {
                                 </div>
                             </div>
                             <div className="flex items-center gap-2 iphone-landscape-portfolio-actions shrink-0">
+                                <FinanceCalculatorGuide />
                                 <button
                                     type="button"
                                     aria-pressed={pairLinked}
@@ -239,8 +255,11 @@ export function ExchangeRates() {
                             syncFromShare={syncShareToGain}
                             onSyncToShare={handleSyncFromGain}
                             isLinked={pairLinked}
+                            onToggleLinked={() => handleTogglePairLinked(!pairLinked)}
                             linkedSelection={linkedSelection}
                             onEmitLinkedSelection={handleEmitLinkedSelection}
+                            horizonSync={horizonSync}
+                            onEmitHorizonSync={handleEmitHorizonSync}
                             className="h-full"
                         />
                     </div>
@@ -254,6 +273,7 @@ export function ExchangeRates() {
                             syncFromGain={syncGainToShare}
                             onSyncToGain={handleSyncFromShare}
                             isLinked={pairLinked}
+                            onToggleLinked={() => handleTogglePairLinked(!pairLinked)}
                             linkedSelection={linkedSelection}
                             onEmitLinkedSelection={handleEmitLinkedSelection}
                             className="h-full"
@@ -261,8 +281,11 @@ export function ExchangeRates() {
                     </div>
                     <InterestRateCalculator
                         isLinked={pairLinked}
+                        onToggleLinked={() => handleTogglePairLinked(!pairLinked)}
                         linkedSelection={linkedSelection}
                         onEmitLinkedSelection={handleEmitLinkedSelection}
+                        horizonSync={horizonSync}
+                        onEmitHorizonSync={handleEmitHorizonSync}
                         className="h-full"
                     />
                 </div>

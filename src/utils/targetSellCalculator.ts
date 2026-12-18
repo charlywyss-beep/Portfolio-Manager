@@ -1,6 +1,7 @@
 import { convertToCHF } from './currency';
 import { isSpotCryptoSymbol } from './market';
 import { isLikelyEtf } from './stockMetadata';
+import { applyBrokerFeePreset, findBrokerFeePreset, type SimulatorFeesConfig } from './brokerFees';
 
 export const TARGET_SELL_TRANSFER_KEY = 'finanz_rechner_target_sell_transfer';
 
@@ -67,6 +68,18 @@ export interface TargetSellSolution {
     breakEvenPrice: number;
 }
 
+export const isForeignExchangeForAsset = (asset: {
+    currency?: string;
+    symbol?: string;
+} | null | undefined): boolean => {
+    if (!asset) return false;
+    const sym = (asset.symbol || '').toUpperCase().trim();
+    const curr = (asset.currency || '').toUpperCase().trim();
+    if (sym.endsWith('.SW') || sym.endsWith('.VX') || sym.endsWith('.S')) return false;
+    if (sym.includes('.')) return true;
+    return curr !== '' && curr !== 'CHF';
+};
+
 export const getStampDutyPercentForAsset = (asset: {
     currency?: string;
     symbol?: string;
@@ -90,8 +103,101 @@ export const getStampDutyPercentForAsset = (asset: {
     const hasNonUkIsin = isin.length >= 2 && !isin.startsWith('GB');
     const isUKShare = !isEtf && !hasNonUkIsin && (isin.startsWith('GB') || curr === 'GBP' || sym.endsWith('.L'));
     if (isUKShare) return 0.65;
+    // Schweizer Umsatzabgabe richtet sich nach dem Emittenten-Domizil (ISIN):
+    // CH / LI = 0.075 % Inland, alle anderen ISINs (z. B. IE..., LU..., US...) = 0.15 % Ausland (auch an der SIX in CHF)
+    if (isin.length >= 2) {
+        if (isin.startsWith('CH') || isin.startsWith('LI')) return 0.075;
+        return 0.15;
+    }
     if (curr !== 'CHF' && curr !== '') return 0.15;
     return 0.075;
+};
+
+export const resolveTargetFeesForAsset = (params: {
+    broker?: string | null;
+    asset?: {
+        currency?: string;
+        symbol?: string;
+        isin?: string;
+        name?: string;
+        type?: string;
+    } | null;
+    fallbackFees: SimulatorFeesConfig;
+    isCrypto?: boolean;
+}): { fees: TargetSellFees; brokerLabel: string } => {
+    const { broker, asset, fallbackFees } = params;
+    const isCrypto = params.isCrypto ?? (asset ? isSpotCryptoSymbol(asset.symbol || '') : false);
+    const defaultStampDuty = isCrypto ? 0 : getStampDutyPercentForAsset(asset);
+    const isForeignExchange = isForeignExchangeForAsset(asset);
+    const preset = findBrokerFeePreset(broker);
+
+    if (preset) {
+        const applied = applyBrokerFeePreset(preset.name, fallbackFees, {
+            isCrypto,
+            defaultStampDuty,
+            isForeignExchange
+        });
+        if (applied) {
+            return {
+                brokerLabel: preset.name,
+                fees: {
+                    courtagePercent: applied.courtagePercent,
+                    courtageMin: applied.courtageMin,
+                    stampDutyPercent: applied.stampDutyPercent,
+                    exchangeFee: applied.exchangeFee,
+                    fxMarkupPercent: applied.fxMarkupPercent || 0,
+                    feeCurrency: applied.feeCurrency || 'CHF'
+                }
+            };
+        }
+    }
+
+    if (isCrypto) {
+        return {
+            brokerLabel: (broker || '').trim() || 'Krypto',
+            fees: {
+                courtagePercent: 0.25,
+                courtageMin: 0,
+                stampDutyPercent: 0,
+                exchangeFee: 0,
+                fxMarkupPercent: 0,
+                feeCurrency: 'CHF'
+            }
+        };
+    }
+
+    return {
+        brokerLabel: (broker || '').trim(),
+        fees: {
+            courtagePercent: fallbackFees.courtagePercent,
+            courtageMin: fallbackFees.courtageMin,
+            stampDutyPercent: defaultStampDuty,
+            exchangeFee: fallbackFees.exchangeFee,
+            fxMarkupPercent: fallbackFees.fxMarkupPercent || 0,
+            feeCurrency: fallbackFees.feeCurrency || 'CHF'
+        }
+    };
+};
+
+export const formatFeeSummaryShort = (
+    fees: TargetSellFees,
+    brokerLabel?: string,
+    currency = 'CHF'
+): string => {
+    const feeCur = fees.feeCurrency === 'NATIVE' ? currency : 'CHF';
+    const parts: string[] = [];
+    if (brokerLabel) parts.push(brokerLabel);
+    if (fees.courtagePercent > 0) {
+        parts.push(`${fees.courtagePercent} %`);
+    } else if (fees.courtageMin > 0) {
+        parts.push(`Fix ${fees.courtageMin} ${feeCur}`);
+    } else if (fees.exchangeFee > 0) {
+        parts.push(`Fix ${fees.exchangeFee} ${feeCur}`);
+    }
+    if (fees.stampDutyPercent > 0) {
+        parts.push(`${fees.stampDutyPercent} %`);
+    }
+    return parts.join(' · ') || '0 CHF';
 };
 
 function solvePriceForNetProceedsCHF(params: {

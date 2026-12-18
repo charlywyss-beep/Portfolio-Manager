@@ -1,7 +1,7 @@
 
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Calculator, X, RotateCcw, ArrowRight, ArrowLeft, Coins, BookOpen, Check, ChevronDown, Pencil, Layers } from 'lucide-react';
+import { Calculator, X, RotateCcw, ArrowRight, ArrowLeft, Coins, BookOpen, Check, ChevronDown, Pencil, Layers, Link2, Unlink2 } from 'lucide-react';
 import { cn } from '../utils';
 import { usePortfolio } from '../context/PortfolioContext';
 import { useExchangeRates } from '../context/ExchangeRateContext';
@@ -13,6 +13,8 @@ import { isSpotCryptoSymbol } from '../utils/market';
 import {
     TARGET_SELL_TRANSFER_KEY,
     getStampDutyPercentForAsset,
+    resolveTargetFeesForAsset,
+    formatFeeSummaryShort,
     solveTargetSellPrice,
     evaluateTargetSellAtPrice,
     type TargetSellFees,
@@ -22,7 +24,7 @@ import { StockPickerSelect, buildStockPickerItems } from './StockPickerSelect';
 import { EditPositionModal } from './EditPositionModal';
 import { getStockLimits } from '../pages/DividendCalculator';
 import type { Purchase } from '../types';
-import type { LinkedSelectionEvent, CalcPairSyncEvent, CalcTradeAction } from '../pages/ExchangeRates';
+import type { LinkedSelectionEvent, CalcPairSyncEvent, CalcTradeAction, HorizonSyncEvent, SharedDividendHorizon } from '../pages/ExchangeRates';
 
 interface CurrencyGainCalculatorProps {
     className?: string;
@@ -33,12 +35,15 @@ interface CurrencyGainCalculatorProps {
     syncFromShare?: CalcPairSyncEvent | null;
     onSyncToShare?: (evt: Omit<CalcPairSyncEvent, 'key'>) => void;
     isLinked?: boolean;
+    onToggleLinked?: () => void;
     linkedSelection?: LinkedSelectionEvent | null;
     onEmitLinkedSelection?: (evt: Omit<LinkedSelectionEvent, 'key'>) => void;
+    horizonSync?: HorizonSyncEvent | null;
+    onEmitHorizonSync?: (evt: Omit<HorizonSyncEvent, 'key'>) => void;
 }
 
 type CalculatorMode = 'rate' | 'value' | 'target';
-type DividendHorizon = 'sinceBuy' | '1' | '2' | '3' | '5' | '10';
+type DividendHorizon = 'sinceBuy' | '1' | '2' | '3' | '4' | '5' | '10';
 
 const GAIN_CALC_STORAGE_KEY = 'finanz_rechner_gain_calc';
 
@@ -83,11 +88,12 @@ const formatDateOffset = (days: number): string => {
     return `${y}-${m}-${day}`;
 };
 
-const VALID_HORIZONS: DividendHorizon[] = ['sinceBuy', '1', '2', '3', '5', '10'];
+const VALID_HORIZONS: DividendHorizon[] = ['sinceBuy', '1', '2', '3', '4', '5', '10'];
 const TARGET_HORIZONS: { id: DividendHorizon; label: string; title: string }[] = [
     { id: '1', label: '1J', title: '1 Jahr Netto-Dividende einrechnen' },
     { id: '2', label: '2J', title: '2 Jahre Netto-Dividende einrechnen' },
     { id: '3', label: '3J', title: '3 Jahre Netto-Dividende einrechnen' },
+    { id: '4', label: '4J', title: '4 Jahre Netto-Dividende einrechnen' },
     { id: '5', label: '5J', title: '5 Jahre Netto-Dividende einrechnen' }
 ];
 const TARGET_RETURN_PRESETS = ['15', '20', '25', '30'];
@@ -192,7 +198,7 @@ const formatUltimoDate = (): string => {
     return `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, '0')}-${String(target.getDate()).padStart(2, '0')}`;
 };
 
-export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFromShare, onSyncToShare, isLinked = true, linkedSelection, onEmitLinkedSelection }: CurrencyGainCalculatorProps) {
+export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFromShare, onSyncToShare, isLinked = true, onToggleLinked, linkedSelection, onEmitLinkedSelection, horizonSync, onEmitHorizonSync }: CurrencyGainCalculatorProps) {
     const navigate = useNavigate();
     const { positions, stocks, watchlists, simulatorState, updateSimulatorState, addOrderBookEntry, updatePosition, deletePosition, updateStock } = usePortfolio();
     const { rates, refreshRates } = useExchangeRates();
@@ -415,6 +421,24 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
             }
         }
     }, [syncFromShare?.key]);
+
+    // Synchronisierter Dividenden-Horizont (Seit Kauf / 1J–5J) vom Zinssatz Rechner
+    useEffect(() => {
+        if (!horizonSync || !isLinked || horizonSync.source === 'gain') return;
+        setDividendHorizon(horizonSync.horizon);
+    }, [horizonSync?.key]);
+
+    const handleSelectHorizon = (next: DividendHorizon) => {
+        setDividendHorizon(next);
+        if (isLinked && onEmitHorizonSync && next !== '10') {
+            onEmitHorizonSync({
+                source: 'gain',
+                stockId: selectedEntry?.stock.id || selectedWatchStock?.id,
+                horizon: next as SharedDividendHorizon,
+                purchaseDate: activePurchase?.date || null
+            });
+        }
+    };
 
     // Gemeinsamer Titel-Sync von den anderen gekoppelten Rechnern
     useEffect(() => {
@@ -690,13 +714,20 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
         return divPerShare * effectiveRateShares;
     }, [selectedEntry, mode, amount, effectiveRateShares, rates]);
 
-    // Weighted holding duration in years (if purchase date(s) exist)
+    // Weighted holding duration in years (exact tranche date if a single Kauf is selected, otherwise weighted position average)
     const holdingYears = useMemo(() => {
         if (!selectedEntry) return null;
-        const { position } = selectedEntry;
         const nowMs = Date.now();
         const MS_PER_YEAR = 365.25 * 24 * 60 * 60 * 1000;
 
+        if (activePurchase?.date) {
+            const ts = new Date(activePurchase.date).getTime();
+            if (Number.isFinite(ts)) {
+                return Math.max(0, (nowMs - ts) / MS_PER_YEAR);
+            }
+        }
+
+        const { position } = selectedEntry;
         if (position.purchases && position.purchases.length > 0) {
             let weightedSum = 0;
             let totalShares = 0;
@@ -721,22 +752,31 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
         }
 
         return null;
-    }, [selectedEntry]);
+    }, [selectedEntry, activePurchase]);
 
-    // Effective fees for Zielkurs mode: transferred Kauf / Verkauf fees or current simulator fees
-    const effectiveTargetFees: TargetSellFees = useMemo(() => {
-        if (targetFees) return targetFees;
+    // Effective fees for Zielkurs mode: transferred Kauf / Verkauf fees or automatic broker tariff of loaded position
+    const resolvedTargetFeeInfo = useMemo(() => {
+        const resolvedBroker = (selectedEntry?.position.broker || targetBroker || simulatorState.simBroker || '').trim();
+        if (targetFees) {
+            return { fees: targetFees, brokerLabel: resolvedBroker };
+        }
         const activeAsset = selectedEntry?.stock || selectedWatchStock || targetCustomMeta;
-        const baseFees = simulatorState.fees;
-        return {
-            courtagePercent: baseFees.courtagePercent,
-            courtageMin: baseFees.courtageMin,
-            stampDutyPercent: activeAsset ? getStampDutyPercentForAsset(activeAsset) : baseFees.stampDutyPercent,
-            exchangeFee: baseFees.exchangeFee,
-            fxMarkupPercent: baseFees.fxMarkupPercent || 0,
-            feeCurrency: baseFees.feeCurrency || 'CHF'
-        };
-    }, [targetFees, selectedEntry, selectedWatchStock, targetCustomMeta, simulatorState.fees]);
+        return resolveTargetFeesForAsset({
+            broker: resolvedBroker,
+            asset: activeAsset
+                ? {
+                    currency: 'rawCurrency' in activeAsset ? activeAsset.rawCurrency : activeAsset.currency,
+                    symbol: activeAsset.symbol,
+                    isin: activeAsset.isin,
+                    name: activeAsset.name,
+                    type: activeAsset.type
+                }
+                : null,
+            fallbackFees: simulatorState.fees
+        });
+    }, [targetFees, selectedEntry, selectedWatchStock, targetCustomMeta, targetBroker, simulatorState.simBroker, simulatorState.fees]);
+    const effectiveTargetFees: TargetSellFees = resolvedTargetFeeInfo.fees;
+    const effectiveTargetBrokerLabel: string = resolvedTargetFeeInfo.brokerLabel;
 
     const effectiveTargetDivPerShare = useMemo(() => {
         if (targetDividendPerShare > 0) return targetDividendPerShare;
@@ -766,14 +806,25 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
         [targetAnnualDivCHFGross, effectiveTargetTaxRate]
     );
 
-    const hasHoldingYears = holdingYears !== null && holdingYears >= 0.05;
+    const hasHoldingYears = holdingYears !== null && holdingYears >= (1 / 365.25);
+    const canUseSinceBuy = hasHoldingYears && !(mode === 'target' && selectedEntry && targetPlanAction === 'buyMore');
     const hasDividend = mode === 'target'
         ? effectiveTargetDivPerShare > 0
         : (selectedEntry !== null && annualDividendTotal > 0);
     const activeDividendMode = includeDividend && hasDividend;
 
+    const holdingDurationShort = useMemo(() => {
+        const yrs = holdingYears ?? 0;
+        const days = Math.max(1, Math.round(yrs * 365.25));
+        if (days < 90) return `${days} T.`;
+        if (yrs < 1) return `${(yrs * 12).toFixed(1)} Mt.`;
+        return `${yrs.toFixed(1)} J`;
+    }, [holdingYears]);
+
     const effectiveHorizon: DividendHorizon = mode === 'target'
-        ? (['1', '2', '3', '5'].includes(dividendHorizon) ? dividendHorizon : '1')
+        ? (dividendHorizon === 'sinceBuy' && canUseSinceBuy
+            ? 'sinceBuy'
+            : (['1', '2', '3', '4', '5'].includes(dividendHorizon) ? dividendHorizon : '1'))
         : (dividendHorizon === 'sinceBuy' && !hasHoldingYears ? '1' : dividendHorizon);
 
     const effectiveDividendYears = useMemo(() => {
@@ -785,19 +836,31 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
 
     const horizonShortLabel = useMemo(() => {
         if (effectiveHorizon === 'sinceBuy') {
-            return `Seit Kauf · ${(holdingYears ?? 0).toFixed(1)} J`;
+            return `Seit Kauf · ${holdingDurationShort}`;
         }
         return `${effectiveHorizon} J`;
-    }, [effectiveHorizon, holdingYears]);
+    }, [effectiveHorizon, holdingDurationShort]);
 
     const horizonOptions = useMemo(() => {
-        if (mode === 'target') return TARGET_HORIZONS;
+        if (mode === 'target') {
+            if (canUseSinceBuy && holdingYears !== null) {
+                return [
+                    {
+                        id: 'sinceBuy' as const,
+                        label: 'Seit Kauf',
+                        title: `Anteilige Netto-Dividende seit Kauf${activePurchase ? ` am ${activePurchase.dateLabel}` : ''} · ca. ${holdingDurationShort}`
+                    },
+                    ...TARGET_HORIZONS
+                ];
+            }
+            return TARGET_HORIZONS;
+        }
         const items: { id: DividendHorizon; label: string; title: string }[] = [];
         if (hasHoldingYears && holdingYears !== null) {
             items.push({
                 id: 'sinceBuy',
                 label: 'Kauf',
-                title: `Seit Kauf · ca. ${holdingYears.toFixed(1)} Jahre`
+                title: `Seit Kauf · ca. ${holdingDurationShort}`
             });
         }
         items.push({ id: '1', label: '1J', title: '1 Jahr Dividende' });
@@ -808,7 +871,7 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
         items.push({ id: '5', label: '5J', title: '5 Jahre Dividenden hochrechnen' });
         items.push({ id: '10', label: '10J', title: '10 Jahre Dividenden hochrechnen' });
         return items;
-    }, [mode, hasHoldingYears, holdingYears]);
+    }, [mode, canUseSinceBuy, hasHoldingYears, holdingYears, holdingDurationShort, activePurchase]);
 
     const projectedDividend = activeDividendMode
         ? annualDividendTotal * effectiveDividendYears
@@ -1147,6 +1210,22 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
         const lotFx = activeTargetCurrency !== 'CHF' && Number.isFinite(lot.fxRate) && lot.fxRate > 0
             ? lot.fxRate
             : undefined;
+        const lotTs = lot.date ? new Date(lot.date).getTime() : NaN;
+        const lotYears = Number.isFinite(lotTs)
+            ? Math.max(0, (Date.now() - lotTs) / (365.25 * 24 * 60 * 60 * 1000))
+            : 0;
+        const nextDivYears = lotYears >= (1 / 365.25) ? lotYears : effectiveDividendYears;
+        if (lotYears >= (1 / 365.25)) {
+            setDividendHorizon('sinceBuy');
+            if (isLinked && onEmitHorizonSync) {
+                onEmitHorizonSync({
+                    source: 'gain',
+                    stockId: selectedEntry.stock.id,
+                    horizon: 'sinceBuy',
+                    purchaseDate: lot.date || null
+                });
+            }
+        }
         if (sellPriceForEval > 0) {
             setCustomTargetSellPrice(formatPriceInput(sellPriceForEval));
             const divNative = effectiveTargetDivPerShare > 0 ? lot.shares * effectiveTargetDivPerShare : 0;
@@ -1162,7 +1241,7 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                 annualDividendCHFNet: divNet,
                 annualDividendCHFGross: divGross,
                 includeDividend: activeDividendMode,
-                dividendYears: effectiveDividendYears,
+                dividendYears: nextDivYears,
                 buyFxRate: lotFx
             });
             if (evalRes) {
@@ -1660,12 +1739,18 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                         {showDivSplit && (
                             <div
                                 className="flex items-center justify-between gap-2"
-                                title={effectiveTargetTaxRate > 0
-                                    ? `Netto nach ${effectiveTargetTaxRate} % QSt · Brutto ${formatNumber(targetSolution.dividendsGrossCHF)} CHF`
-                                    : `Dividende über ${effectiveDividendYears} Jahre`}
+                                title={effectiveHorizon === 'sinceBuy'
+                                    ? `Anteilige Netto-Dividende seit Kauf${activePurchase ? ` am ${activePurchase.dateLabel}` : ''} · ca. ${holdingDurationShort}${effectiveTargetTaxRate > 0 ? ` · nach ${effectiveTargetTaxRate} % QSt` : ''} · Brutto ${formatNumber(targetSolution.dividendsGrossCHF)} CHF`
+                                    : effectiveTargetTaxRate > 0
+                                        ? `Netto nach ${effectiveTargetTaxRate} % QSt · Brutto ${formatNumber(targetSolution.dividendsGrossCHF)} CHF`
+                                        : `Dividende über ${effectiveDividendYears} Jahre`}
                             >
                                 <span className="text-foreground/90 whitespace-nowrap">
-                                    {effectiveTargetTaxRate > 0 ? `Div. Netto · ${effectiveDividendYears} J` : `Dividende · ${effectiveDividendYears} J`}
+                                    {effectiveHorizon === 'sinceBuy'
+                                        ? `Div. seit Kauf · ${holdingDurationShort}`
+                                        : effectiveTargetTaxRate > 0
+                                            ? `Div. Netto · ${effectiveDividendYears} J`
+                                            : `Dividende · ${effectiveDividendYears} J`}
                                 </span>
                                 <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
                                     +{formatNumber(targetSolution.dividendsReceivedCHF)} CHF
@@ -2153,6 +2238,23 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                             Verkaufsziel
                         </button>
                     </div>
+                    {onToggleLinked && (
+                        <button
+                            type="button"
+                            aria-pressed={isLinked}
+                            onClick={onToggleLinked}
+                            className={cn(
+                                "h-7 w-7 inline-flex items-center justify-center rounded-lg border transition-colors cursor-pointer shrink-0",
+                                isLinked
+                                    ? "bg-blue-100 dark:bg-blue-500/20 border-blue-500/60 dark:border-blue-400/70 text-blue-800 dark:text-blue-300"
+                                    : "border-slate-300 dark:border-slate-700/80 bg-card hover:bg-muted text-foreground/75 hover:text-foreground"
+                            )}
+                            title={isLinked ? 'Gekoppelt · Titel, Aktionen & Zeitraum synchron · Klick zum Trennen' : 'Getrennt · Klick zum Koppeln aller Rechner'}
+                            aria-label={isLinked ? 'Rechner gekoppelt' : 'Rechner getrennt'}
+                        >
+                            {isLinked ? <Link2 className="size-3.5" /> : <Unlink2 className="size-3.5" />}
+                        </button>
+                    )}
                     <button
                         type="button"
                         disabled={!hasAnyValue || isRefreshing}
@@ -2873,13 +2975,11 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                                     </div>
                                     <div
                                         className="flex items-center justify-between gap-2"
-                                        title={`Courtage ${effectiveTargetFees.courtagePercent} % · Min. ${effectiveTargetFees.courtageMin} ${effectiveTargetFees.feeCurrency === 'NATIVE' ? activeTargetCurrency : 'CHF'} · Stempel ${effectiveTargetFees.stampDutyPercent} % · Börse ${effectiveTargetFees.exchangeFee} · FX-Marge ${effectiveTargetFees.fxMarkupPercent || 0} %`}
+                                        title={`${effectiveTargetBrokerLabel ? `${effectiveTargetBrokerLabel} · ` : ''}Courtage ${effectiveTargetFees.courtagePercent} % · Min. ${effectiveTargetFees.courtageMin} ${effectiveTargetFees.feeCurrency === 'NATIVE' ? activeTargetCurrency : 'CHF'} · Stempel ${effectiveTargetFees.stampDutyPercent} % · Börse ${effectiveTargetFees.exchangeFee} · FX-Marge ${effectiveTargetFees.fxMarkupPercent || 0} %`}
                                     >
                                         <span className="text-foreground/90 whitespace-nowrap">Gebühren</span>
                                         <span className="font-mono text-foreground/90 whitespace-nowrap">
-                                            {effectiveTargetFees.courtagePercent > 0
-                                                ? `Min. ${effectiveTargetFees.courtageMin} ${effectiveTargetFees.feeCurrency === 'NATIVE' ? activeTargetCurrency : 'CHF'} · ${effectiveTargetFees.stampDutyPercent} %`
-                                                : `Fix ${effectiveTargetFees.courtageMin} ${effectiveTargetFees.feeCurrency === 'NATIVE' ? activeTargetCurrency : 'CHF'} · ${effectiveTargetFees.stampDutyPercent} %`}
+                                            {formatFeeSummaryShort(effectiveTargetFees, effectiveTargetBrokerLabel, activeTargetCurrency)}
                                         </span>
                                     </div>
                                 </div>
@@ -2945,10 +3045,10 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                                 <button
                                     key={opt.id}
                                     type="button"
-                                    onClick={() => setDividendHorizon(opt.id)}
+                                    onClick={() => handleSelectHorizon(opt.id)}
                                     title={opt.title}
                                     className={cn(
-                                        "h-6 inline-flex items-center justify-center leading-normal px-2 py-0 text-xs font-semibold rounded-md transition-all whitespace-nowrap cursor-pointer",
+                                        "h-6 inline-flex items-center justify-center leading-normal px-2 py-0 text-xs font-semibold rounded-md transition-all whitespace-nowrap cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
                                         effectiveHorizon === opt.id
                                             ? "bg-background text-emerald-600 dark:text-emerald-400 shadow-xs border border-emerald-500/40"
                                             : "text-foreground/90 hover:text-foreground border border-transparent"

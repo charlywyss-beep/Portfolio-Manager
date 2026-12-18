@@ -1,14 +1,14 @@
 
 import { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { PieChart, X, RotateCcw, ArrowRight, ArrowLeft, BookOpen, Check } from 'lucide-react';
+import { PieChart, X, RotateCcw, ArrowRight, ArrowLeft, BookOpen, Check, Link2, Unlink2 } from 'lucide-react';
 import { cn } from '../utils';
 import { usePortfolio } from '../context/PortfolioContext';
 import { useExchangeRates } from '../context/ExchangeRateContext';
 import { StockPickerSelect, buildStockPickerItems, type StockPickerItem } from './StockPickerSelect';
 import { getStockLimits } from '../pages/DividendCalculator';
 import { getWithholdingTaxRate } from '../utils/tax';
-import { calcTradeLegCHF, getStampDutyPercentForAsset, type TargetSellFees, type TargetSellTransferPayload } from '../utils/targetSellCalculator';
+import { calcTradeLegCHF, getStampDutyPercentForAsset, resolveTargetFeesForAsset, formatFeeSummaryShort, type TargetSellFees, type TargetSellTransferPayload } from '../utils/targetSellCalculator';
 import { calculateOrderFeesCHF } from '../utils/brokerFees';
 import { isSpotCryptoSymbol } from '../utils/market';
 import { fetchStockQuotes, fetchStockQuote } from '../services/yahoo-finance';
@@ -111,6 +111,7 @@ interface ShareCalculatorProps {
     syncFromGain?: CalcPairSyncEvent | null;
     onSyncToGain?: (evt: Omit<CalcPairSyncEvent, 'key'>) => void;
     isLinked?: boolean;
+    onToggleLinked?: () => void;
     linkedSelection?: LinkedSelectionEvent | null;
     onEmitLinkedSelection?: (evt: Omit<LinkedSelectionEvent, 'key'>) => void;
 }
@@ -143,7 +144,7 @@ const formatUltimoDate = (): string => {
     return `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, '0')}-${String(target.getDate()).padStart(2, '0')}`;
 };
 
-export function ShareCalculator({ className, transferredBudget, onTransferToTargetCalc, syncFromGain, onSyncToGain, isLinked = true, linkedSelection, onEmitLinkedSelection }: ShareCalculatorProps) {
+export function ShareCalculator({ className, transferredBudget, onTransferToTargetCalc, syncFromGain, onSyncToGain, isLinked = true, onToggleLinked, linkedSelection, onEmitLinkedSelection }: ShareCalculatorProps) {
     const navigate = useNavigate();
     const { stocks, positions, watchlists, simulatorState, updateSimulatorState, addOrderBookEntry, updateStock } = usePortfolio();
     const { rates, refreshRates } = useExchangeRates();
@@ -821,35 +822,27 @@ export function ShareCalculator({ className, transferredBudget, onTransferToTarg
 
     const canTransferToBuySim = shares !== null && shares > 0 && !isNaN(priceNum) && priceNum > 0;
 
-    const effectiveOrderFees: TargetSellFees = useMemo(() => {
+    const resolvedOrderFeeInfo = useMemo(() => {
         const activeAsset = selectedStock || selectedQuickAsset || null;
         const isCrypto = activeAsset ? isSpotCryptoSymbol(activeAsset.symbol) : fractionalMode;
-        if (isCrypto) {
-            return {
-                courtagePercent: 0.25,
-                courtageMin: 0,
-                stampDutyPercent: 0,
-                exchangeFee: 0,
-                fxMarkupPercent: 0,
-                feeCurrency: 'CHF'
-            };
-        }
-        const baseFees = simulatorState.fees;
-        return {
-            courtagePercent: baseFees.courtagePercent,
-            courtageMin: baseFees.courtageMin,
-            stampDutyPercent: getStampDutyPercentForAsset({
-                currency,
-                symbol: activeAsset?.symbol,
-                isin: selectedStock?.isin,
-                name: activeAsset?.name,
-                type: selectedStock?.type
-            }),
-            exchangeFee: baseFees.exchangeFee,
-            fxMarkupPercent: baseFees.fxMarkupPercent || 0,
-            feeCurrency: baseFees.feeCurrency || 'CHF'
-        };
-    }, [selectedStock, selectedQuickAsset, fractionalMode, simulatorState.fees, currency]);
+        const resolvedBroker = (ownedPosition?.broker || simulatorState.simBroker || '').trim();
+        return resolveTargetFeesForAsset({
+            broker: resolvedBroker,
+            asset: activeAsset
+                ? {
+                    currency: selectedStock?.currency || currency,
+                    symbol: activeAsset.symbol,
+                    isin: selectedStock?.isin,
+                    name: activeAsset.name,
+                    type: selectedStock?.type
+                }
+                : { currency },
+            fallbackFees: simulatorState.fees,
+            isCrypto
+        });
+    }, [selectedStock, selectedQuickAsset, fractionalMode, ownedPosition, simulatorState.simBroker, simulatorState.fees, currency]);
+    const effectiveOrderFees: TargetSellFees = resolvedOrderFeeInfo.fees;
+    const effectiveOrderBrokerLabel: string = resolvedOrderFeeInfo.brokerLabel;
 
     const orderLegSummary = useMemo(() => {
         if (shares === null || !(shares > 0) || !Number.isFinite(priceNum) || !(priceNum > 0)) return null;
@@ -953,16 +946,6 @@ export function ShareCalculator({ className, transferredBudget, onTransferToTarg
         }
         const activeAsset = selectedStock || selectedQuickAsset || null;
         const isCrypto = activeAsset ? isSpotCryptoSymbol(activeAsset.symbol) : fractionalMode;
-        const stampDuty = isCrypto
-            ? 0
-            : getStampDutyPercentForAsset({
-                currency,
-                symbol: activeAsset?.symbol,
-                isin: selectedStock?.isin,
-                name: activeAsset?.name,
-                type: selectedStock?.type
-            });
-        const baseFees = simulatorState.fees;
         const buyPriceForTransfer = isSellAction && ownedPos && selectedStock
             ? normalizeStockPrice(ownedPos.buyPriceAvg, selectedStock.currency)
             : Number(priceNum.toFixed(4));
@@ -985,16 +968,7 @@ export function ShareCalculator({ className, transferredBudget, onTransferToTarg
             dividendPerShare: divPerShare,
             taxRate: selectedStock ? getWithholdingTaxRate(selectedStock) : 0,
             broker: ownedPos?.broker || simulatorState.simBroker || '',
-            fees: isCrypto
-                ? { courtagePercent: 0.25, courtageMin: 0, stampDutyPercent: 0, exchangeFee: 0, fxMarkupPercent: 0, feeCurrency: 'CHF' }
-                : {
-                    courtagePercent: baseFees.courtagePercent,
-                    courtageMin: baseFees.courtageMin,
-                    stampDutyPercent: stampDuty,
-                    exchangeFee: baseFees.exchangeFee,
-                    fxMarkupPercent: baseFees.fxMarkupPercent || 0,
-                    feeCurrency: baseFees.feeCurrency || 'CHF'
-                }
+            fees: effectiveOrderFees
         };
         onTransferToTargetCalc(payload);
     };
@@ -1121,6 +1095,24 @@ export function ShareCalculator({ className, transferredBudget, onTransferToTarg
                                 </button>
                             ))}
                         </div>
+                    )}
+                    {onToggleLinked && (
+                        <button
+                            type="button"
+                            aria-pressed={isLinked}
+                            onClick={onToggleLinked}
+                            className={cn(
+                                "h-7 px-2 py-0 inline-flex items-center justify-center leading-normal gap-1 rounded-lg border text-xs font-semibold transition-colors cursor-pointer shrink-0 whitespace-nowrap",
+                                isLinked
+                                    ? "bg-blue-100 dark:bg-blue-500/20 border-blue-500/60 dark:border-blue-400/70 text-blue-800 dark:text-blue-300"
+                                    : "border-slate-300 dark:border-slate-700/80 bg-card hover:bg-muted text-foreground/80 hover:text-foreground"
+                            )}
+                            title={isLinked ? 'Gekoppelt · Titel & Aktionen synchron · Klick zum Trennen' : 'Getrennt · Klick zum Koppeln aller Rechner'}
+                            aria-label={isLinked ? 'Rechner gekoppelt' : 'Rechner getrennt'}
+                        >
+                            {isLinked ? <Link2 className="size-3.5 shrink-0" /> : <Unlink2 className="size-3.5 shrink-0" />}
+                            <span className="hidden sm:inline">{isLinked ? 'Gekoppelt' : 'Getrennt'}</span>
+                        </button>
                     )}
                     <button
                         type="button"
@@ -1516,12 +1508,12 @@ export function ShareCalculator({ className, transferredBudget, onTransferToTarg
                 </div>
                 <div
                     className="flex items-center justify-between gap-2"
-                    title={`Courtage ${effectiveOrderFees.courtagePercent} % · Min. ${effectiveOrderFees.courtageMin} CHF · Stempel ${effectiveOrderFees.stampDutyPercent} %`}
+                    title={`${effectiveOrderBrokerLabel ? `${effectiveOrderBrokerLabel} · ` : ''}Courtage ${effectiveOrderFees.courtagePercent} % · Min. ${effectiveOrderFees.courtageMin} CHF · Stempel ${effectiveOrderFees.stampDutyPercent} % · Börse ${effectiveOrderFees.exchangeFee} CHF · FX-Marge ${effectiveOrderFees.fxMarkupPercent || 0} %`}
                 >
                     <span className="text-foreground/90 whitespace-nowrap">
                         {isSellAction ? 'Verkaufsgebühren' : 'Kaufgebühren'}
                         <span className="ml-1.5 font-mono text-foreground/85">
-                            Min. {effectiveOrderFees.courtageMin} CHF · {effectiveOrderFees.stampDutyPercent} %
+                            {formatFeeSummaryShort(effectiveOrderFees, effectiveOrderBrokerLabel, currency)}
                         </span>
                     </span>
                     <span className="font-mono font-semibold text-rose-600 dark:text-rose-400 whitespace-nowrap">
