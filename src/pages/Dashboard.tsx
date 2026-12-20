@@ -22,7 +22,7 @@ import { PerformanceDetailsModal } from '../components/PerformanceDetailsModal';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { Logo } from '../components/Logo';
 import { PieChart as PieChartIcon } from 'lucide-react';
-import { fetchHistoricalClose } from '../services/yahoo-finance';
+import { fetchHistoricalClose, fetchMultipleHistoricalCloses } from '../services/yahoo-finance';
 import { estimateMarketState, isAnyStockMarketActiveToday, isSpotCryptoSymbol } from '../utils/market';
 import { isLikelyEtf } from '../utils/stockMetadata';
 import { getWithholdingTaxRate } from '../utils/tax';
@@ -132,7 +132,38 @@ export function Dashboard() {
     const [watchlistTimeframe, setWatchlistTimeframe] = useState<number>(90); // Default 90 days
     const [upcomingTimeframe, setUpcomingTimeframe] = useState<number>(90); // Default 90 days
     const [performancePeriod, setPerformancePeriod] = useState<string>('1D'); // Performance Period selection
-    const [periodPerformance, setPeriodPerformance] = useState<Record<string, { gainCHF: number; gainPercent: number; startDate: string; stockGainCHF: number; stockGainPercent: number; etfGainCHF: number; etfGainPercent: number; cryptoGainCHF: number; cryptoGainPercent: number }>>({});
+    const [includePeriodDividends, setIncludePeriodDividends] = useState<boolean>(() => {
+        try {
+            const stored = localStorage.getItem('pm_dashboard_perf_incl_div');
+            return stored === null ? true : stored === 'true';
+        } catch {
+            return true;
+        }
+    });
+    const toggleIncludePeriodDividends = () => {
+        setIncludePeriodDividends(prev => {
+            const next = !prev;
+            try { localStorage.setItem('pm_dashboard_perf_incl_div', String(next)); } catch { /* ignore */ }
+            return next;
+        });
+    };
+    const [periodPerformance, setPeriodPerformance] = useState<Record<string, {
+        gainCHF: number;
+        gainPercent: number;
+        totalPastCHF: number;
+        totalDivCHF: number;
+        startDate: string;
+        stockGainCHF: number;
+        stockGainPercent: number;
+        stockPastCHF: number;
+        stockDivCHF: number;
+        etfGainCHF: number;
+        etfGainPercent: number;
+        etfPastCHF: number;
+        etfDivCHF: number;
+        cryptoGainCHF: number;
+        cryptoGainPercent: number;
+    }>>({});
     const [isPeriodLoading, setIsPeriodLoading] = useState(false);
     const periodRequestIdRef = useRef(0);
     const periodCacheRef = useRef(periodPerformance);
@@ -141,6 +172,20 @@ export function Dashboard() {
     positionsRef.current = positions;
     const convertToCHFRef = useRef(convertToCHF);
     convertToCHFRef.current = convertToCHF;
+
+    // Background pre-warm of 1Y historical baselines (populates 1W / 1M / 6M / 1Y in 1 single pass)
+    const hasPrewarmedHistoricalRef = useRef(false);
+    useEffect(() => {
+        if (hasPrewarmedHistoricalRef.current || positions.length === 0) return;
+        const symbols = positions.map(p => p.stock?.symbol).filter((s): s is string => Boolean(s));
+        if (symbols.length === 0) return;
+        const timer = setTimeout(() => {
+            if (hasPrewarmedHistoricalRef.current) return;
+            hasPrewarmedHistoricalRef.current = true;
+            fetchMultipleHistoricalCloses(symbols, '1Y').catch(() => { /* silent background pre-warm */ });
+        }, 700);
+        return () => clearTimeout(timer);
+    }, [positions.length]);
 
     // Reset cached period performance when portfolio is refreshed
     useEffect(() => {
@@ -212,8 +257,25 @@ export function Dashboard() {
                 let etfCurrentCHF = 0;
                 let cryptoPastCHF = 0;
                 let cryptoCurrentCHF = 0;
+                let stockDivCHF = 0;
+                let etfDivCHF = 0;
                 let earliestDate: string | null = null;
                 const toCHF = convertToCHFRef.current;
+                const nowMs = Date.now();
+                const daysMap: Record<string, number> = { '1W': 7, '1M': 30, '6M': 180, '1Y': 365 };
+                const fallbackPeriodStartMs = nowMs - (daysMap[activePeriod] || 7) * 86_400_000;
+                const getDivFreqFactor = (freq?: string) => {
+                    switch (freq?.toLowerCase()) {
+                        case 'monthly':
+                        case 'monatlich': return 12;
+                        case 'quarterly':
+                        case 'quartalsweise':
+                        case 'im quartal': return 4;
+                        case 'semi-annually':
+                        case 'halbjährlich': return 2;
+                        default: return 1;
+                    }
+                };
 
                 for (const r of results) {
                     const currentPrice = r.pos.stock.currentPrice || r.baselinePrice;
@@ -239,6 +301,34 @@ export function Dashboard() {
                         stockCurrentCHF += currValCHF;
                     }
 
+                    // Anteilige Netto-Dividende im Zeitraum (nur ausschüttende Aktien / ETFs, ab effektivem Kaufdatum)
+                    if (!isCrypto && r.pos.stock.distributionPolicy !== 'accumulating') {
+                        let divNativeAnnual = 0;
+                        if (r.pos.stock.dividendAmount) {
+                            divNativeAnnual = r.pos.stock.dividendAmount * r.pos.shares * getDivFreqFactor(r.pos.stock.dividendFrequency);
+                        } else if (r.pos.stock.dividendYield) {
+                            divNativeAnnual = currValNative * (r.pos.stock.dividendYield / 100);
+                        }
+                        if (divNativeAnnual > 0) {
+                            const divCurr = r.pos.stock.dividendCurrency || r.pos.stock.currency;
+                            const grossAnnualCHF = toCHF(divNativeAnnual, divCurr);
+                            const taxRate = getWithholdingTaxRate(r.pos.stock);
+                            const netAnnualCHF = grossAnnualCHF * (1 - taxRate / 100);
+
+                            const periodStartMs = r.startDate ? new Date(r.startDate).getTime() : fallbackPeriodStartMs;
+                            const buyMs = r.pos.buyDate ? new Date(r.pos.buyDate).getTime() : NaN;
+                            const effectiveStartMs = Number.isFinite(buyMs) && buyMs > periodStartMs ? buyMs : periodStartMs;
+                            const heldDays = Math.max(0, (nowMs - effectiveStartMs) / 86_400_000);
+                            const periodNetDivCHF = netAnnualCHF * (heldDays / 365.25);
+
+                            if (isEtf) {
+                                etfDivCHF += periodNetDivCHF;
+                            } else {
+                                stockDivCHF += periodNetDivCHF;
+                            }
+                        }
+                    }
+
                     if (r.startDate) {
                         if (!earliestDate || new Date(r.startDate) < new Date(earliestDate)) {
                             earliestDate = r.startDate;
@@ -246,6 +336,7 @@ export function Dashboard() {
                     }
                 }
 
+                const totalDivCHF = stockDivCHF + etfDivCHF;
                 const gainCHF = totalCurrentCHF - totalPastCHF;
                 const gainPercent = totalPastCHF > 0 ? (gainCHF / totalPastCHF) * 100 : 0;
                 const stockGainCHF = stockCurrentCHF - stockPastCHF;
@@ -259,7 +350,6 @@ export function Dashboard() {
                 if (earliestDate) {
                     formattedStartDate = `seit ${new Date(earliestDate).toLocaleDateString('de-CH')}`;
                 } else {
-                    const daysMap: Record<string, number> = { '1W': 7, '1M': 30, '6M': 180, '1Y': 365 };
                     const days = daysMap[activePeriod] || 7;
                     const d = new Date();
                     d.setDate(d.getDate() - days);
@@ -271,11 +361,17 @@ export function Dashboard() {
                     [activePeriod]: {
                         gainCHF,
                         gainPercent,
+                        totalPastCHF,
+                        totalDivCHF,
                         startDate: formattedStartDate,
                         stockGainCHF,
                         stockGainPercent,
+                        stockPastCHF,
+                        stockDivCHF,
                         etfGainCHF,
                         etfGainPercent,
+                        etfPastCHF,
+                        etfDivCHF,
                         cryptoGainCHF,
                         cryptoGainPercent
                     }
@@ -674,10 +770,30 @@ export function Dashboard() {
                                 {performancePeriod === '1D' && (
                                     <button
                                         onClick={(e) => { e.stopPropagation(); setShowPerformanceDetails(true); }}
-                                        className="h-7 px-2 rounded-lg border border-border/80 dark:border-slate-600 bg-background hover:bg-accent text-foreground text-xs font-medium inline-flex items-center justify-center leading-none py-0 transition-colors shadow-2xs hover:border-border dark:hover:border-slate-500 whitespace-nowrap shrink-0"
+                                        className="h-7 px-2 rounded-lg border border-border/80 dark:border-slate-600 bg-background hover:bg-accent text-foreground text-xs font-medium inline-flex items-center justify-center leading-normal py-0 transition-colors shadow-2xs hover:border-border dark:hover:border-slate-500 whitespace-nowrap shrink-0"
                                         title="Performance Details öffnen"
                                     >
                                         Details
+                                    </button>
+                                )}
+
+                                {/* inkl. Dividenden Toggle (for 1W / 1M / 6M / 1Y) */}
+                                {performancePeriod !== '1D' && (
+                                    <button
+                                        type="button"
+                                        aria-pressed={includePeriodDividends}
+                                        onClick={(e) => { e.stopPropagation(); toggleIncludePeriodDividends(); }}
+                                        className={cn(
+                                            "h-7 px-2 rounded-lg border text-xs font-medium inline-flex items-center justify-center leading-normal py-0 transition-colors whitespace-nowrap shrink-0 cursor-pointer",
+                                            includePeriodDividends
+                                                ? "bg-emerald-100 dark:bg-emerald-500/20 border-emerald-500/60 dark:border-emerald-400/70 text-emerald-900 dark:text-emerald-300"
+                                                : "border-border/80 dark:border-slate-600 bg-background hover:bg-accent text-foreground/85 hover:text-foreground"
+                                        )}
+                                        title={includePeriodDividends
+                                            ? 'Anteilige Netto-Dividenden im Zeitraum sind eingerechnet · Klick für reinen Kursverlauf'
+                                            : 'Reiner Kursverlauf ohne Dividenden · Klick zum Einrechnen der anteiligen Netto-Dividenden'}
+                                    >
+                                        inkl. Div.
                                     </button>
                                 )}
 
@@ -749,6 +865,8 @@ export function Dashboard() {
                             let etfBreakPct = etfDailyGainPct;
                             let cryptoBreakCHF = cryptoDailyGainCHF;
                             let cryptoBreakPct = cryptoDailyGainPct;
+                            let periodDivBreakCHF: number | null = null;
+                            let periodLookbackDate: string | null = null;
 
                             if (performancePeriod === '1D') {
                                 displayValue = totals.dailyGain;
@@ -759,13 +877,25 @@ export function Dashboard() {
                             } else {
                                 const perf = periodPerformance[performancePeriod];
                                 if (perf) {
-                                    displayValue = perf.gainCHF;
-                                    displayPercent = perf.gainPercent;
-                                    displayLabel = perf.startDate;
-                                    stockBreakCHF = perf.stockGainCHF;
-                                    stockBreakPct = perf.stockGainPercent;
-                                    etfBreakCHF = perf.etfGainCHF;
-                                    etfBreakPct = perf.etfGainPercent;
+                                    periodLookbackDate = perf.startDate;
+                                    if (includePeriodDividends) {
+                                        displayValue = perf.gainCHF + perf.totalDivCHF;
+                                        displayPercent = perf.totalPastCHF > 0 ? (displayValue / perf.totalPastCHF) * 100 : perf.gainPercent;
+                                        displayLabel = 'inkl. Dividenden';
+                                        stockBreakCHF = perf.stockGainCHF + perf.stockDivCHF;
+                                        stockBreakPct = perf.stockPastCHF > 0 ? (stockBreakCHF / perf.stockPastCHF) * 100 : perf.stockGainPercent;
+                                        etfBreakCHF = perf.etfGainCHF + perf.etfDivCHF;
+                                        etfBreakPct = perf.etfPastCHF > 0 ? (etfBreakCHF / perf.etfPastCHF) * 100 : perf.etfGainPercent;
+                                        periodDivBreakCHF = perf.totalDivCHF;
+                                    } else {
+                                        displayValue = perf.gainCHF;
+                                        displayPercent = perf.gainPercent;
+                                        displayLabel = 'reiner Kurs';
+                                        stockBreakCHF = perf.stockGainCHF;
+                                        stockBreakPct = perf.stockGainPercent;
+                                        etfBreakCHF = perf.etfGainCHF;
+                                        etfBreakPct = perf.etfGainPercent;
+                                    }
                                     cryptoBreakCHF = perf.cryptoGainCHF;
                                     cryptoBreakPct = perf.cryptoGainPercent;
                                 } else {
@@ -833,6 +963,25 @@ export function Dashboard() {
                                                     {cryptoBreakCHF >= 0 ? '+' : ''}{cryptoBreakCHF.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} CHF · {cryptoBreakPct >= 0 ? '+' : ''}{cryptoBreakPct.toFixed(2)} %
                                                 </span>
                                             </div>
+                                        )}
+                                        {periodDivBreakCHF !== null && periodDivBreakCHF > 0 && (
+                                            <div className="flex items-center justify-between gap-2 text-xs sm:text-sm">
+                                                <span className="text-muted-foreground truncate">davon Div. Netto:</span>
+                                                <span className="font-medium whitespace-nowrap shrink-0 tabular-nums text-emerald-600 dark:text-emerald-400">
+                                                    +{periodDivBreakCHF.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} CHF
+                                                </span>
+                                            </div>
+                                        )}
+                                        {periodLookbackDate && (
+                                            <>
+                                                <div className="h-px bg-border my-0.5 opacity-50" />
+                                                <div className="flex items-center justify-between gap-2 text-xs text-foreground/80">
+                                                    <span className="truncate font-medium">Rückblick {periodLookbackDate}</span>
+                                                    {includePeriodDividends && (
+                                                        <span className="whitespace-nowrap shrink-0 text-foreground/75">anteilig ab Kauf</span>
+                                                    )}
+                                                </div>
+                                            </>
                                         )}
                                     </div>
                                 </div>

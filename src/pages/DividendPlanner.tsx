@@ -807,7 +807,7 @@ export function DividendPlanner() {
                                         mobilePage === 0 ? "table-cell" : "hidden xl:table-cell"
                                     )}
                                 >
-                                    <div className="flex xl:hidden items-center justify-center w-full h-12 px-1 relative">
+                                    <div className="flex xl:hidden items-center justify-between gap-0.5 w-full h-12 px-0.5">
                                         <button
                                             type="button"
                                             onClick={(e) => {
@@ -816,11 +816,11 @@ export function DividendPlanner() {
                                                 setMobilePage((p) => Math.max(0, p - 1));
                                             }}
                                             disabled={mobilePage === 0}
-                                            className="absolute left-1 size-8 sm:size-9 flex items-center justify-center rounded-lg bg-muted/40 hover:bg-muted active:bg-muted/70 text-muted-foreground hover:text-foreground active:text-foreground disabled:opacity-20 transition-colors shrink-0 cursor-pointer"
+                                            className="size-6 sm:size-7 flex items-center justify-center rounded-md bg-muted/40 hover:bg-muted active:bg-muted/70 text-muted-foreground hover:text-foreground active:text-foreground disabled:opacity-20 transition-colors shrink-0 cursor-pointer"
                                             title="Vorherige Spalten"
                                             aria-label="Vorherige Spalten"
                                         >
-                                            <ChevronLeft className="size-4 pointer-events-none text-muted-foreground" />
+                                            <ChevronLeft className="size-3.5 sm:size-4 pointer-events-none text-muted-foreground" />
                                         </button>
                                         <button
                                             type="button"
@@ -829,7 +829,7 @@ export function DividendPlanner() {
                                                 e.stopPropagation();
                                                 handleSort('yield');
                                             }}
-                                            className="flex items-center justify-center gap-1 px-1.5 py-1 rounded-md text-foreground hover:bg-muted active:bg-muted/70 transition-colors cursor-pointer select-none font-semibold text-xs sm:text-[13px] truncate"
+                                            className="flex-1 min-w-0 flex items-center justify-center gap-0.5 px-1 py-1 rounded-md text-foreground hover:bg-muted active:bg-muted/70 transition-colors cursor-pointer select-none font-semibold text-xs sm:text-[13px] truncate"
                                         >
                                             <span className="truncate">Rendite %</span>
                                             {sortConfig.key === 'yield' && (
@@ -860,7 +860,7 @@ export function DividendPlanner() {
                                         mobilePage === 0 ? "table-cell" : "hidden xl:table-cell"
                                     )}
                                 >
-                                    <div className="flex xl:hidden items-center justify-center w-full h-12 px-1 relative">
+                                    <div className="flex xl:hidden items-center justify-between gap-0.5 w-full h-12 px-0.5">
                                         <button
                                             type="button"
                                             onClick={(e) => {
@@ -868,7 +868,7 @@ export function DividendPlanner() {
                                                 e.stopPropagation();
                                                 handleSort('shares');
                                             }}
-                                            className="flex items-center justify-center gap-1 px-1.5 py-1 rounded-md text-foreground hover:bg-muted active:bg-muted/70 transition-colors cursor-pointer select-none font-semibold text-xs sm:text-[13px] truncate"
+                                            className="flex-1 min-w-0 flex items-center justify-center gap-0.5 px-1 py-1 rounded-md text-foreground hover:bg-muted active:bg-muted/70 transition-colors cursor-pointer select-none font-semibold text-xs sm:text-[13px] truncate"
                                         >
                                             <span className="truncate">Anteile</span>
                                             {sortConfig.key === 'shares' && (
@@ -885,11 +885,11 @@ export function DividendPlanner() {
                                                 setMobilePage((p) => Math.min(4, p + 1));
                                             }}
                                             disabled={mobilePage === 4}
-                                            className="absolute right-1 size-8 sm:size-9 flex items-center justify-center rounded-lg bg-muted/40 hover:bg-muted active:bg-muted/70 text-muted-foreground hover:text-foreground active:text-foreground disabled:opacity-20 transition-colors shrink-0 cursor-pointer"
+                                            className="size-6 sm:size-7 flex items-center justify-center rounded-md bg-muted/40 hover:bg-muted active:bg-muted/70 text-muted-foreground hover:text-foreground active:text-foreground disabled:opacity-20 transition-colors shrink-0 cursor-pointer"
                                             title="Nächste Spalten"
                                             aria-label="Nächste Spalten"
                                         >
-                                            <ChevronRight className="size-4 pointer-events-none text-muted-foreground" />
+                                            <ChevronRight className="size-3.5 sm:size-4 pointer-events-none text-muted-foreground" />
                                         </button>
                                     </div>
                                     <button
@@ -913,7 +913,7 @@ export function DividendPlanner() {
                                         mobilePage === 1 ? "table-cell" : "hidden xl:table-cell"
                                     )}
                                 >
-                                    <div className="flex xl:hidden items-center justify-center w-full h-12 px-1 relative">
+                                    <div className="flex xl:hidden items-center justify-between gap-0.5 w-full h-12 px-0.5">
                                         <button
                                             type="button"
                                             onClick={(e) => {
@@ -922,11 +922,11 @@ export function DividendPlanner() {
                                                 setMobilePage((p) => Math.max(0, p - 1));
                                             }}
                                             disabled={mobilePage === 0}
-                                            className="absolute left-1 size-8 sm:size-9 flex items-center justify-center rounded-lg bg-muted/40 hover:bg-muted active:bg-muted/70 text-muted-foreground hover:text-foreground active:text-foreground disabled:opacity-20 transition-colors shrink-0 cursor-pointer"
+                                            className="size-6 sm:size-7 flex items-center justify-center rounded-md bg-muted/40 hover:bg-muted active:bg-muted/70 text-muted-foreground hover:text-foreground active:text-foreground disabled:opacity-20 transition-colors shrink-0 cursor-pointer"
                                             title="Vorherige Spalten"
                                             aria-label="Vorherige Spalten"
                                         >
-                                            <ChevronLeft className="size-4 pointer-events-none text-muted-foreground" />
+                                            <ChevronLeft className="size-3.5 sm:size-4 pointer-events-none text-muted-foreground" />
                                         </button>
                                         <button
                                             type="button"
@@ -935,7 +935,7 @@ export function DividendPlanner() {
                                                 e.stopPropagation();
                                                 handleSort('dividendPerShare');
                                             }}
-                                            className="flex items-center justify-center gap-1 px-1.5 py-1 rounded-md text-foreground hover:bg-muted active:bg-muted/70 transition-colors cursor-pointer select-none font-semibold text-xs sm:text-[13px] truncate"
+                                            className="flex-1 min-w-0 flex items-center justify-center gap-0.5 px-1 py-1 rounded-md text-foreground hover:bg-muted active:bg-muted/70 transition-colors cursor-pointer select-none font-semibold text-xs sm:text-[13px] truncate"
                                         >
                                             <span className="truncate">Div./Akt.</span>
                                             {sortConfig.key === 'dividendPerShare' && (
@@ -966,7 +966,7 @@ export function DividendPlanner() {
                                         mobilePage === 1 ? "table-cell" : "hidden xl:table-cell"
                                     )}
                                 >
-                                    <div className="flex xl:hidden items-center justify-center w-full h-12 px-1 relative">
+                                    <div className="flex xl:hidden items-center justify-between gap-0.5 w-full h-12 px-0.5">
                                         <button
                                             type="button"
                                             onClick={(e) => {
@@ -974,7 +974,7 @@ export function DividendPlanner() {
                                                 e.stopPropagation();
                                                 handleSort('frequency');
                                             }}
-                                            className="flex items-center justify-center gap-1 px-1.5 py-1 rounded-md text-foreground hover:bg-muted active:bg-muted/70 transition-colors cursor-pointer select-none font-semibold text-xs sm:text-[13px] truncate"
+                                            className="flex-1 min-w-0 flex items-center justify-center gap-0.5 px-1 py-1 rounded-md text-foreground hover:bg-muted active:bg-muted/70 transition-colors cursor-pointer select-none font-semibold text-xs sm:text-[13px] truncate"
                                         >
                                             <span className="truncate">Frequenz</span>
                                             {sortConfig.key === 'frequency' && (
@@ -991,11 +991,11 @@ export function DividendPlanner() {
                                                 setMobilePage((p) => Math.min(4, p + 1));
                                             }}
                                             disabled={mobilePage === 4}
-                                            className="absolute right-1 size-8 sm:size-9 flex items-center justify-center rounded-lg bg-muted/40 hover:bg-muted active:bg-muted/70 text-muted-foreground hover:text-foreground active:text-foreground disabled:opacity-20 transition-colors shrink-0 cursor-pointer"
+                                            className="size-6 sm:size-7 flex items-center justify-center rounded-md bg-muted/40 hover:bg-muted active:bg-muted/70 text-muted-foreground hover:text-foreground active:text-foreground disabled:opacity-20 transition-colors shrink-0 cursor-pointer"
                                             title="Nächste Spalten"
                                             aria-label="Nächste Spalten"
                                         >
-                                            <ChevronRight className="size-4 pointer-events-none text-muted-foreground" />
+                                            <ChevronRight className="size-3.5 sm:size-4 pointer-events-none text-muted-foreground" />
                                         </button>
                                     </div>
                                     <button
@@ -1019,7 +1019,7 @@ export function DividendPlanner() {
                                         mobilePage === 2 ? "table-cell" : "hidden xl:table-cell"
                                     )}
                                 >
-                                    <div className="flex xl:hidden items-center justify-center w-full h-12 px-1 relative">
+                                    <div className="flex xl:hidden items-center justify-between gap-0.5 w-full h-12 px-0.5">
                                         <button
                                             type="button"
                                             onClick={(e) => {
@@ -1028,11 +1028,11 @@ export function DividendPlanner() {
                                                 setMobilePage((p) => Math.max(0, p - 1));
                                             }}
                                             disabled={mobilePage === 0}
-                                            className="absolute left-1 size-8 sm:size-9 flex items-center justify-center rounded-lg bg-muted/40 hover:bg-muted active:bg-muted/70 text-muted-foreground hover:text-foreground active:text-foreground disabled:opacity-20 transition-colors shrink-0 cursor-pointer"
+                                            className="size-6 sm:size-7 flex items-center justify-center rounded-md bg-muted/40 hover:bg-muted active:bg-muted/70 text-muted-foreground hover:text-foreground active:text-foreground disabled:opacity-20 transition-colors shrink-0 cursor-pointer"
                                             title="Vorherige Spalten"
                                             aria-label="Vorherige Spalten"
                                         >
-                                            <ChevronLeft className="size-4 pointer-events-none text-muted-foreground" />
+                                            <ChevronLeft className="size-3.5 sm:size-4 pointer-events-none text-muted-foreground" />
                                         </button>
                                         <button
                                             type="button"
@@ -1041,7 +1041,7 @@ export function DividendPlanner() {
                                                 e.stopPropagation();
                                                 handleSort('periodAmount');
                                             }}
-                                            className="flex items-center justify-center gap-1 px-1.5 py-1 rounded-md text-foreground hover:bg-muted active:bg-muted/70 transition-colors cursor-pointer select-none font-semibold text-xs sm:text-[13px] truncate"
+                                            className="flex-1 min-w-0 flex items-center justify-center gap-0.5 px-1 py-1 rounded-md text-foreground hover:bg-muted active:bg-muted/70 transition-colors cursor-pointer select-none font-semibold text-xs sm:text-[13px] truncate"
                                         >
                                             <span className="truncate">Frequenzweise</span>
                                             {sortConfig.key === 'periodAmount' && (
@@ -1072,7 +1072,7 @@ export function DividendPlanner() {
                                         mobilePage === 2 ? "table-cell" : "hidden xl:table-cell"
                                     )}
                                 >
-                                    <div className="flex xl:hidden items-center justify-center w-full h-12 px-1 relative">
+                                    <div className="flex xl:hidden items-center justify-between gap-0.5 w-full h-12 px-0.5">
                                         <button
                                             type="button"
                                             onClick={(e) => {
@@ -1080,7 +1080,7 @@ export function DividendPlanner() {
                                                 e.stopPropagation();
                                                 handleSort('amount');
                                             }}
-                                            className="flex items-center justify-center gap-1 px-1.5 py-1 rounded-md text-foreground hover:bg-muted active:bg-muted/70 transition-colors cursor-pointer select-none font-semibold text-xs sm:text-[13px] truncate"
+                                            className="flex-1 min-w-0 flex items-center justify-center gap-0.5 px-1 py-1 rounded-md text-foreground hover:bg-muted active:bg-muted/70 transition-colors cursor-pointer select-none font-semibold text-xs sm:text-[13px] truncate"
                                         >
                                             <span className="truncate">Jährlich</span>
                                             {sortConfig.key === 'amount' && (
@@ -1097,11 +1097,11 @@ export function DividendPlanner() {
                                                 setMobilePage((p) => Math.min(4, p + 1));
                                             }}
                                             disabled={mobilePage === 4}
-                                            className="absolute right-1 size-8 sm:size-9 flex items-center justify-center rounded-lg bg-muted/40 hover:bg-muted active:bg-muted/70 text-muted-foreground hover:text-foreground active:text-foreground disabled:opacity-20 transition-colors shrink-0 cursor-pointer"
+                                            className="size-6 sm:size-7 flex items-center justify-center rounded-md bg-muted/40 hover:bg-muted active:bg-muted/70 text-muted-foreground hover:text-foreground active:text-foreground disabled:opacity-20 transition-colors shrink-0 cursor-pointer"
                                             title="Nächste Spalten"
                                             aria-label="Nächste Spalten"
                                         >
-                                            <ChevronRight className="size-4 pointer-events-none text-muted-foreground" />
+                                            <ChevronRight className="size-3.5 sm:size-4 pointer-events-none text-muted-foreground" />
                                         </button>
                                     </div>
                                     <button
@@ -1125,7 +1125,7 @@ export function DividendPlanner() {
                                         mobilePage === 3 ? "table-cell" : "hidden xl:table-cell"
                                     )}
                                 >
-                                    <div className="flex xl:hidden items-center justify-center w-full h-12 px-1 relative">
+                                    <div className="flex xl:hidden items-center justify-between gap-0.5 w-full h-12 px-0.5">
                                         <button
                                             type="button"
                                             onClick={(e) => {
@@ -1134,11 +1134,11 @@ export function DividendPlanner() {
                                                 setMobilePage((p) => Math.max(0, p - 1));
                                             }}
                                             disabled={mobilePage === 0}
-                                            className="absolute left-1 size-8 sm:size-9 flex items-center justify-center rounded-lg bg-muted/40 hover:bg-muted active:bg-muted/70 text-muted-foreground hover:text-foreground active:text-foreground disabled:opacity-20 transition-colors shrink-0 cursor-pointer"
+                                            className="size-6 sm:size-7 flex items-center justify-center rounded-md bg-muted/40 hover:bg-muted active:bg-muted/70 text-muted-foreground hover:text-foreground active:text-foreground disabled:opacity-20 transition-colors shrink-0 cursor-pointer"
                                             title="Vorherige Spalten"
                                             aria-label="Vorherige Spalten"
                                         >
-                                            <ChevronLeft className="size-4 pointer-events-none text-muted-foreground" />
+                                            <ChevronLeft className="size-3.5 sm:size-4 pointer-events-none text-muted-foreground" />
                                         </button>
                                         <button
                                             type="button"
@@ -1147,7 +1147,7 @@ export function DividendPlanner() {
                                                 e.stopPropagation();
                                                 handleSort('exDate');
                                             }}
-                                            className="flex items-center justify-center gap-1 px-1.5 py-1 rounded-md text-foreground hover:bg-muted active:bg-muted/70 transition-colors cursor-pointer select-none font-semibold text-xs sm:text-[13px] truncate"
+                                            className="flex-1 min-w-0 flex items-center justify-center gap-0.5 px-1 py-1 rounded-md text-foreground hover:bg-muted active:bg-muted/70 transition-colors cursor-pointer select-none font-semibold text-xs sm:text-[13px] truncate"
                                         >
                                             <span className="truncate">EX-Tag</span>
                                             {(sortConfig.key === 'exDate' || sortConfig.key === 'date') && (
@@ -1178,7 +1178,7 @@ export function DividendPlanner() {
                                         mobilePage === 3 ? "table-cell" : "hidden xl:table-cell"
                                     )}
                                 >
-                                    <div className="flex xl:hidden items-center justify-center w-full h-12 px-1 relative">
+                                    <div className="flex xl:hidden items-center justify-between gap-0.5 w-full h-12 px-0.5">
                                         <button
                                             type="button"
                                             onClick={(e) => {
@@ -1186,7 +1186,7 @@ export function DividendPlanner() {
                                                 e.stopPropagation();
                                                 handleSort('payDate');
                                             }}
-                                            className="flex items-center justify-center gap-1 px-1.5 py-1 rounded-md text-foreground hover:bg-muted active:bg-muted/70 transition-colors cursor-pointer select-none font-semibold text-xs sm:text-[13px] truncate"
+                                            className="flex-1 min-w-0 flex items-center justify-center gap-0.5 px-1 py-1 rounded-md text-foreground hover:bg-muted active:bg-muted/70 transition-colors cursor-pointer select-none font-semibold text-xs sm:text-[13px] truncate"
                                         >
                                             <span className="truncate">Zahl-Tag</span>
                                             {sortConfig.key === 'payDate' && (
@@ -1203,11 +1203,11 @@ export function DividendPlanner() {
                                                 setMobilePage((p) => Math.min(4, p + 1));
                                             }}
                                             disabled={mobilePage === 4}
-                                            className="absolute right-1 size-8 sm:size-9 flex items-center justify-center rounded-lg bg-muted/40 hover:bg-muted active:bg-muted/70 text-muted-foreground hover:text-foreground active:text-foreground disabled:opacity-20 transition-colors shrink-0 cursor-pointer"
+                                            className="size-6 sm:size-7 flex items-center justify-center rounded-md bg-muted/40 hover:bg-muted active:bg-muted/70 text-muted-foreground hover:text-foreground active:text-foreground disabled:opacity-20 transition-colors shrink-0 cursor-pointer"
                                             title="Nächste Spalten"
                                             aria-label="Nächste Spalten"
                                         >
-                                            <ChevronRight className="size-4 pointer-events-none text-muted-foreground" />
+                                            <ChevronRight className="size-3.5 sm:size-4 pointer-events-none text-muted-foreground" />
                                         </button>
                                     </div>
                                     <button

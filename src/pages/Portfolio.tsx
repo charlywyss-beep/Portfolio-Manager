@@ -302,19 +302,19 @@ export function Portfolio() {
             <div className="shrink-0 bg-background pb-4 -mt-4 -mx-4 px-4 md:-mt-6 md:-mx-6 md:px-6 iphone-landscape-portfolio-header-wrap">
                 <div className="border-b bg-card rounded-t-xl -mx-4 md:-mx-6">
                     <div className="w-full pl-14 pr-4 py-4 md:px-6 md:pl-14 xl:pl-6 iphone-landscape-portfolio-header-content">
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 iphone-landscape-portfolio-header-row">
-                            <div className="flex items-center gap-3 min-h-[38px] iphone-landscape-portfolio-title-group">
+                        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 lg:gap-3 iphone-landscape-portfolio-header-row">
+                            <div className="flex items-center gap-3 min-h-[38px] min-w-0 iphone-landscape-portfolio-title-group">
                                 <LandscapeBackButton />
                                 <div className="p-3 rounded-xl bg-gradient-to-br from-emerald-500/20 to-green-500/20 text-emerald-600 dark:text-emerald-400 shrink-0 iphone-landscape-portfolio-icon">
                                     <BarChart3 className="size-6" />
                                 </div>
-                                <div>
+                                <div className="min-w-0">
                                     <h1 className="text-3xl font-bold tracking-tight whitespace-nowrap iphone-landscape-portfolio-title">Positionen</h1>
-                                    <p className="text-muted-foreground hidden md:block iphone-landscape-portfolio-subtitle">Aktien, ETFs, Krypto und Bankguthaben verwalten</p>
+                                    <p className="text-muted-foreground hidden md:block truncate iphone-landscape-portfolio-subtitle">Aktien, ETFs, Krypto und Bankguthaben verwalten</p>
                                 </div>
                             </div>
 
-                            <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2 w-full sm:w-auto sm:ml-auto iphone-landscape-portfolio-actions">
+                            <div className="flex items-center justify-between lg:justify-end gap-1.5 sm:gap-2 w-full lg:w-auto lg:ml-auto min-w-0 iphone-landscape-portfolio-actions">
                                 <button
                                     type="button"
                                     onClick={() => setShowPerformanceDetails(true)}
@@ -345,7 +345,7 @@ export function Portfolio() {
                                     </span>
                                 </button>
                                 <select
-                                    className="flex-1 sm:flex-none sm:w-auto min-w-0 px-2.5 sm:px-3 py-2 rounded-lg border border-border bg-card text-xs sm:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all shadow-sm appearance-none cursor-pointer text-center iphone-landscape-select"
+                                    className="flex-1 lg:flex-none lg:w-auto min-w-0 max-w-full lg:max-w-[235px] xl:max-w-[260px] truncate px-2.5 sm:px-3 py-2 rounded-lg border border-border bg-card text-xs sm:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all shadow-sm appearance-none cursor-pointer text-center iphone-landscape-select"
                                     value={sortConfig.key}
                                     onChange={(e) => handleSort(e.target.value)}
                                 >

@@ -14,6 +14,8 @@ import { DelayedDataBadge } from '../components/DelayedDataBadge';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import { FALLBACK_ALLOCATIONS, getFallbackAllocation } from '../data/fallbackAllocations';
 import { estimateMarketState, isSpotCryptoSymbol } from '../utils/market';
+import { getWithholdingTaxRate } from '../utils/tax';
+import { TARGET_SELL_TRANSFER_KEY, resolveTargetFeesForAsset, type TargetSellTransferPayload } from '../utils/targetSellCalculator';
 import { PriceHistoryChart } from '../components/PriceHistoryChart';
 import { BottomingPhaseCard } from '../components/BottomingPhaseCard';
 import { analyzeBottomingPhase, getDailyHistoryForBottoming } from '../utils/bottomingAnalysis';
@@ -111,7 +113,7 @@ export function StockDetail() {
         }
         return null;
     }, [location.state, id]);
-    const { stocks, positions, updateStock, updateStockPrice, addQuickLink, removeQuickLink, watchlists, updatePosition, deletePosition, orderBook, refreshAllPrices, isGlobalRefreshing } = usePortfolio();
+    const { stocks, positions, updateStock, updateStockPrice, addQuickLink, removeQuickLink, watchlists, updatePosition, deletePosition, orderBook, refreshAllPrices, isGlobalRefreshing, simulatorState } = usePortfolio();
     const { formatCurrency, convertToCHF } = useCurrencyFormatter();
     const { rates } = useExchangeRates();
     const [isWatchlistModalOpen, setIsWatchlistModalOpen] = useState(false); // Modal State
@@ -1852,7 +1854,7 @@ export function StockDetail() {
                     className="bg-card border border-border hover:border-primary/50 rounded-xl p-4 md:p-6 shadow-sm cursor-pointer transition-colors group flex flex-col justify-start h-full overflow-hidden"
                     title="Daten bearbeiten"
                 >
-                    <div className="flex items-center justify-between gap-2 mb-2 md:mb-4 landscape:mb-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-2 md:mb-4 landscape:mb-1">
                         <div className="flex items-center gap-1.5 md:gap-2 group-hover:text-primary transition-colors">
                             <Activity className="size-4 md:size-5 text-blue-500 shrink-0" />
                             <h3 className="font-bold text-base md:text-lg landscape:text-xs">Kursdaten</h3>
@@ -1918,18 +1920,154 @@ export function StockDetail() {
                                 document.body
                             )}
                         </div>
-                        <button
-                            type="button"
-                            onClick={(e) => {
-                                e.stopPropagation();
-                                navigate(`/calculator?stock=${encodeURIComponent(String(stock.id))}`);
-                            }}
-                            className="h-7 inline-flex items-center justify-center gap-1.5 text-xs font-semibold leading-none px-2.5 py-0 landscape:px-1.5 rounded-lg bg-blue-500/15 hover:bg-blue-500/25 text-blue-700 dark:text-blue-300 border border-blue-500/30 transition-colors shadow-sm cursor-pointer shrink-0"
-                            title="Aktie direkt in Kauf / Verkauf öffnen"
-                        >
-                            <Calculator className="size-3.5 landscape:size-3" />
-                            <span>Kauf / Verkauf</span>
-                        </button>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                                type="button"
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    const ownedPos = positions.find(p => p.stockId === stock.id && p.shares > 0);
+                                    const rawCur = String(stock.currency || 'CHF');
+                                    const isGBp = rawCur === 'GBp';
+                                    const normCur = isGBp ? 'GBP' : (['CHF', 'USD', 'EUR', 'GBP'].includes(rawCur) ? rawCur : 'USD');
+                                    const rawCurrentPrice = Number(stock.currentPrice || 0);
+                                    const normCurrentPrice = isGBp ? rawCurrentPrice / 100 : rawCurrentPrice;
+                                    const isCrypto = stock.type?.toLowerCase() === 'crypto' || isSpotCryptoSymbol(stock.symbol || '');
+                                    const isAccumulating = stock.distributionPolicy === 'accumulating';
+
+                                    const getFreqFactor = (freq?: string) => {
+                                        switch (freq?.toLowerCase()) {
+                                            case 'monthly':
+                                            case 'monatlich': return 12;
+                                            case 'quarterly':
+                                            case 'quartalsweise':
+                                            case 'im quartal': return 4;
+                                            case 'semi-annually':
+                                            case 'halbjährlich': return 2;
+                                            default: return 1;
+                                        }
+                                    };
+                                    let divPerShare = 0;
+                                    if (!isCrypto && !isAccumulating) {
+                                        if (stock.dividendAmount && stock.dividendAmount > 0) {
+                                            const rawDiv = stock.dividendAmount * getFreqFactor(stock.dividendFrequency);
+                                            divPerShare = isGBp ? rawDiv / 100 : rawDiv;
+                                        } else if (stock.dividendYield && stock.dividendYield > 0 && normCurrentPrice > 0) {
+                                            divPerShare = normCurrentPrice * (stock.dividendYield / 100);
+                                        }
+                                    }
+
+                                    const resolvedFees = resolveTargetFeesForAsset({
+                                        broker: ownedPos?.broker || '',
+                                        asset: { symbol: stock.symbol, isin: stock.isin, currency: rawCur, type: stock.type },
+                                        fallbackFees: simulatorState.fees,
+                                        isCrypto
+                                    });
+
+                                    if (ownedPos) {
+                                        const rawPurchases = Array.isArray(ownedPos.purchases)
+                                            ? ownedPos.purchases.filter((p: any) => p && Number(p.shares) > 0 && Number(p.price) > 0)
+                                            : [];
+                                        const sortedPurchases = rawPurchases.slice().sort((a: any, b: any) => {
+                                            const ta = a.date ? new Date(a.date).getTime() : 0;
+                                            const tb = b.date ? new Date(b.date).getTime() : 0;
+                                            return tb - ta;
+                                        });
+                                        const latestLot = sortedPurchases[0] || null;
+                                        const lotShares = latestLot ? Number(latestLot.shares) : Number(ownedPos.shares || 0);
+                                        const rawLotBuyPrice = latestLot ? Number(latestLot.price) : Number(ownedPos.buyPriceAvg || 0);
+                                        const normLotBuyPrice = isGBp ? rawLotBuyPrice / 100 : rawLotBuyPrice;
+                                        const isPartial = lotShares > 0 && lotShares < Number(ownedPos.shares || 0) - 0.00001;
+                                        const tradeAction: 'sell' | 'partialSell' = isPartial ? 'partialSell' : 'sell';
+                                        const evalPrice = normCurrentPrice > 0 ? normCurrentPrice : normLotBuyPrice;
+
+                                        try {
+                                            const targetPayload: TargetSellTransferPayload = {
+                                                ts: Date.now(),
+                                                stockId: stock.id,
+                                                positionId: ownedPos.id,
+                                                name: stock.name || '',
+                                                symbol: stock.symbol || '',
+                                                isin: stock.isin || '',
+                                                currency: normCur,
+                                                rawCurrency: rawCur,
+                                                type: (isCrypto ? 'crypto' : (stock.type || 'stock')) as TargetSellTransferPayload['type'],
+                                                distributionPolicy: isAccumulating ? 'accumulating' : 'distributing',
+                                                frequency: isAccumulating ? undefined : (stock.dividendFrequency as TargetSellTransferPayload['frequency']),
+                                                shares: lotShares,
+                                                buyPrice: normLotBuyPrice,
+                                                sellPrice: normCurrentPrice > 0 ? normCurrentPrice : undefined,
+                                                action: tradeAction,
+                                                dividendPerShare: Number.isFinite(divPerShare) && divPerShare > 0 ? divPerShare : 0,
+                                                taxRate: getWithholdingTaxRate(stock),
+                                                broker: ownedPos.broker || '',
+                                                onlyIfTargetMode: false,
+                                                purchaseId: latestLot?.id || undefined,
+                                                useLatestPurchase: true,
+                                                fees: resolvedFees.fees
+                                            };
+                                            localStorage.setItem(TARGET_SELL_TRANSFER_KEY, JSON.stringify(targetPayload));
+                                            localStorage.setItem('finanz_rechner_share_calc', JSON.stringify({
+                                                selectedStockId: stock.id,
+                                                amount: lotShares > 0 && evalPrice > 0 ? String(Number((lotShares * evalPrice).toFixed(2))) : '',
+                                                price: evalPrice > 0 ? String(Number(evalPrice.toFixed(4))) : '',
+                                                currency: normCur,
+                                                budgetInChf: false,
+                                                fractionalMode: isCrypto,
+                                                tradeAction
+                                            }));
+                                            const currentValCHF = convertToCHF(Number(ownedPos.shares || 0) * rawCurrentPrice, rawCur);
+                                            const annualDivNative = divPerShare * Number(ownedPos.shares || 0);
+                                            const divCurrency = stock.dividendCurrency || normCur;
+                                            const annualDivCHF = isAccumulating || isCrypto ? 0 : convertToCHF(annualDivNative, divCurrency === 'GBp' ? 'GBP' : divCurrency);
+                                            const yieldPct = currentValCHF > 0 ? (annualDivCHF / currentValCHF) * 100 : 0;
+                                            localStorage.setItem('finanz_rechner_interest_calc', JSON.stringify({
+                                                mode: 'income',
+                                                selectedPreset: `pos:${ownedPos.id}`,
+                                                syncedAggregate: null,
+                                                capital: currentValCHF > 0 ? currentValCHF.toFixed(2) : '',
+                                                interestIncome: annualDivCHF.toFixed(2),
+                                                interestRate: yieldPct.toFixed(2),
+                                                currency: 'CHF',
+                                                horizon: 'sinceBuy'
+                                            }));
+                                        } catch {}
+                                        navigate('/exchange-rates?from=stock&focus=gain-calc');
+                                    } else {
+                                        try {
+                                            localStorage.setItem('finanz_rechner_share_calc', JSON.stringify({
+                                                selectedStockId: stock.id,
+                                                amount: '',
+                                                price: normCurrentPrice > 0 ? String(Number(normCurrentPrice.toFixed(4))) : '',
+                                                currency: normCur,
+                                                budgetInChf: false,
+                                                fractionalMode: isCrypto,
+                                                tradeAction: 'buy'
+                                            }));
+                                        } catch {}
+                                        navigate('/exchange-rates?from=stock&focus=share-calc');
+                                    }
+                                }}
+                                className="h-7 inline-flex items-center justify-center gap-1 sm:gap-1.5 text-xs font-semibold leading-normal px-2 sm:px-2.5 py-0 landscape:px-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-500/35 transition-colors shadow-sm cursor-pointer shrink-0 whitespace-nowrap"
+                                title={positions.some(p => p.stockId === stock.id && p.shares > 0)
+                                    ? 'Im Finanz Rechner öffnen · letzten Kauf direkt laden'
+                                    : 'Titel direkt im Finanz Rechner öffnen'}
+                            >
+                                <Calculator className="size-3.5 landscape:size-3 shrink-0" />
+                                <span>Rechner</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    navigate(`/calculator?stock=${encodeURIComponent(String(stock.id))}`);
+                                }}
+                                className="h-7 inline-flex items-center justify-center gap-1 sm:gap-1.5 text-xs font-semibold leading-normal px-2 sm:px-2.5 py-0 landscape:px-1.5 rounded-lg bg-blue-500/15 hover:bg-blue-500/25 text-blue-700 dark:text-blue-300 border border-blue-500/30 transition-colors shadow-sm cursor-pointer shrink-0 whitespace-nowrap"
+                                title="Titel direkt in Kauf / Verkauf öffnen"
+                            >
+                                <Calculator className="size-3.5 landscape:size-3 shrink-0" />
+                                <span>Kauf / Verkauf</span>
+                            </button>
+                        </div>
                     </div>
                     {positions.find(p => p.stockId === stock.id) && (() => {
                         const pos = positions.find(p => p.stockId === stock.id)!;
@@ -2711,7 +2849,7 @@ export function StockDetail() {
             <div className="order-2 h-full">
                 {/* Stammdaten */}
                 <div className="bg-card border border-border rounded-xl p-4 md:p-6 shadow-sm flex flex-col justify-start h-full overflow-hidden space-y-2.5">
-                    <div className="flex items-center justify-between gap-2 mb-2 md:mb-4 landscape:mb-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-2 md:mb-4 landscape:mb-1">
                         <div className="flex items-center gap-1.5 md:gap-2">
                             <Layers className="size-4 md:size-5 text-blue-500 shrink-0" />
                             <h3 className="font-bold text-base md:text-lg landscape:text-xs">Stammdaten</h3>

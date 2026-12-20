@@ -2577,7 +2577,7 @@ export function PriceHistoryChart({
 
     const positionMetricsElement = positionMetrics ? (
         <div
-            className="inline-flex items-center leading-normal text-base sm:text-lg font-mono tabular-nums shrink-0 whitespace-nowrap gap-3 ml-3 sm:ml-7"
+            className="inline-flex flex-wrap items-center leading-normal text-sm sm:text-base xl:text-lg font-mono tabular-nums min-w-0 max-w-full gap-x-2.5 gap-y-1 ml-0 sm:ml-4 xl:ml-7"
             title={(() => {
                 const parts = [
                     `Bestand: ${positionMetrics.formattedShares} Stk. · ${formatCurrency(positionMetrics.positionValue, displayCurrency, false)}`
@@ -2599,8 +2599,8 @@ export function PriceHistoryChart({
             </div>
             {positionMetrics.totalGain !== null && positionMetrics.totalGainPct !== null && (
                 <>
-                    <span className="h-5 w-px bg-foreground/30 shrink-0" />
-                    <div className="inline-flex items-center gap-2">
+                    <span className="hidden sm:inline-block h-5 w-px bg-foreground/30 shrink-0" />
+                    <div className="inline-flex items-center gap-1.5 sm:gap-2 whitespace-nowrap">
                         <span className={cn(
                             "font-sans font-bold",
                             positionMetrics.totalGain >= 0 ? "text-green-600 dark:text-green-400" : "text-red-500"
@@ -2808,7 +2808,7 @@ export function PriceHistoryChart({
 
                             {/* Untere Zeile: Hoch / Tief Indikatoren (H: und T:) & CHF-Umschalter in Zeile USD */}
                             <div className={cn(
-                                "flex flex-nowrap items-center gap-1.5 sm:gap-2.5 font-bold text-foreground transition-opacity duration-150 select-none whitespace-nowrap",
+                                "flex flex-wrap items-center gap-x-2 gap-y-1 sm:gap-x-2.5 min-w-0 max-w-full font-bold text-foreground transition-opacity duration-150 select-none",
                                 isFullscreen ? "text-sm sm:text-lg landscape:text-sm md:landscape:text-lg" : "text-sm sm:text-base",
                                 hoveredData && "opacity-0 sm:opacity-100"
                             )}>
@@ -3168,7 +3168,7 @@ export function PriceHistoryChart({
                             </div>
 
                             {/* Group 2: Analysis Tools, Valuation Mode, Märkte & Vor-/Nachbörse */}
-                            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                            <div className="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full">
                                 <div className="inline-flex items-center gap-1 shrink-0">
                                     <button
                                         ref={compareBtnRef}

@@ -403,38 +403,79 @@ export interface HistoricalCloseData {
 }
 
 const historicalCloseCache = new Map<string, { data: HistoricalCloseData; timestamp: number }>();
-const HISTORICAL_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+const HISTORICAL_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours (same calendar day)
+const HISTORICAL_LS_KEY = 'pm_hist_close_cache_v1';
+const inFlightBaselineRequests = new Map<string, Promise<HistoricalCloseData | null>>();
+let historicalCacheHydrated = false;
+
+function getTodayDateKey(): string {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function hydrateHistoricalCloseCache(): void {
+    if (historicalCacheHydrated) return;
+    historicalCacheHydrated = true;
+    try {
+        if (typeof localStorage === 'undefined') return;
+        const raw = localStorage.getItem(HISTORICAL_LS_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw) as { dateKey?: string; entries?: Record<string, { data: HistoricalCloseData; timestamp: number }> };
+        if (!parsed || parsed.dateKey !== getTodayDateKey() || !parsed.entries) {
+            localStorage.removeItem(HISTORICAL_LS_KEY);
+            return;
+        }
+        const now = Date.now();
+        for (const [k, v] of Object.entries(parsed.entries)) {
+            if (v && v.data && typeof v.timestamp === 'number' && (now - v.timestamp < HISTORICAL_CACHE_TTL_MS)) {
+                historicalCloseCache.set(k, v);
+            }
+        }
+    } catch {
+        // Ignore storage read errors
+    }
+}
+
+let persistHistoricalTimer: ReturnType<typeof setTimeout> | null = null;
+function schedulePersistHistoricalCloseCache(): void {
+    if (typeof localStorage === 'undefined') return;
+    if (persistHistoricalTimer) return;
+    persistHistoricalTimer = setTimeout(() => {
+        persistHistoricalTimer = null;
+        try {
+            const entries: Record<string, { data: HistoricalCloseData; timestamp: number }> = {};
+            const now = Date.now();
+            historicalCloseCache.forEach((val, key) => {
+                if (now - val.timestamp < HISTORICAL_CACHE_TTL_MS) {
+                    entries[key] = val;
+                }
+            });
+            localStorage.setItem(HISTORICAL_LS_KEY, JSON.stringify({
+                dateKey: getTodayDateKey(),
+                entries
+            }));
+        } catch {
+            // Ignore quota errors
+        }
+    }, 300);
+}
 
 export function clearHistoricalCloseCache(): void {
     historicalCloseCache.clear();
+    try {
+        if (typeof localStorage !== 'undefined') {
+            localStorage.removeItem(HISTORICAL_LS_KEY);
+        }
+    } catch {
+        // Ignore
+    }
 }
 
 export type HistoricalRange = '1W' | '1M' | '3M' | '6M' | '1Y' | '3Y' | '5Y';
 
-export async function fetchHistoricalClose(
-    symbol: string,
-    range: HistoricalRange
-): Promise<HistoricalCloseData | null> {
-    if (!symbol) return null;
+const SHORT_RANGES: HistoricalRange[] = ['1W', '1M', '3M', '6M', '1Y'];
 
-    const cacheKey = `${symbol.toUpperCase()}_${range}`;
-    const cached = historicalCloseCache.get(cacheKey);
-    if (cached && (Date.now() - cached.timestamp < HISTORICAL_CACHE_TTL_MS)) {
-        return cached.data;
-    }
-
-    const rangeParamMap: Record<HistoricalRange, { period: string; interval: string }> = {
-        '1W': { period: '5d', interval: '1d' },
-        '1M': { period: '1mo', interval: '1d' },
-        '3M': { period: '3mo', interval: '1d' },
-        '6M': { period: '6mo', interval: '1d' },
-        '1Y': { period: '1y', interval: '1d' },
-        '3Y': { period: '3y', interval: '1d' },
-        '5Y': { period: '5y', interval: '1wk' }
-    };
-
-    const { period, interval } = rangeParamMap[range] || { period: '5d', interval: '1d' };
-
+async function fetchYahooChartWithTimeout(symbol: string, period: string, interval: string): Promise<any | null> {
     const fetchWithTimeout = async (reqUrl: string, timeoutMs: number): Promise<Response> => {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -445,33 +486,149 @@ export async function fetchHistoricalClose(
         }
     };
 
+    const url = `/api/yahoo-finance?symbol=${encodeURIComponent(symbol)}&period=${period}&interval=${interval}&_=${Date.now()}`;
+    let localProxyRespondedWithYahooJson = false;
+
     try {
-        const url = `/api/yahoo-finance?symbol=${encodeURIComponent(symbol)}&period=${period}&interval=${interval}&_=${Date.now()}`;
-        let data: any = null;
-
-        try {
-            const response = await fetchWithTimeout(url, 6000);
-            if (response.ok) {
-                data = await response.json();
-            }
-        } catch {
-            // Local proxy unavailable or timed out
-        }
-
-        // Fallback proxy (e.g. for GitHub Pages / CORS):
-        if (!data || !data.chart?.result?.[0]) {
-            try {
-                const targetUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=${period}&interval=${interval}&_=${Date.now()}`;
-                const proxyUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}`;
-                const fallbackRes = await fetchWithTimeout(proxyUrl, 5000);
-                if (fallbackRes.ok) {
-                    data = await fallbackRes.json();
+        const response = await fetchWithTimeout(url, 4500);
+        const contentType = response.headers.get('content-type') || '';
+        if (contentType.includes('application/json')) {
+            const json = await response.json();
+            if (json?.chart) {
+                localProxyRespondedWithYahooJson = true;
+                if (json.chart?.result?.[0]) {
+                    return json;
                 }
-            } catch (fbErr) {
-                console.warn('[fetchHistoricalClose Fallback Error]:', fbErr);
             }
         }
+    } catch {
+        // Local proxy unavailable or timed out
+    }
 
+    // Only use CORS fallback (e.g. GitHub Pages) if local proxy didn't already answer from Yahoo
+    if (!localProxyRespondedWithYahooJson) {
+        try {
+            const targetUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=${period}&interval=${interval}&_=${Date.now()}`;
+            const proxyUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}`;
+            const fallbackRes = await fetchWithTimeout(proxyUrl, 3500);
+            if (fallbackRes.ok) {
+                const json = await fallbackRes.json();
+                if (json?.chart?.result?.[0]) {
+                    return json;
+                }
+            }
+        } catch (fbErr) {
+            console.warn('[fetchHistoricalClose Fallback Error]:', fbErr);
+        }
+    }
+
+    return null;
+}
+
+export async function fetchHistoricalClose(
+    symbol: string,
+    range: HistoricalRange
+): Promise<HistoricalCloseData | null> {
+    if (!symbol) return null;
+    hydrateHistoricalCloseCache();
+
+    const symUpper = symbol.toUpperCase();
+    const cacheKey = `${symUpper}_${range}`;
+    const cached = historicalCloseCache.get(cacheKey);
+    if (cached && (Date.now() - cached.timestamp < HISTORICAL_CACHE_TTL_MS)) {
+        return cached.data;
+    }
+
+    // For 1W / 1M / 3M / 6M / 1Y: fetch ONE compact 1y daily series and populate all 5 ranges at once
+    if (SHORT_RANGES.includes(range)) {
+        const sharedKey = `${symUpper}__1Y_BUNDLE`;
+        const existingPromise = inFlightBaselineRequests.get(sharedKey);
+        if (existingPromise) {
+            await existingPromise;
+            return historicalCloseCache.get(cacheKey)?.data || null;
+        }
+
+        const bundlePromise = (async (): Promise<HistoricalCloseData | null> => {
+            try {
+                const data = await fetchYahooChartWithTimeout(symbol, '1y', '1d');
+                const result = data?.chart?.result?.[0];
+                if (!result || !result.timestamp || !result.indicators?.quote?.[0]?.close) {
+                    return null;
+                }
+
+                const timestamps: number[] = result.timestamp;
+                const closes: (number | null)[] = result.indicators.quote[0].close;
+                const currency: string | null = result.meta?.currency || null;
+
+                const validPoints: { tsMs: number; close: number }[] = [];
+                for (let i = 0; i < closes.length; i++) {
+                    const c = closes[i];
+                    if (c !== null && c !== undefined && c > 0 && typeof timestamps[i] === 'number') {
+                        validPoints.push({
+                            tsMs: timestamps[i] * 1000,
+                            close: normalizeYahooPrice(c, currency, symbol)
+                        });
+                    }
+                }
+                if (validPoints.length === 0) return null;
+
+                const nowMs = Date.now();
+                const DAY_MS = 86_400_000;
+                const pickPointFromDaysAgo = (days: number, minTailIndex?: number) => {
+                    const cutoff = nowMs - days * DAY_MS;
+                    const found = validPoints.find(p => p.tsMs >= cutoff);
+                    if (found) return found;
+                    if (minTailIndex !== undefined) {
+                        return validPoints[Math.max(0, validPoints.length - minTailIndex)];
+                    }
+                    return validPoints[0];
+                };
+
+                const extracted: Record<'1W' | '1M' | '3M' | '6M' | '1Y', { tsMs: number; close: number }> = {
+                    '1W': pickPointFromDaysAgo(6.5, 5),
+                    '1M': pickPointFromDaysAgo(30.5),
+                    '3M': pickPointFromDaysAgo(91.5),
+                    '6M': pickPointFromDaysAgo(183),
+                    '1Y': validPoints[0]
+                };
+
+                const stamp = Date.now();
+                for (const rKey of SHORT_RANGES) {
+                    const pt = extracted[rKey as '1W' | '1M' | '3M' | '6M' | '1Y'];
+                    if (!pt) continue;
+                    historicalCloseCache.set(`${symUpper}_${rKey}`, {
+                        data: {
+                            symbol,
+                            close: pt.close,
+                            startDate: new Date(pt.tsMs).toISOString(),
+                            currency
+                        },
+                        timestamp: stamp
+                    });
+                }
+                schedulePersistHistoricalCloseCache();
+                return historicalCloseCache.get(cacheKey)?.data || null;
+            } catch (e) {
+                console.warn(`[fetchHistoricalClose] Failed to fetch 1y bundle for ${symbol}:`, e);
+                return null;
+            } finally {
+                inFlightBaselineRequests.delete(sharedKey);
+            }
+        })();
+
+        inFlightBaselineRequests.set(sharedKey, bundlePromise);
+        return bundlePromise;
+    }
+
+    // Long ranges (3Y / 5Y)
+    const longParamMap: Record<'3Y' | '5Y', { period: string; interval: string }> = {
+        '3Y': { period: '3y', interval: '1d' },
+        '5Y': { period: '5y', interval: '1wk' }
+    };
+    const { period, interval } = longParamMap[range as '3Y' | '5Y'] || { period: '3y', interval: '1d' };
+
+    try {
+        const data = await fetchYahooChartWithTimeout(symbol, period, interval);
         const result = data?.chart?.result?.[0];
         if (!result || !result.timestamp || !result.indicators?.quote?.[0]?.close) {
             return null;
@@ -503,6 +660,7 @@ export async function fetchHistoricalClose(
         };
 
         historicalCloseCache.set(cacheKey, { data: closeData, timestamp: Date.now() });
+        schedulePersistHistoricalCloseCache();
         return closeData;
     } catch (e) {
         console.warn(`[fetchHistoricalClose] Failed to fetch for ${symbol} (${range}):`, e);

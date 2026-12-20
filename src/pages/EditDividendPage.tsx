@@ -1141,7 +1141,7 @@ export function EditDividendPage() {
                                                 placeholder="https://example.com/logo.png"
                                                 value={logoUrl}
                                                 onChange={(e) => setLogoUrl(e.target.value)}
-                                                className="flex-1 px-3 py-2 border rounded-md bg-background text-foreground text-xs"
+                                                className="flex-1 min-w-0 px-3 py-2 border rounded-md bg-background text-foreground text-xs"
                                             />
                                             {logoUrl && (
                                                 <img

@@ -72,6 +72,8 @@ interface SavedGainState {
     targetBuyPrice?: string;
     targetPlanAction?: 'sell' | 'buyMore';
     targetReturnPct?: string;
+    selectedPurchaseId?: string | null;
+    customTargetSellPrice?: string;
     targetCurrency?: string;
     targetDividendPerShare?: number;
     targetTaxRate?: number;
@@ -116,13 +118,19 @@ const loadSavedGainState = (): Partial<SavedGainState> => {
                     return saved;
                 }
                 const hasDiv = Number.isFinite(transfer.dividendPerShare) && transfer.dividendPerShare > 0 && transfer.distributionPolicy !== 'accumulating';
+                const initCustomSell = transfer.sellPrice && Number.isFinite(transfer.sellPrice) && transfer.sellPrice > 0
+                    ? (transfer.sellPrice >= 10 ? transfer.sellPrice.toFixed(2) : String(Number(transfer.sellPrice.toFixed(4))))
+                    : '';
                 return {
                     ...saved,
                     mode: 'target',
                     selectedPositionId: transfer.positionId || '',
                     selectedWatchStockId: transfer.positionId ? '' : (transfer.stockId || ''),
-                    targetShares: String(Number(transfer.shares.toFixed(4))),
+                    targetPlanAction: transfer.action === 'buyMore' ? 'buyMore' : 'sell',
+                    targetShares: String(Number(transfer.shares.toFixed(6))),
                     targetBuyPrice: String(Number(transfer.buyPrice.toFixed(4))),
+                    selectedPurchaseId: transfer.purchaseId || null,
+                    customTargetSellPrice: initCustomSell,
                     targetReturnPct: saved.targetReturnPct && saved.targetReturnPct !== '' ? saved.targetReturnPct : '25',
                     targetCurrency: transfer.currency || 'CHF',
                     targetDividendPerShare: hasDiv ? transfer.dividendPerShare : 0,
@@ -141,9 +149,11 @@ const loadSavedGainState = (): Partial<SavedGainState> => {
                         }
                         : null,
                     includeDividend: hasDiv,
-                    dividendHorizon: saved.dividendHorizon && ['1', '2', '3', '5'].includes(saved.dividendHorizon)
-                        ? saved.dividendHorizon
-                        : '1'
+                    dividendHorizon: transfer.purchaseId || transfer.useLatestPurchase
+                        ? 'sinceBuy'
+                        : saved.dividendHorizon && ['sinceBuy', '1', '2', '3', '4', '5'].includes(saved.dividendHorizon)
+                            ? saved.dividendHorizon
+                            : '1'
                 };
             }
         }
@@ -227,7 +237,7 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
     const [targetShares, setTargetShares] = useState<string>(initial.targetShares || '');
     const [targetBuyPrice, setTargetBuyPrice] = useState<string>(initial.targetBuyPrice || '');
     const [targetReturnPct, setTargetReturnPct] = useState<string>(initial.targetReturnPct || '25');
-    const [selectedPurchaseId, setSelectedPurchaseId] = useState<string | null>(null);
+    const [selectedPurchaseId, setSelectedPurchaseId] = useState<string | null>(initial.selectedPurchaseId || null);
     const [isPurchasesMenuOpen, setIsPurchasesMenuOpen] = useState<boolean>(false);
     const [isEditPositionOpen, setIsEditPositionOpen] = useState<boolean>(false);
     const targetSharesInputRef = useRef<HTMLInputElement | null>(null);
@@ -251,7 +261,7 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
         };
     }, [isPurchasesMenuOpen]);
     // Direkt editierbarer Ziel-Verkaufskurs im Zielkurs-Modus (leer = automatisch aus Zielrendite berechnet)
-    const [customTargetSellPrice, setCustomTargetSellPrice] = useState<string>('');
+    const [customTargetSellPrice, setCustomTargetSellPrice] = useState<string>(initial.customTargetSellPrice || '');
     // Frei wählbare Stückzahl im Kurs-Modus für Teilverkäufe (z. B. 50 von 100 Stk.)
     const [rateShares, setRateShares] = useState<string>('');
     const [targetCurrency, setTargetCurrency] = useState<string>(initial.targetCurrency || '');

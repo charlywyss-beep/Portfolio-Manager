@@ -34,6 +34,8 @@ export interface TargetSellTransferPayload {
     taxRate: number; // Withholding tax % (e.g. 26.375, 15, 0)
     broker?: string;
     onlyIfTargetMode?: boolean;
+    purchaseId?: string;
+    useLatestPurchase?: boolean;
     fees: TargetSellFees;
 }
 

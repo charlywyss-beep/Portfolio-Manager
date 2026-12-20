@@ -4,10 +4,12 @@ import { usePortfolio } from '../context/PortfolioContext';
 import { cn } from '../utils';
 import { useCurrencyFormatter } from '../utils/currency';
 import { Logo } from './Logo';
-import { estimateMarketState, hasMarketOpenedToday, isAnyStockMarketActiveToday, getMarketOpeningTimeHint } from '../utils/market';
+import { estimateMarketState, hasMarketOpenedToday, isAnyStockMarketActiveToday, getMarketOpeningTimeHint, isSpotCryptoSymbol } from '../utils/market';
 import { getPreviousTradingDate } from '../utils/dailyPerformanceSnapshot';
 import { translateSector } from '../utils/sectorTranslation';
-import { Edit, Trash2, ArrowUpRight, ArrowDownRight, ChevronLeft, ChevronRight, Star } from 'lucide-react';
+import { Edit, Trash2, ArrowUpRight, ArrowDownRight, ChevronLeft, ChevronRight, Star, Calculator } from 'lucide-react';
+import { getWithholdingTaxRate } from '../utils/tax';
+import { TARGET_SELL_TRANSFER_KEY, resolveTargetFeesForAsset, type TargetSellTransferPayload } from '../utils/targetSellCalculator';
 import { ConfirmModal } from './ConfirmModal';
 import { AddToWatchlistModal } from './AddToWatchlistModal';
 import { useState, useRef, useMemo } from 'react';
@@ -39,7 +41,7 @@ export function PositionTable({
     sortConfig,
     onSort
 }: PositionTableProps) {
-    const { deletePosition, watchlists } = usePortfolio();
+    const { deletePosition, watchlists, simulatorState } = usePortfolio();
     const navigate = useNavigate();
     const { formatCurrency, convertToCHF, rates } = useCurrencyFormatter();
     const [showTradegate, setShowTradegate] = useState(true);
@@ -49,6 +51,127 @@ export function PositionTable({
     }, [data]);
     const [confirmDelete, setConfirmDelete] = useState<{ isOpen: boolean, posId: string | null, name: string }>({ isOpen: false, posId: null, name: '' });
     const [watchlistStockId, setWatchlistStockId] = useState<string | null>(null);
+
+    const handleOpenInCalculator = (pos: any) => {
+        if (!pos?.stock) return;
+        const stock = pos.stock;
+        const rawPurchases = Array.isArray(pos.purchases)
+            ? pos.purchases.filter((p: any) => p && Number(p.shares) > 0 && Number(p.price) > 0)
+            : [];
+        const sortedPurchases = rawPurchases.slice().sort((a: any, b: any) => {
+            const ta = a.date ? new Date(a.date).getTime() : 0;
+            const tb = b.date ? new Date(b.date).getTime() : 0;
+            return tb - ta;
+        });
+        const latestLot = sortedPurchases[0] || null;
+
+        const lotShares = latestLot ? Number(latestLot.shares) : Number(pos.shares || 0);
+        const rawCur = String(stock.currency || 'CHF');
+        const isGBp = rawCur === 'GBp';
+        const normCur = isGBp ? 'GBP' : (['CHF', 'USD', 'EUR', 'GBP'].includes(rawCur) ? rawCur : 'USD');
+        const rawLotBuyPrice = latestLot ? Number(latestLot.price) : Number(pos.buyPriceAvg || 0);
+        const normLotBuyPrice = isGBp ? rawLotBuyPrice / 100 : rawLotBuyPrice;
+        const rawCurrentPrice = Number(stock.currentPrice || 0);
+        const normCurrentPrice = isGBp ? rawCurrentPrice / 100 : rawCurrentPrice;
+        const isCrypto = stock.type?.toLowerCase() === 'crypto' || isSpotCryptoSymbol(stock.symbol || '');
+        const isAccumulating = stock.distributionPolicy === 'accumulating';
+        const isPartial = lotShares > 0 && lotShares < Number(pos.shares || 0) - 0.00001;
+        const tradeAction: 'sell' | 'partialSell' = isPartial ? 'partialSell' : 'sell';
+
+        const getFreqFactor = (freq?: string) => {
+            switch (freq?.toLowerCase()) {
+                case 'monthly':
+                case 'monatlich': return 12;
+                case 'quarterly':
+                case 'quartalsweise':
+                case 'im quartal': return 4;
+                case 'semi-annually':
+                case 'halbjährlich': return 2;
+                default: return 1;
+            }
+        };
+        let divPerShare = 0;
+        if (!isCrypto && !isAccumulating) {
+            if (stock.dividendAmount && stock.dividendAmount > 0) {
+                const rawDiv = stock.dividendAmount * getFreqFactor(stock.dividendFrequency);
+                divPerShare = isGBp ? rawDiv / 100 : rawDiv;
+            } else if (stock.dividendYield && stock.dividendYield > 0 && normCurrentPrice > 0) {
+                divPerShare = normCurrentPrice * (stock.dividendYield / 100);
+            }
+        }
+
+        const resolvedFees = resolveTargetFeesForAsset({
+            broker: pos.broker || '',
+            asset: {
+                symbol: stock.symbol,
+                isin: stock.isin,
+                currency: rawCur,
+                type: stock.type
+            },
+            fallbackFees: simulatorState.fees,
+            isCrypto
+        });
+
+        const evalPrice = normCurrentPrice > 0 ? normCurrentPrice : normLotBuyPrice;
+
+        try {
+            const targetPayload: TargetSellTransferPayload = {
+                ts: Date.now(),
+                stockId: stock.id,
+                positionId: pos.id,
+                name: stock.name || '',
+                symbol: stock.symbol || '',
+                isin: stock.isin || '',
+                currency: normCur,
+                rawCurrency: rawCur,
+                type: (isCrypto ? 'crypto' : (stock.type || 'stock')) as TargetSellTransferPayload['type'],
+                distributionPolicy: isAccumulating ? 'accumulating' : 'distributing',
+                frequency: isAccumulating ? undefined : stock.dividendFrequency,
+                shares: lotShares,
+                buyPrice: normLotBuyPrice,
+                sellPrice: normCurrentPrice > 0 ? normCurrentPrice : undefined,
+                action: tradeAction,
+                dividendPerShare: Number.isFinite(divPerShare) && divPerShare > 0 ? divPerShare : 0,
+                taxRate: getWithholdingTaxRate(stock),
+                broker: pos.broker || '',
+                onlyIfTargetMode: false,
+                purchaseId: latestLot?.id || undefined,
+                useLatestPurchase: true,
+                fees: resolvedFees.fees
+            };
+            localStorage.setItem(TARGET_SELL_TRANSFER_KEY, JSON.stringify(targetPayload));
+
+            localStorage.setItem('finanz_rechner_share_calc', JSON.stringify({
+                selectedStockId: stock.id,
+                amount: lotShares > 0 && evalPrice > 0 ? String(Number((lotShares * evalPrice).toFixed(2))) : '',
+                price: evalPrice > 0 ? String(Number(evalPrice.toFixed(4))) : '',
+                currency: normCur,
+                budgetInChf: false,
+                fractionalMode: isCrypto,
+                tradeAction
+            }));
+
+            const currentValCHF = convertToCHF(Number(pos.currentValue || (Number(pos.shares || 0) * rawCurrentPrice)), rawCur);
+            const annualDivNative = divPerShare * Number(pos.shares || 0);
+            const divCurrency = stock.dividendCurrency || normCur;
+            const annualDivCHF = isAccumulating || isCrypto ? 0 : convertToCHF(annualDivNative, divCurrency === 'GBp' ? 'GBP' : divCurrency);
+            const yieldPct = currentValCHF > 0 ? (annualDivCHF / currentValCHF) * 100 : 0;
+            localStorage.setItem('finanz_rechner_interest_calc', JSON.stringify({
+                mode: 'income',
+                selectedPreset: `pos:${pos.id}`,
+                syncedAggregate: null,
+                capital: currentValCHF > 0 ? currentValCHF.toFixed(2) : '',
+                interestIncome: annualDivCHF.toFixed(2),
+                interestRate: yieldPct.toFixed(2),
+                currency: 'CHF',
+                horizon: 'sinceBuy'
+            }));
+        } catch {
+            // Ignore storage errors
+        }
+
+        navigate('/exchange-rates?from=portfolio&focus=gain-calc');
+    };
 
     // 0: Anzahl, 1: Ø Kauf, 2: Invest, 3: Kurs, 4: Tagesveränderung %, 5: Wert, 6: %, 7: + / -, 8: Aktion
     const [mobileColIndex, setMobileColIndex] = useState(5); // Default to Wert
@@ -161,15 +284,15 @@ export function PositionTable({
                 <div
                     onTouchStart={handleTouchStart}
                     onTouchEnd={handleTouchEnd}
-                    className="overflow-y-auto overflow-x-hidden xl:overflow-x-auto overscroll-x-none touch-pan-y flex-1 min-h-0 p-0 w-full snap-y snap-mandatory scroll-pt-[48px] md:snap-none md:scroll-pt-0 iphone-landscape-table-scroll"
+                    className="overflow-y-auto overflow-x-hidden md:overflow-x-auto overscroll-x-none touch-pan-y flex-1 min-h-0 p-0 w-full snap-y snap-mandatory scroll-pt-[48px] md:snap-none md:scroll-pt-0 iphone-landscape-table-scroll"
                 >
-                    <table className="w-full max-w-full text-xs md:text-sm border-collapse table-fixed xl:table-auto iphone-landscape-table">
+                    <table className="w-full max-w-full text-xs md:text-[13px] 2xl:text-sm border-collapse table-fixed md:table-auto iphone-landscape-table">
                         <thead>
                             <tr className="border-b border-border bg-muted/20 iphone-landscape-table-header-row">
                                 {/* 0. Aktie */}
                                 <th
                                     onClick={() => onSort?.('aktie_toggle')}
-                                    className="text-left px-3 md:px-3 xl:px-4 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-[15px] md:text-xs uppercase tracking-wider sticky top-0 left-0 z-40 bg-card shadow-[5px_0_5px_-5px_rgba(0,0,0,0.1)] w-[58%] md:w-[215px] md:min-w-[215px] md:max-w-[215px] lg:w-[245px] lg:min-w-[245px] lg:max-w-[245px] xl:w-[325px] xl:min-w-[325px] xl:max-w-[325px] touch-pan-y align-middle iphone-landscape-col-stock cursor-pointer select-none transition-colors overflow-hidden"
+                                    className="text-left px-3 md:px-2 xl:px-2.5 2xl:px-4 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-[15px] md:text-xs uppercase tracking-wider sticky top-0 left-0 z-40 bg-card shadow-[5px_0_5px_-5px_rgba(0,0,0,0.1)] w-[58%] md:w-[178px] md:min-w-[178px] md:max-w-[178px] lg:w-[205px] lg:min-w-[205px] lg:max-w-[205px] xl:w-[192px] xl:min-w-[192px] xl:max-w-[192px] 2xl:w-[270px] 2xl:min-w-[270px] 2xl:max-w-[270px] touch-pan-y align-middle iphone-landscape-col-stock cursor-pointer select-none transition-colors overflow-hidden"
                                     title="Klick: Wechselt zwischen Geöffnet zuerst und A - Z"
                                 >
                                     <div className="flex items-center justify-between sm:justify-start gap-2 sm:gap-3 w-full pr-1">
@@ -186,7 +309,7 @@ export function PositionTable({
                                                 onSort?.('market');
                                             }}
                                             className={cn(
-                                                "h-6 md:h-7 px-2.5 py-0 rounded-md text-xs font-semibold transition-all border shrink-0 inline-flex items-center justify-center gap-1.5 leading-normal cursor-pointer normal-case tracking-normal whitespace-nowrap",
+                                                "h-6 md:h-7 px-2 2xl:px-2.5 py-0 rounded-md text-xs font-semibold transition-all border shrink-0 inline-flex items-center justify-center gap-1 2xl:gap-1.5 leading-normal cursor-pointer normal-case tracking-normal whitespace-nowrap",
                                                 sortConfig?.key === 'market'
                                                     ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/40 shadow-xs"
                                                     : "bg-muted/60 text-muted-foreground border-slate-300 dark:border-slate-700/80 hover:bg-muted hover:text-foreground"
@@ -206,7 +329,7 @@ export function PositionTable({
                                 {/* 1. Anzahl */}
                                 <th
                                     className={cn(
-                                        "pl-1 pr-3.5 md:px-2 xl:px-4 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-[13px] md:text-xs uppercase tracking-wider text-right sticky top-0 z-30 bg-card align-middle lg:w-[72px] xl:w-28",
+                                        "pl-1 pr-3.5 md:px-1.5 xl:px-1.5 2xl:px-3.5 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-[13px] md:text-xs uppercase tracking-wider text-right sticky top-0 z-30 bg-card align-middle lg:w-[54px] xl:w-[52px] 2xl:w-24 whitespace-nowrap",
                                         mobileColIndex === 0 ? "table-cell md:hidden lg:table-cell" : "hidden lg:table-cell"
                                     )}
                                 >
@@ -236,7 +359,8 @@ export function PositionTable({
                                         className="hidden md:inline-flex items-center justify-end gap-1 w-full cursor-pointer hover:text-foreground select-none transition-colors"
                                         title="Nach Anzahl sortieren"
                                     >
-                                        <span>Anzahl</span>
+                                        <span className="2xl:hidden">Stk.</span>
+                                        <span className="hidden 2xl:inline">Anzahl</span>
                                         {sortConfig?.key === 'shares' && (
                                             <span className="text-primary font-bold">{sortConfig.direction === 'asc' ? '↑' : '↓'}</span>
                                         )}
@@ -246,7 +370,7 @@ export function PositionTable({
                                 {/* 2. Ø Kauf */}
                                 <th
                                     className={cn(
-                                        "pl-1 pr-3.5 md:px-4 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-[13px] md:text-xs uppercase tracking-wider text-right sticky top-0 z-30 bg-card align-middle",
+                                        "pl-1 pr-3.5 md:px-1.5 xl:px-1.5 2xl:px-3.5 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-[13px] md:text-xs uppercase tracking-wider text-right sticky top-0 z-30 bg-card align-middle whitespace-nowrap",
                                         mobileColIndex === 1 ? "table-cell md:hidden xl:table-cell" : "hidden xl:table-cell"
                                     )}
                                 >
@@ -286,7 +410,7 @@ export function PositionTable({
                                 {/* 3. Invest */}
                                 <th
                                     className={cn(
-                                        "pl-1 pr-3.5 md:px-4 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-[13px] md:text-xs uppercase tracking-wider text-right sticky top-0 z-30 bg-card align-middle",
+                                        "pl-1 pr-3.5 md:px-1.5 xl:px-1.5 2xl:px-3.5 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-[13px] md:text-xs uppercase tracking-wider text-right sticky top-0 z-30 bg-card align-middle whitespace-nowrap",
                                         mobileColIndex === 2 ? "table-cell md:hidden xl:table-cell" : "hidden xl:table-cell"
                                     )}
                                 >
@@ -326,7 +450,7 @@ export function PositionTable({
                                 {/* 4. Kurs */}
                                 <th
                                     className={cn(
-                                        "pl-1 pr-3.5 md:px-2 xl:px-4 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-[13px] md:text-xs uppercase tracking-wider text-right sticky top-0 z-30 bg-card align-middle",
+                                        "pl-1 pr-3.5 md:px-1.5 xl:px-1.5 2xl:px-3.5 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-[13px] md:text-xs uppercase tracking-wider text-right sticky top-0 z-30 bg-card align-middle whitespace-nowrap",
                                         mobileColIndex === 3 ? "table-cell" : "hidden md:table-cell"
                                     )}
                                 >
@@ -366,7 +490,7 @@ export function PositionTable({
                                 {/* 4b. Tagesveränderung % */}
                                 <th
                                     className={cn(
-                                        "pl-1 pr-3.5 md:px-3 xl:px-4 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-[13px] md:text-xs uppercase tracking-wider text-right sticky top-0 z-30 bg-card align-middle whitespace-nowrap",
+                                        "pl-1 pr-3.5 md:px-1.5 xl:px-1.5 2xl:px-3.5 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-[13px] md:text-xs uppercase tracking-wider text-right sticky top-0 z-30 bg-card align-middle whitespace-nowrap",
                                         mobileColIndex === 4 ? "table-cell" : "hidden md:table-cell"
                                     )}
                                 >
@@ -406,7 +530,7 @@ export function PositionTable({
                                 {/* 5. Wert */}
                                 <th
                                     className={cn(
-                                        "pl-1 pr-3.5 md:px-2 xl:px-4 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-[13px] md:text-xs uppercase tracking-wider text-right sticky top-0 z-30 bg-card align-middle iphone-landscape-col-desktop-only",
+                                        "pl-1 pr-3.5 md:px-1.5 xl:px-1.5 2xl:px-3.5 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-[13px] md:text-xs uppercase tracking-wider text-right sticky top-0 z-30 bg-card align-middle whitespace-nowrap iphone-landscape-col-desktop-only",
                                         mobileColIndex === 5 ? "table-cell" : "hidden md:table-cell"
                                     )}
                                 >
@@ -446,7 +570,7 @@ export function PositionTable({
                                 {/* 6. Performance % */}
                                 <th
                                     className={cn(
-                                        "pl-1 pr-3.5 md:px-2 xl:px-4 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-[13px] md:text-xs uppercase tracking-wider text-right sticky top-0 z-30 bg-card align-middle whitespace-nowrap iphone-landscape-col-desktop-only",
+                                        "pl-1 pr-3.5 md:px-1.5 xl:px-1.5 2xl:px-3.5 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-[13px] md:text-xs uppercase tracking-wider text-right sticky top-0 z-30 bg-card align-middle whitespace-nowrap iphone-landscape-col-desktop-only",
                                         mobileColIndex === 6 ? "table-cell md:hidden lg:table-cell" : "hidden lg:table-cell"
                                     )}
                                 >
@@ -476,7 +600,8 @@ export function PositionTable({
                                         className="hidden md:inline-flex items-center justify-end gap-1 w-full cursor-pointer hover:text-foreground select-none transition-colors whitespace-nowrap"
                                         title="Nach Performance % sortieren"
                                     >
-                                        <span>Performance %</span>
+                                        <span className="2xl:hidden">Perf. %</span>
+                                        <span className="hidden 2xl:inline">Performance %</span>
                                         {sortConfig?.key === 'performance' && (
                                             <span className="text-primary font-bold">{sortConfig.direction === 'asc' ? '↑' : '↓'}</span>
                                         )}
@@ -486,7 +611,7 @@ export function PositionTable({
                                 {/* 7. +/- */}
                                 <th
                                     className={cn(
-                                        "pl-1 pr-3.5 md:px-2 xl:px-4 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-[13px] md:text-xs uppercase tracking-wider text-right sticky top-0 z-30 bg-card align-middle iphone-landscape-col-desktop-only",
+                                        "pl-1 pr-3.5 md:px-1.5 xl:px-1.5 2xl:px-3.5 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-[13px] md:text-xs uppercase tracking-wider text-right sticky top-0 z-30 bg-card align-middle whitespace-nowrap iphone-landscape-col-desktop-only",
                                         mobileColIndex === 7 ? "table-cell" : "hidden md:table-cell"
                                     )}
                                 >
@@ -526,7 +651,7 @@ export function PositionTable({
                                 {/* 8. Aktion */}
                                 <th
                                     className={cn(
-                                        "pl-1 pr-3.5 md:px-2 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-[13px] md:text-xs uppercase tracking-wider text-center sticky top-0 md:sticky md:top-0 md:-right-px bg-card z-30 md:z-40 md:w-[106px] md:shadow-[-5px_0_5px_-5px_rgba(0,0,0,0.1)] align-middle",
+                                        "pl-1 pr-3.5 md:px-1 2xl:px-2 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-[13px] md:text-xs uppercase tracking-wider text-center sticky top-0 md:sticky md:top-0 md:-right-px bg-card z-30 md:z-40 md:w-[146px] 2xl:w-[186px] md:shadow-[-5px_0_5px_-5px_rgba(0,0,0,0.1)] align-middle",
                                         mobileColIndex === 8 ? "table-cell" : "hidden md:table-cell"
                                     )}
                                 >
@@ -560,7 +685,7 @@ export function PositionTable({
                                 return (
                                     <tr key={pos.id} className="border-b border-border/50 hover:bg-muted/30 transition-colors group snap-start snap-always h-[60px] md:h-auto iphone-landscape-table-row">
                                         {/* 0. Aktie */}
-                                        <td className="px-3 md:px-3 xl:px-4 py-1.5 md:py-2 h-[60px] md:h-auto sticky left-0 z-20 group-hover:bg-muted/30 transition-colors shadow-[5px_0_5px_-5px_rgba(0,0,0,0.1)] w-[58%] md:w-[215px] md:min-w-[215px] md:max-w-[215px] lg:w-[245px] lg:min-w-[245px] lg:max-w-[245px] xl:w-[325px] xl:min-w-[325px] xl:max-w-[325px] touch-pan-y align-middle iphone-landscape-col-stock overflow-hidden">
+                                        <td className="px-3 md:px-2 xl:px-2.5 2xl:px-4 py-1.5 md:py-2 h-[60px] md:h-auto sticky left-0 z-20 group-hover:bg-muted/30 transition-colors shadow-[5px_0_5px_-5px_rgba(0,0,0,0.1)] w-[58%] md:w-[178px] md:min-w-[178px] md:max-w-[178px] lg:w-[205px] lg:min-w-[205px] lg:max-w-[205px] xl:w-[192px] xl:min-w-[192px] xl:max-w-[192px] 2xl:w-[270px] 2xl:min-w-[270px] 2xl:max-w-[270px] touch-pan-y align-middle iphone-landscape-col-stock overflow-hidden">
                                             <div className="absolute inset-0 bg-card -z-10" />
                                             <div className="relative flex items-center gap-2.5 sm:gap-3">
                                                 <Logo
@@ -577,11 +702,11 @@ export function PositionTable({
                                                         <StockName name={pos.stock.name} />
                                                     </div>
                                                     <div className="flex items-center gap-1.5 mt-0.5 whitespace-nowrap overflow-hidden max-w-full">
-                                                        <div className="text-[10px] sm:text-xs font-mono font-semibold text-foreground/80 whitespace-nowrap shrink-0">{pos.stock.symbol}</div>
+                                                        <div className="text-xs font-mono font-semibold text-foreground/80 whitespace-nowrap shrink-0">{pos.stock.symbol}</div>
                                                         {pos.stock.sector && pos.stock.sector !== 'Simuliert' && (
                                                             <>
-                                                                <span className="text-muted-foreground/40 text-[10px] shrink-0">•</span>
-                                                                <span className="text-[10px] sm:text-xs text-muted-foreground truncate min-w-0">{translateSector(pos.stock.sector)}</span>
+                                                                <span className="text-muted-foreground/40 text-xs shrink-0">•</span>
+                                                                <span className="text-xs text-muted-foreground truncate min-w-0">{translateSector(pos.stock.sector)}</span>
                                                             </>
                                                         )}
                                                         {(() => {
@@ -600,12 +725,12 @@ export function PositionTable({
                                         </td>
 
                                         {/* 1. Anzahl */}
-                                        <td className={cn("pl-1 pr-3.5 md:px-2 xl:px-4 py-1.5 md:py-2 h-[60px] md:h-auto text-right font-medium align-middle lg:w-[72px] xl:w-28", mobileColIndex === 0 ? "table-cell md:hidden lg:table-cell" : "hidden lg:table-cell")}>
+                                        <td className={cn("pl-1 pr-3.5 md:px-1.5 xl:px-1.5 2xl:px-3.5 py-1.5 md:py-2 h-[60px] md:h-auto text-right font-medium align-middle lg:w-[54px] xl:w-[52px] 2xl:w-24 tabular-nums", mobileColIndex === 0 ? "table-cell md:hidden lg:table-cell" : "hidden lg:table-cell")}>
                                             {pos.shares}
                                         </td>
 
                                         {/* 2. Kauf Kurs */}
-                                        <td className={cn("pl-1 pr-3.5 md:px-4 py-1.5 md:py-2 h-[60px] md:h-auto text-right align-middle", mobileColIndex === 1 ? "table-cell md:hidden xl:table-cell" : "hidden xl:table-cell")}>
+                                        <td className={cn("pl-1 pr-3.5 md:px-1.5 xl:px-1.5 2xl:px-3.5 py-1.5 md:py-2 h-[60px] md:h-auto text-right align-middle tabular-nums", mobileColIndex === 1 ? "table-cell md:hidden xl:table-cell" : "hidden xl:table-cell")}>
                                             <div className="flex flex-col items-end">
                                                 <span className="font-medium whitespace-nowrap">{formatCurrency(pos.buyPriceAvg, pos.stock.currency, false)}</span>
                                                 {pos.stock.currency !== 'CHF' && (
@@ -617,7 +742,7 @@ export function PositionTable({
                                         </td>
 
                                         {/* 3. Invest */}
-                                        <td className={cn("pl-1 pr-3.5 md:px-4 py-1.5 md:py-2 h-[60px] md:h-auto text-right font-medium align-middle", mobileColIndex === 2 ? "table-cell md:hidden xl:table-cell" : "hidden xl:table-cell")}>
+                                        <td className={cn("pl-1 pr-3.5 md:px-1.5 xl:px-1.5 2xl:px-3.5 py-1.5 md:py-2 h-[60px] md:h-auto text-right font-medium align-middle tabular-nums", mobileColIndex === 2 ? "table-cell md:hidden xl:table-cell" : "hidden xl:table-cell")}>
                                             <div className="flex flex-col items-end">
                                                 <span className="font-medium whitespace-nowrap">{formatCurrency(pos.buyValue, pos.stock.currency, false)}</span>
                                                 {pos.stock.currency !== 'CHF' && (
@@ -629,7 +754,7 @@ export function PositionTable({
                                         </td>
 
                                         {/* 4. Aktueller Kurs */}
-                                        <td className={cn("pl-1 pr-3.5 md:px-2 xl:px-4 py-1.5 md:py-2 h-[60px] md:h-auto text-right align-middle", mobileColIndex === 3 ? "table-cell" : "hidden md:table-cell")}>
+                                        <td className={cn("pl-1 pr-3.5 md:px-1.5 xl:px-1.5 2xl:px-3.5 py-1.5 md:py-2 h-[60px] md:h-auto text-right align-middle tabular-nums", mobileColIndex === 3 ? "table-cell" : "hidden md:table-cell")}>
                                             {(() => {
                                                 const euQuote = showTradegate && pos.stock?.symbol ? euQuotes[pos.stock.symbol] : null;
                                                 return (
@@ -662,7 +787,7 @@ export function PositionTable({
                                         {/* 4b. Tagesveränderung % */}
                                         <td
                                             className={cn(
-                                                "pl-1 pr-3.5 md:px-3 xl:px-4 py-1.5 md:py-2 h-[60px] md:h-auto text-right align-middle whitespace-nowrap",
+                                                "pl-1 pr-3.5 md:px-1.5 xl:px-1.5 2xl:px-3.5 py-1.5 md:py-2 h-[60px] md:h-auto text-right align-middle whitespace-nowrap",
                                                 mobileColIndex === 4 ? "table-cell" : "hidden md:table-cell"
                                             )}
                                         >
@@ -708,7 +833,7 @@ export function PositionTable({
                                         </td>
 
                                         {/* 5. Aktueller Wert */}
-                                        <td className={cn("pl-1 pr-3.5 md:px-2 xl:px-4 py-1.5 md:py-2 h-[60px] md:h-auto text-right font-bold align-middle iphone-landscape-col-desktop-only", mobileColIndex === 5 ? "table-cell" : "hidden md:table-cell")}>
+                                        <td className={cn("pl-1 pr-3.5 md:px-1.5 xl:px-1.5 2xl:px-3.5 py-1.5 md:py-2 h-[60px] md:h-auto text-right font-bold align-middle tabular-nums iphone-landscape-col-desktop-only", mobileColIndex === 5 ? "table-cell" : "hidden md:table-cell")}>
                                             <div className="flex flex-col items-end">
                                                 <span className="font-medium whitespace-nowrap">{formatCurrency(pos.currentValue, pos.stock.currency, false)}</span>
                                                 {pos.stock.currency !== 'CHF' && (
@@ -720,7 +845,7 @@ export function PositionTable({
                                         </td>
 
                                         {/* 6. % */}
-                                        <td className={cn("pl-1 pr-3.5 md:px-2 xl:px-4 py-1.5 md:py-2 h-[60px] md:h-auto text-right align-middle iphone-landscape-col-desktop-only", mobileColIndex === 6 ? "table-cell md:hidden lg:table-cell" : "hidden lg:table-cell")}>
+                                        <td className={cn("pl-1 pr-3.5 md:px-1.5 xl:px-1.5 2xl:px-3.5 py-1.5 md:py-2 h-[60px] md:h-auto text-right align-middle whitespace-nowrap tabular-nums iphone-landscape-col-desktop-only", mobileColIndex === 6 ? "table-cell md:hidden lg:table-cell" : "hidden lg:table-cell")}>
                                             <div className={cn(
                                                 "flex items-center justify-end gap-1 font-medium",
                                                 pos.gainLossTotal >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"
@@ -731,7 +856,7 @@ export function PositionTable({
                                         </td>
 
                                         {/* 7. Gesamt +/- */}
-                                        <td className={cn("pl-1 pr-3.5 md:px-2 xl:px-4 py-1.5 md:py-2 h-[60px] md:h-auto text-right align-middle iphone-landscape-col-desktop-only", mobileColIndex === 7 ? "table-cell" : "hidden md:table-cell")}>
+                                        <td className={cn("pl-1 pr-3.5 md:px-1.5 xl:px-1.5 2xl:px-3.5 py-1.5 md:py-2 h-[60px] md:h-auto text-right align-middle whitespace-nowrap iphone-landscape-col-desktop-only", mobileColIndex === 7 ? "table-cell" : "hidden md:table-cell")}>
                                             <div className="flex flex-col items-end gap-0.5">
                                                 {(() => {
                                                     const nativeGain = pos.gainLossTotal;
@@ -741,26 +866,26 @@ export function PositionTable({
                                                     return (
                                                         <>
                                                             <div className={cn(
-                                                                "flex items-center justify-end gap-1.5 font-medium tabular-nums",
+                                                                "flex items-center justify-end gap-1 font-medium tabular-nums whitespace-nowrap",
                                                                 nativeGain >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"
                                                             )} title="Gewinn/Verlust (Native)">
                                                                 <span>
                                                                     {nativeGain >= 0 ? '+' : ''}{nativeGain.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                                                 </span>
-                                                                <span className="w-8 text-left text-[11px] uppercase text-current/80 sm:text-sm sm:w-8 translate-y-[0.5px]">
+                                                                <span className="w-7 text-left text-xs uppercase text-current/80 2xl:text-sm 2xl:w-8 translate-y-[0.5px]">
                                                                     {pos.stock.currency === 'GBp' ? 'GBP' : pos.stock.currency}
                                                                 </span>
                                                             </div>
 
                                                             {!isNativeCHF && (
                                                                 <div className={cn(
-                                                                    "flex items-center justify-end gap-1.5 font-medium tabular-nums",
+                                                                    "flex items-center justify-end gap-1 font-medium tabular-nums whitespace-nowrap",
                                                                     chfGain >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"
                                                                 )} title="Gewinn/Verlust in CHF">
                                                                     <span>
                                                                         {chfGain >= 0 ? '+' : ''}{chfGain.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                                                     </span>
-                                                                    <span className="w-8 text-left text-[11px] uppercase text-current/80 sm:text-sm sm:w-8 translate-y-[0.5px]">
+                                                                    <span className="w-7 text-left text-xs uppercase text-current/80 2xl:text-sm 2xl:w-8 translate-y-[0.5px]">
                                                                         CHF
                                                                     </span>
                                                                 </div>
@@ -768,7 +893,7 @@ export function PositionTable({
 
                                                             {!isNativeCHF && (
                                                                 <div className={cn(
-                                                                    "flex items-center justify-end gap-1.5 font-medium tabular-nums text-xs mt-0.5",
+                                                                    "flex items-center justify-end gap-1 font-medium tabular-nums text-xs mt-0.5 whitespace-nowrap",
                                                                     pos.forexImpactCHF >= 0
                                                                         ? "text-emerald-600 dark:text-emerald-400"
                                                                         : "text-red-500"
@@ -776,7 +901,7 @@ export function PositionTable({
                                                                     <span>
                                                                         Währ. {pos.forexImpactCHF >= 0 ? '+' : ''}{pos.forexImpactCHF.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                                                     </span>
-                                                                    <span className="w-8 text-left text-[11px] uppercase text-current/80 sm:text-sm sm:w-8 translate-y-[0.5px]">
+                                                                    <span className="w-7 text-left text-xs uppercase text-current/80 2xl:w-8 translate-y-[0.5px]">
                                                                         CHF
                                                                     </span>
                                                                 </div>
@@ -789,11 +914,23 @@ export function PositionTable({
 
                                         {/* 8. Aktion */}
                                         <td className={cn(
-                                            "text-center py-1.5 md:py-2 pl-1 pr-3.5 md:px-1 h-[60px] md:h-auto md:w-[106px] md:min-w-[106px] md:max-w-[106px] md:sticky md:-right-px z-10 md:z-20 group-hover:bg-muted transition-colors md:shadow-[-5px_0_5px_-5px_rgba(0,0,0,0.1)] align-middle",
+                                            "text-center py-1.5 md:py-2 pl-1 pr-3.5 md:px-1 2xl:px-2 h-[60px] md:h-auto md:w-[146px] md:min-w-[146px] md:max-w-[146px] 2xl:w-[186px] 2xl:min-w-[186px] 2xl:max-w-[186px] md:sticky md:-right-px z-10 md:z-20 group-hover:bg-muted transition-colors md:shadow-[-5px_0_5px_-5px_rgba(0,0,0,0.1)] align-middle",
                                             mobileColIndex === 8 ? "table-cell" : "hidden md:table-cell"
                                         )}>
                                             <div className="absolute inset-0 bg-card -z-10" />
-                                            <div className="relative flex items-center justify-center gap-0.5">
+                                            <div className="relative flex items-center justify-center gap-0.5 2xl:gap-1">
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        handleOpenInCalculator(pos);
+                                                    }}
+                                                    className="h-7 px-1.5 2xl:px-2 py-0 rounded-md border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-semibold inline-flex items-center justify-center gap-1 leading-normal transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                                                    title="Im Finanz Rechner öffnen · letzten Kauf direkt laden"
+                                                >
+                                                    <Calculator className="size-3.5 shrink-0" />
+                                                    <span className="hidden 2xl:inline">Rechner</span>
+                                                </button>
                                                 {(() => {
                                                     const memberLists = watchlists.filter(w => w.stockIds.includes(pos.stock.id));
                                                     const isInAnyList = memberLists.length > 0;
@@ -805,7 +942,7 @@ export function PositionTable({
                                                                 setWatchlistStockId(pos.stock.id);
                                                             }}
                                                             className={cn(
-                                                                "p-1.5 rounded-lg transition-colors cursor-pointer",
+                                                                "h-7 w-7 inline-flex items-center justify-center rounded-lg transition-colors cursor-pointer shrink-0",
                                                                 isInAnyList
                                                                     ? "text-amber-400 hover:bg-amber-500/15"
                                                                     : "text-muted-foreground hover:text-amber-400 hover:bg-muted"
@@ -819,20 +956,24 @@ export function PositionTable({
                                                     );
                                                 })()}
                                                 <button
-                                                    onClick={() => {
+                                                    type="button"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
                                                         setSelectedPosition(pos);
                                                         setIsEditModalOpen(true);
                                                     }}
-                                                    className="p-1.5 hover:bg-muted rounded-lg text-primary transition-colors cursor-pointer"
-                                                    title="Position bearbeiten (Kauf/Verkauf/Korrektur)"
+                                                    className="h-7 w-7 inline-flex items-center justify-center hover:bg-muted rounded-lg text-primary transition-colors cursor-pointer shrink-0"
+                                                    title="Position bearbeiten · Kauf / Verkauf / Korrektur"
                                                 >
                                                     <Edit className="size-3.5" />
                                                 </button>
                                                 <button
-                                                    onClick={() => {
+                                                    type="button"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
                                                         setConfirmDelete({ isOpen: true, posId: pos.id, name: pos.stock.name });
                                                     }}
-                                                    className="p-1.5 hover:bg-red-500/10 text-red-600 dark:text-red-400 rounded-lg transition-colors cursor-pointer"
+                                                    className="h-7 w-7 inline-flex items-center justify-center hover:bg-red-500/10 text-red-600 dark:text-red-400 rounded-lg transition-colors cursor-pointer shrink-0"
                                                     title="Position löschen"
                                                 >
                                                     <Trash2 className="size-4" />

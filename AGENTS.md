@@ -67,6 +67,18 @@
 - **Gleiche Höhe & Grundlinie für Badges neben Werten:** Nebeneinanderliegende Status-/Ziel-Badges und Zahlen auf derselben Zeile bekommen immer dieselbe explizite Höhe (z. B. `h-6` + `items-end`), damit nichts vertikal verrutscht.
 - **Keine blasse graue Schrift auf dunklem Hintergrund:** Wichtige Labels, Kurse, Symbole und Notizen in Karten und Modals immer kontrastreich (`text-foreground` / `text-foreground/85`), niemals schwer lesbares `text-muted-foreground`.
 
+## 15. Visueller Screenshot-Abgleich & Token-Sparsamkeit (Erster Treffer zählt)
+- **Tatsächliche Spalte & Position vor dem Edit gegen Screenshots prüfen:** Wenn der User Vergleichs-Screenshots schickt (z. B. Aktie vs. Krypto, 100 % vs. 110 % Zoom), vor jeder Code-Änderung exakt prüfen, in welcher **sichtbaren Spalte** (Spalte 1 / 2 / 3) ein Button oder Feld steht — niemals nur blind eine Bedingung (`!isCrypto`) umschalten, wenn sich die Spaltenreihenfolge zwischen den Modi unterscheidet.
+- **Viewport-Höhen nach realen Pixeln bemessen statt raten:** Wenn zwei Bereiche exakt zusammen in den Viewport passen sollen (z. B. bei `110 %` Zoom), zuerst die real fehlende bzw. überschüssige Höhe direkt am Screenshot abmessen — nicht überkompensieren, sodass oben abgeschnittene Elemente der Vorgänger-Kacheln wieder hereinrutschen.
+- **Popovers & Dropdowns niemals über den Kartenrand abschneiden:** Aufklapp-Menüs in der linken Kartenhälfte immer mit `left-0` (nach rechts öffnend) ausrichten, in der rechten Kartenhälfte mit `right-0` — niemals blind `right-0` auf schmale linke Spalten setzen.
+- **Keine unnötigen Zwischen-Antworten & Token-Verschwendung:** Vor dem Edit alle betroffenen Varianten (`Aktie`, `ETF`, `Krypto`, `100 %` / `110 %` Zoom) und vollständige JSX-Syntax in einem Durchgang prüfen, und keine separaten Folge-Nachrichten nur für `tsc`-Erfolgsmeldungen abschicken.
+
+## 16. Pflicht-Prüfung mit lokalem Playwright-Chromium vor jeder UI-Rückmeldung
+- **Niemals CSS/Layout blind ändern und den User testen lassen:** Das Projekt besitzt ein lokales Playwright-Setup mit eigenem Chromium (`.playwright-browsers`) für **Desktop (`1440 × 900`)**, **iPad Air 5. Gen 11 Zoll (`820 × 1180` & `1180 × 820`)** und **iPhone 17 Pro (`402 × 874` & `874 × 402`)**.
+- **Vor jeder UI-Rückmeldung gezielt prüfen:** Nach jeder Layout-/CSS-Änderung zuerst `npm run test:layout -- --route=/<betroffene-route>` ausführen (optional mit `--theme=both` für Dark & Light Mode oder `--device=...`). Das Skript startet Vite selbstständig, meldet Überläufe, abgeschnittene Elemente, Überlappungen sowie Schriften `< 12 px` als kompakte Fehlerliste und speichert Screenshots unter `test-results/layout/<geraet>/<seite>.png`.
+- **Token-sparend arbeiten:** Zuerst immer die kompakte Text-Ausgabe von `npm run test:layout` prüfen und nur die betroffenen Screenshots gezielt mit `read_file` ansehen. Erst wenn Überläufe, Abschnitte und Ausrichtung auf den betroffenen Geräten sauber sind, das Ergebnis an den User melden bzw. bei Mobile-Änderungen bauen und pushen.
+
+
 
 
 
