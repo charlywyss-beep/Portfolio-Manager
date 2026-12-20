@@ -3732,6 +3732,22 @@ export function PriceHistoryChart({
                                 <span>{compareOverlay.summary.spreadPct >= 0 ? '+' : ''}{compareOverlay.summary.spreadPct.toFixed(2)} %</span>
                             </span>
                         )}
+                        {onOpenCompareSymbol && (
+                            <button
+                                type="button"
+                                onClick={() => onOpenCompareSymbol({
+                                    symbol: compareTarget.symbol,
+                                    name: compareTarget.name,
+                                    currency: compareCurrency || compareTarget.currency || 'USD',
+                                })}
+                                className="h-7 inline-flex items-center justify-center gap-1 px-2.5 py-0 rounded-md border border-sky-500/45 bg-sky-500/15 hover:bg-sky-500/25 text-xs font-bold leading-none text-sky-600 dark:text-sky-300 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                                title={`${compareTarget.name} · ${compareTarget.symbol} direkt in der Detailansicht öffnen`}
+                            >
+                                <span className="font-mono">{compareTarget.symbol}</span>
+                                <span className="hidden sm:inline">öffnen</span>
+                                <ArrowUpRight className="size-3.5 shrink-0" />
+                            </button>
+                        )}
                     </div>
                     <div className="flex flex-wrap items-center justify-between sm:justify-end gap-1.5 w-full sm:w-auto sm:shrink-0 sm:ml-auto min-w-0 max-w-full">
                         {selectedRange === '1D' && isCompareActive && compareOverlay.summary && (
