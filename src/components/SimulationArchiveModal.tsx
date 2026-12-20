@@ -170,7 +170,7 @@ export function SimulationArchiveModal({ isOpen, onClose, onLoadSimulation, onEx
                                 {/* Top Row */}
                                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/40 pb-2.5">
                                     <div className="flex items-center gap-2 flex-wrap">
-                                        <span className={`px-2 py-0.5 text-[11px] font-bold rounded-md uppercase tracking-wider ${sim.mode === 'buy'
+                                        <span className={`px-2 py-0.5 text-xs font-bold rounded-md uppercase tracking-wider ${sim.mode === 'buy'
                                             ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
                                             : 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/20'
                                             }`}>
@@ -185,7 +185,7 @@ export function SimulationArchiveModal({ isOpen, onClose, onLoadSimulation, onEx
                                             </span>
                                         )}
                                         {sim.stockIsin && (
-                                            <span className="text-[11px] text-muted-foreground hidden md:inline">
+                                            <span className="text-xs text-muted-foreground hidden md:inline">
                                                 ISIN: {sim.stockIsin}
                                             </span>
                                         )}
@@ -205,28 +205,28 @@ export function SimulationArchiveModal({ isOpen, onClose, onLoadSimulation, onEx
                                 {/* Metrics Grid */}
                                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
                                     <div className="p-2 rounded-lg bg-muted/30 border border-border/40">
-                                        <div className="text-[10px] uppercase font-semibold text-muted-foreground">Menge & Kurs</div>
+                                        <div className="text-xs uppercase font-semibold text-muted-foreground">Menge & Kurs</div>
                                         <div className="font-mono font-bold text-foreground">
                                             {sim.shares} Stk. à {fmtMoney(sim.price, sim.currency)}
                                         </div>
                                     </div>
                                     <div className="p-2 rounded-lg bg-muted/30 border border-border/40">
-                                        <div className="text-[10px] uppercase font-semibold text-muted-foreground">Volumen</div>
+                                        <div className="text-xs uppercase font-semibold text-muted-foreground">Volumen</div>
                                         <div className="font-mono font-bold text-foreground">
                                             {fmtMoney(sim.volumeNative, sim.currency)}
                                         </div>
                                         {sim.currency !== 'CHF' && (
-                                            <div className="text-[10px] text-muted-foreground">≈ {fmtMoney(sim.volumeCHF, 'CHF')}</div>
+                                            <div className="text-xs text-muted-foreground">≈ {fmtMoney(sim.volumeCHF, 'CHF')}</div>
                                         )}
                                     </div>
                                     <div className="p-2 rounded-lg bg-muted/30 border border-border/40">
-                                        <div className="text-[10px] uppercase font-semibold text-muted-foreground">Gebühren (CHF)</div>
+                                        <div className="text-xs uppercase font-semibold text-muted-foreground">Gebühren (CHF)</div>
                                         <div className="font-mono font-bold text-foreground">
                                             {fmtMoney(sim.totalFeesCHF, 'CHF')}
                                         </div>
                                     </div>
                                     <div className="p-2 rounded-lg bg-primary/10 border border-primary/20">
-                                        <div className="text-[10px] uppercase font-semibold text-primary">
+                                        <div className="text-xs uppercase font-semibold text-primary">
                                             {sim.mode === 'buy' ? 'Investition Total' : 'Erlös Total'}
                                         </div>
                                         <div className="font-mono font-bold text-sm text-foreground">

@@ -462,11 +462,11 @@ export function Dashboard() {
                                     {bankRisks.map(risk => (
                                         <span key={risk.bankName} className="text-amber-800 dark:text-amber-300">
                                             <strong>{risk.bankName}</strong>: {formatCurrency(risk.total, 'CHF')}{' '}
-                                            <span className="opacity-75 text-[11px]">(Limit: 100k CHF)</span>
+                                            <span className="opacity-75 text-xs">(Limit: 100k CHF)</span>
                                         </span>
                                     ))}
                                 </div>
-                                <p className="text-[10px] text-amber-700/80 dark:text-amber-400/80 pt-0.5 hidden sm:block">
+                                <p className="text-xs text-amber-700/80 dark:text-amber-400/80 pt-0.5 hidden sm:block">
                                     Guthaben über 100'000 CHF pro Bank sind möglicherweise nicht durch die Einlagensicherung geschützt.
                                 </p>
                             </div>
@@ -524,7 +524,7 @@ export function Dashboard() {
                                     <div className="flex items-center gap-1.5 shrink-0">
                                         <span
                                             className={cn(
-                                                "text-[10px] sm:text-xs font-semibold tabular-nums px-1.5 py-0.5 rounded-md",
+                                                "text-xs font-semibold tabular-nums px-1.5 py-0.5 rounded-md",
                                                 (totals.stockGain ?? 0) >= 0 ? "text-green-600 dark:text-green-400 bg-green-500/10" : "text-red-600 dark:text-red-400 bg-red-500/10"
                                             )}
                                             title={`Gewinn seit Kauf: ${(totals.stockGain ?? 0) >= 0 ? '+' : ''}${(totals.stockGain ?? 0).toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} CHF`}
@@ -541,7 +541,7 @@ export function Dashboard() {
                                     <div className="flex items-center gap-1.5 shrink-0">
                                         <span
                                             className={cn(
-                                                "text-[10px] sm:text-xs font-semibold tabular-nums px-1.5 py-0.5 rounded-md",
+                                                "text-xs font-semibold tabular-nums px-1.5 py-0.5 rounded-md",
                                                 (totals.etfGain ?? 0) >= 0 ? "text-green-600 dark:text-green-400 bg-green-500/10" : "text-red-600 dark:text-red-400 bg-red-500/10"
                                             )}
                                             title={`Gewinn seit Kauf: ${(totals.etfGain ?? 0) >= 0 ? '+' : ''}${(totals.etfGain ?? 0).toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} CHF`}
@@ -1063,7 +1063,7 @@ export function Dashboard() {
                                                         >
                                                             <StockName name={div.stock.name} />
                                                         </p>
-                                                        <span className="text-[11px] font-mono text-muted-foreground truncate block">
+                                                        <span className="text-xs font-mono text-muted-foreground truncate block">
                                                             {div.stock.symbol}
                                                         </span>
                                                     </div>
@@ -1086,28 +1086,28 @@ export function Dashboard() {
                                                     <div className="flex flex-col gap-1 min-w-0">
                                                         {showExWarning && (
                                                             <div className="flex items-center gap-1.5">
-                                                                <div className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-400 font-bold shadow-sm whitespace-nowrap text-[10px]" title={`Ex-Datum am ${new Date(div.exDate!).toLocaleDateString('de-DE')}`}>
+                                                                <div className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-400 font-bold shadow-sm whitespace-nowrap text-xs" title={`Ex-Datum am ${new Date(div.exDate!).toLocaleDateString('de-DE')}`}>
                                                                     <Bell className="size-2.5 shrink-0" />
                                                                     <span>Ex in {daysToEx} T.</span>
                                                                 </div>
-                                                                <span className="font-mono text-muted-foreground whitespace-nowrap text-[10px] sm:text-[11px] font-medium">
+                                                                <span className="font-mono text-muted-foreground whitespace-nowrap text-xs font-medium">
                                                                     {new Date(div.exDate!).toLocaleDateString('de-DE')}
                                                                 </span>
                                                             </div>
                                                         )}
 
                                                         <div className="flex items-center gap-1.5">
-                                                            <div className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-muted/70 text-muted-foreground font-medium whitespace-nowrap text-[10px]">
+                                                            <div className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-muted/70 text-muted-foreground font-medium whitespace-nowrap text-xs">
                                                                 <Calendar className="size-2.5 shrink-0 opacity-70" />
                                                                 <span>Zahltag</span>
                                                             </div>
-                                                            <span className="font-mono text-muted-foreground whitespace-nowrap text-[10px] sm:text-[11px] font-medium">
+                                                            <span className="font-mono text-muted-foreground whitespace-nowrap text-xs font-medium">
                                                                 {new Date(div.payDate).toLocaleDateString('de-DE')}
                                                             </span>
                                                         </div>
                                                     </div>
 
-                                                    <p className="text-[10px] sm:text-xs font-medium text-muted-foreground whitespace-nowrap shrink-0 pl-2 text-right">
+                                                    <p className="text-xs font-medium text-muted-foreground whitespace-nowrap shrink-0 pl-2 text-right">
                                                         {translateFrequency(div.stock.dividendFrequency)}
                                                     </p>
                                                 </div>
@@ -1187,7 +1187,7 @@ export function Dashboard() {
                                                                 >
                                                                     {item.stock.name}
                                                                 </p>
-                                                                <span className="text-[11px] font-mono text-muted-foreground truncate block">
+                                                                <span className="text-xs font-mono text-muted-foreground truncate block">
                                                                     {item.stock.symbol}
                                                                 </span>
                                                             </div>
@@ -1197,7 +1197,7 @@ export function Dashboard() {
                                                                 <div className="font-bold text-xs sm:text-sm text-green-600 dark:text-green-400 whitespace-nowrap leading-tight">
                                                                     {item.stock.dividendYield ? `${item.stock.dividendYield.toFixed(2)}%` : '-'}
                                                                 </div>
-                                                                <p className="text-[9px] sm:text-[10px] text-muted-foreground uppercase tracking-wider font-semibold leading-none mt-0.5">
+                                                                <p className="text-xs text-muted-foreground uppercase tracking-wider font-semibold leading-none mt-0.5">
                                                                     Rendite
                                                                 </p>
                                                             </div>
@@ -1208,11 +1208,11 @@ export function Dashboard() {
                                                             <div className="flex flex-col gap-1 min-w-0">
                                                                 {nextExDate && (
                                                                     <div className="flex items-center gap-1.5">
-                                                                        <div className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-400 font-bold shadow-sm whitespace-nowrap text-[10px]" title={`Ex-Datum am ${new Date(nextExDate).toLocaleDateString('de-DE')}`}>
+                                                                        <div className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-400 font-bold shadow-sm whitespace-nowrap text-xs" title={`Ex-Datum am ${new Date(nextExDate).toLocaleDateString('de-DE')}`}>
                                                                             <Bell className="size-2.5 shrink-0" />
                                                                             <span>Ex in {daysToEx} T.</span>
                                                                         </div>
-                                                                        <span className="font-mono text-muted-foreground whitespace-nowrap text-[10px] sm:text-[11px] font-medium">
+                                                                        <span className="font-mono text-muted-foreground whitespace-nowrap text-xs font-medium">
                                                                             {new Date(nextExDate).toLocaleDateString('de-DE')}
                                                                         </span>
                                                                     </div>
@@ -1220,11 +1220,11 @@ export function Dashboard() {
 
                                                                 {payDate && (
                                                                     <div className="flex items-center gap-1.5">
-                                                                        <div className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-muted/70 text-muted-foreground font-medium whitespace-nowrap text-[10px]">
+                                                                        <div className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-muted/70 text-muted-foreground font-medium whitespace-nowrap text-xs">
                                                                             <Calendar className="size-2.5 shrink-0 opacity-70" />
                                                                             <span>Zahltag</span>
                                                                         </div>
-                                                                        <span className="font-mono text-muted-foreground whitespace-nowrap text-[10px] sm:text-[11px] font-medium">
+                                                                        <span className="font-mono text-muted-foreground whitespace-nowrap text-xs font-medium">
                                                                             {new Date(payDate).toLocaleDateString('de-DE')}
                                                                         </span>
                                                                     </div>
@@ -1232,7 +1232,7 @@ export function Dashboard() {
                                                             </div>
 
                                                             {item.stock.dividendFrequency && (
-                                                                <p className="text-[10px] sm:text-xs font-medium text-muted-foreground whitespace-nowrap shrink-0 pl-2 text-right">
+                                                                <p className="text-xs font-medium text-muted-foreground whitespace-nowrap shrink-0 pl-2 text-right">
                                                                     {translateFrequency(item.stock.dividendFrequency)}
                                                                 </p>
                                                             )}

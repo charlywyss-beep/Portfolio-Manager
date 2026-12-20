@@ -36,7 +36,7 @@ const StockManagementItem = ({ stock, positions, watchlists, stocks, fixedDeposi
                     <span className="font-semibold">{stock.name}</span>
                     <span className="text-sm text-muted-foreground">({stock.symbol})</span>
                     {stock.type === 'etf' && (
-                        <span className="text-[10px] bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 px-1.5 py-0.5 rounded">ETF</span>
+                        <span className="text-xs bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 px-1.5 py-0.5 rounded">ETF</span>
                     )}
                 </div>
                 {stock.isin && (
@@ -315,7 +315,7 @@ export function Settings() {
                             <div className="flex flex-wrap items-center gap-2">
                                 <h2 className="text-base sm:text-lg font-bold text-foreground">GitHub Cloud-Sync</h2>
                                 {connectedUser && (
-                                    <span className="text-[11px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 px-2 py-0.5 rounded-full flex items-center gap-1">
+                                    <span className="text-xs font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 px-2 py-0.5 rounded-full flex items-center gap-1">
                                         <span className="size-1.5 rounded-full bg-emerald-500"></span>
                                         {connectedUser}
                                     </span>
@@ -329,7 +329,7 @@ export function Settings() {
 
                     <div className="flex items-center gap-2 text-xs pt-1 sm:pt-0">
                         <span className="text-muted-foreground">Letzter Sync:</span>
-                        <span className="font-mono font-semibold text-foreground bg-muted px-2.5 py-1 rounded-md text-[11px] sm:text-xs">
+                        <span className="font-mono font-semibold text-foreground bg-muted px-2.5 py-1 rounded-md text-xs">
                             {formatTimestamp(lastSync)}
                         </span>
                     </div>
@@ -348,7 +348,7 @@ export function Settings() {
                                 href="https://github.com/settings/tokens/new?scopes=gist&description=Portfolio%20Manager%20Cloud%20Sync"
                                 target="_blank"
                                 rel="noreferrer"
-                                className="text-[11px] text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 w-fit"
+                                className="text-xs text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 w-fit"
                             >
                                 <span>Neuen Token erstellen</span>
                                 <ExternalLink className="size-3" />
@@ -385,7 +385,7 @@ export function Settings() {
                                 </button>
                             </div>
                         </div>
-                        <p className="text-[11px] text-muted-foreground leading-normal">
+                        <p className="text-xs text-muted-foreground leading-normal">
                             Tipp: Sie können genau dasselbe GitHub Token verwenden wie im Arbeitszeitrechner!
                         </p>
                     </div>
@@ -402,7 +402,7 @@ export function Settings() {
                                     href={`https://gist.github.com/${gistId}`}
                                     target="_blank"
                                     rel="noreferrer"
-                                    className="text-[11px] text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 w-fit"
+                                    className="text-xs text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 w-fit"
                                 >
                                     <span>Gist auf GitHub ansehen</span>
                                     <ExternalLink className="size-3" />
@@ -431,7 +431,7 @@ export function Settings() {
                                 <span>Verbindung testen</span>
                             </button>
                         </div>
-                        <p className="text-[11px] text-muted-foreground leading-normal">
+                        <p className="text-xs text-muted-foreground leading-normal">
                             Bleibt leer oder wird automatisch gefüllt, sobald Sie auf "Verbindung testen" oder "Speichern" klicken.
                         </p>
                     </div>
@@ -672,8 +672,8 @@ export function Settings() {
                             {categorizedStocks.portfolio.length > 0 && (
                                 <div className="space-y-2">
                                     <div className="sticky top-0 bg-card z-10 py-2 border-b border-border/50 flex items-center justify-between">
-                                        <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">In Portfolio</span>
-                                        <span className="bg-primary/10 text-primary text-[10px] px-2 py-0.5 rounded-full font-mono font-bold">{categorizedStocks.portfolio.length}</span>
+                                        <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">In Portfolio</span>
+                                        <span className="bg-primary/10 text-primary text-xs px-2 py-0.5 rounded-full font-mono font-bold">{categorizedStocks.portfolio.length}</span>
                                     </div>
                                     <div className="space-y-2">
                                         {categorizedStocks.portfolio.map(stock => (
@@ -696,8 +696,8 @@ export function Settings() {
                             {categorizedStocks.watchlistOnly.length > 0 && (
                                 <div className="space-y-2">
                                     <div className="sticky top-0 bg-card z-10 py-2 border-b border-border/50 flex items-center justify-between mt-4">
-                                        <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">In Watchlist</span>
-                                        <span className="bg-blue-500/10 text-blue-600 text-[10px] px-2 py-0.5 rounded-full font-mono font-bold">{categorizedStocks.watchlistOnly.length}</span>
+                                        <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">In Watchlist</span>
+                                        <span className="bg-blue-500/10 text-blue-600 text-xs px-2 py-0.5 rounded-full font-mono font-bold">{categorizedStocks.watchlistOnly.length}</span>
                                     </div>
                                     <div className="space-y-2">
                                         {categorizedStocks.watchlistOnly.map(stock => (
@@ -720,8 +720,8 @@ export function Settings() {
                             {categorizedStocks.other.length > 0 && (
                                 <div className="space-y-2">
                                     <div className="sticky top-0 bg-card z-10 py-2 border-b border-border/50 flex items-center justify-between mt-4">
-                                        <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Andere / Nicht verwendet</span>
-                                        <span className="bg-muted text-muted-foreground text-[10px] px-2 py-0.5 rounded-full font-mono font-bold">{categorizedStocks.other.length}</span>
+                                        <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Andere / Nicht verwendet</span>
+                                        <span className="bg-muted text-muted-foreground text-xs px-2 py-0.5 rounded-full font-mono font-bold">{categorizedStocks.other.length}</span>
                                     </div>
                                     <div className="space-y-2">
                                         {categorizedStocks.other.map(stock => (

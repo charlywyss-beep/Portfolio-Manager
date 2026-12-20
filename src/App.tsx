@@ -263,7 +263,7 @@ function App() {
                       url.searchParams.set('v', Date.now().toString());
                       window.location.href = url.toString();
                     }}
-                    className="text-[11px] xl:text-xs font-bold bg-blue-600/40 text-white px-2.5 xl:px-3 py-0.5 xl:py-1 rounded-full hover:bg-blue-600/60 transition-colors border border-blue-400/50 cursor-pointer shadow-sm"
+                    className="text-xs font-bold bg-blue-600/40 text-white px-2.5 xl:px-3 py-0.5 xl:py-1 rounded-full hover:bg-blue-600/60 transition-colors border border-blue-400/50 cursor-pointer shadow-sm"
                   >
                     v{packageJson.version}
                   </span>
@@ -274,7 +274,7 @@ function App() {
                       closeSidebarOnMobile();
                       setIsCloudSyncOpen(true);
                     }}
-                    className="flex items-center gap-1.5 text-[11px] xl:text-xs font-bold bg-blue-600/40 hover:bg-blue-600/60 text-white px-2.5 xl:px-3 py-0.5 xl:py-1 rounded-full transition-all border border-blue-400/50 shadow-sm"
+                    className="flex items-center gap-1.5 text-xs font-bold bg-blue-600/40 hover:bg-blue-600/60 text-white px-2.5 xl:px-3 py-0.5 xl:py-1 rounded-full transition-all border border-blue-400/50 shadow-sm"
                   >
                     <Cloud className="size-3 xl:size-3.5 text-white" />
                     <span>Cloud-Sync</span>

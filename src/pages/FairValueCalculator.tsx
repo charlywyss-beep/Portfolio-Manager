@@ -2140,7 +2140,7 @@ export function FairValueCalculator() {
                                             <span className="text-muted-foreground">=</span>
                                             <div className="inline-flex flex-col items-center">
                                                 <span className="border-b-2 border-border/80 px-3 pb-1 text-foreground">
-                                                    FCF<span className="text-[10px] align-sub">n+1</span>
+                                                    FCF<span className="text-xs align-sub">n+1</span>
                                                 </span>
                                                 <span className="px-3 pt-1 text-foreground">
                                                     WACC &minus; g
@@ -2206,7 +2206,7 @@ export function FairValueCalculator() {
                                                 <span>15 % – Defensive Qualitätsführer &amp; Schweizer Bluechips</span>
                                                 <span className="text-emerald-500 font-mono font-bold">15 %</span>
                                             </div>
-                                            <div className="text-muted-foreground text-[11px] mt-1 leading-snug">
+                                            <div className="text-muted-foreground text-xs mt-1 leading-snug">
                                                 Schweizer Qualitätswerte in CHF (Nestlé, Roche, Novartis), globale Basiskonsumgüter (Procter &amp; Gamble, Coca-Cola) und Wide-Moat-Giganten (Microsoft, Apple, Berkshire Hathaway) mit hoher Preissetzungsmacht und planbaren Cashflows.
                                             </div>
                                         </div>
@@ -2216,7 +2216,7 @@ export function FairValueCalculator() {
                                                 <span>20 % – Standard-Werte, Tabak, REITs &amp; Versorger</span>
                                                 <span className="text-blue-500 font-mono font-bold">20 %</span>
                                             </div>
-                                            <div className="text-muted-foreground text-[11px] mt-1 leading-snug">
+                                            <div className="text-muted-foreground text-xs mt-1 leading-snug">
                                                 Reguläre Industrie- und Standard-Aktien, Tabakkonzerne (BAT, Philip Morris) mit regulatorischen Sonderrisiken, Immobilien / REITs (Realty Income) sowie Versorger. Der klassische Standard-Puffer für solide Dividendenwerte.
                                             </div>
                                         </div>
@@ -2226,7 +2226,7 @@ export function FairValueCalculator() {
                                                 <span>25 % – 30 % – Zykliker, Halbleiter &amp; Turnarounds</span>
                                                 <span className="text-amber-500 font-mono font-bold">25–30 %</span>
                                             </div>
-                                            <div className="text-muted-foreground text-[11px] mt-1 leading-snug">
+                                            <div className="text-muted-foreground text-xs mt-1 leading-snug">
                                                 Stark konjunkturabhängige Branchen (Automobilbau, Halbleiter / Chips, Chemie, Rohstoffe / Bergbau) sowie Unternehmen mit hoher Verschuldung. Hier ist ein größerer Sicherheitspuffer unerlässlich.
                                             </div>
                                         </div>
@@ -3116,7 +3116,7 @@ export function FairValueCalculator() {
                                             type="button"
                                             onClick={() => setShowGrowthHelper(!showGrowthHelper)}
                                             className={cn(
-                                                "flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider transition-colors",
+                                                "flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider transition-colors",
                                                 showGrowthHelper ? "text-primary" : "text-muted-foreground hover:text-primary"
                                             )}
                                         >
@@ -3130,7 +3130,7 @@ export function FairValueCalculator() {
                                             <div className="p-3 bg-primary/5 rounded-xl border border-primary/20 space-y-3 animate-in slide-in-from-top-1 duration-200">
                                                 <div className="grid grid-cols-3 gap-2.5">
                                                     <div className="space-y-1">
-                                                        <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-tight">Start EPS</label>
+                                                        <label className="text-xs font-bold text-muted-foreground uppercase tracking-tight">Start EPS</label>
                                                         <input
                                                             type="number"
                                                             step="0.01"
@@ -3141,7 +3141,7 @@ export function FairValueCalculator() {
                                                         />
                                                     </div>
                                                     <div className="space-y-1">
-                                                        <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-tight">Ende EPS</label>
+                                                        <label className="text-xs font-bold text-muted-foreground uppercase tracking-tight">Ende EPS</label>
                                                         <input
                                                             type="number"
                                                             step="0.01"
@@ -3152,7 +3152,7 @@ export function FairValueCalculator() {
                                                         />
                                                     </div>
                                                     <div className="space-y-1">
-                                                        <label className="text-[11px] font-bold text-muted-foreground uppercase tracking-tight">Jahre</label>
+                                                        <label className="text-xs font-bold text-muted-foreground uppercase tracking-tight">Jahre</label>
                                                         <input
                                                             type="number"
                                                             step="1"
@@ -3167,7 +3167,7 @@ export function FairValueCalculator() {
                                                     <div className="text-xs">
                                                         <span className="text-muted-foreground font-medium">Ergebnis: </span>
                                                         <span className="font-bold text-primary font-mono text-sm">{calculatedCagr}%</span>
-                                                        <span className="text-muted-foreground text-[10px] ml-1">/ Jahr</span>
+                                                        <span className="text-muted-foreground text-xs ml-1">/ Jahr</span>
                                                     </div>
                                                     <button
                                                         type="button"
@@ -3372,21 +3372,21 @@ export function FairValueCalculator() {
                                                                 : "text-rose-400";
 
                                         return (
-                                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 lg:gap-1.5 text-[11px] lg:text-[10px] text-muted-foreground bg-muted/40 p-1.5 lg:p-1 rounded-lg border border-border/50">
+                                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 lg:gap-1.5 text-xs text-muted-foreground bg-muted/40 p-1.5 lg:p-1 rounded-lg border border-border/50">
                                                 <div title="Historisches KGV der vergangenen 12 Monate (Trailing Twelve Months)">
-                                                    <span className="block text-[10px] uppercase font-semibold text-muted-foreground/75">KGV (TTM):</span>
+                                                    <span className="block text-xs uppercase font-semibold text-muted-foreground/75">KGV (TTM):</span>
                                                     <span className="font-mono font-bold text-foreground">
                                                         {trailingPeVal !== null ? trailingPeVal.toFixed(1) : '-'}
                                                     </span>
                                                 </div>
                                                 <div title="Erwartetes KGV bezogen auf den geschätzten Konsens-Gewinn der nächsten 12 Monate">
-                                                    <span className="block text-[10px] uppercase font-semibold text-muted-foreground/75">Forward (1J):</span>
+                                                    <span className="block text-xs uppercase font-semibold text-muted-foreground/75">Forward (1J):</span>
                                                     <span className="font-mono font-bold text-foreground">
                                                         {forwardPeVal !== null ? forwardPeVal.toFixed(1) : '-'}
                                                     </span>
                                                 </div>
                                                 <div title={pegTooltip}>
-                                                    <span className="block text-[10px] uppercase font-semibold text-muted-foreground/75">
+                                                    <span className="block text-xs uppercase font-semibold text-muted-foreground/75">
                                                         {usePegy ? 'PEGY-Ratio:' : 'PEG-Ratio:'}
                                                     </span>
                                                     <span className={cn("font-mono font-bold", pegColorClass)}>
@@ -3394,7 +3394,7 @@ export function FairValueCalculator() {
                                                     </span>
                                                 </div>
                                                 <div title="Impliziertes ewiges Wachstum für Phase 2 (DCF-Äquivalent)">
-                                                    <span className="block text-[10px] uppercase font-semibold text-muted-foreground/75">Terminal:</span>
+                                                    <span className="block text-xs uppercase font-semibold text-muted-foreground/75">Terminal:</span>
                                                     <span className={cn(
                                                         "font-mono font-bold",
                                                         calculation.equivalentTerminalGrowth === null
@@ -3639,7 +3639,7 @@ export function FairValueCalculator() {
                                                     <div className={cn("font-bold text-[12px] leading-tight", isUndervalued ? "text-emerald-400" : isFairHold ? "text-yellow-400" : isRichHold ? "text-amber-400" : "text-rose-400")}>
                                                         {ratingTitle}
                                                     </div>
-                                                    <div className="text-foreground/90 text-[11px] leading-snug mt-0.5 font-medium">
+                                                    <div className="text-foreground/90 text-xs leading-snug mt-0.5 font-medium">
                                                         <div>{ratingLines.line1}</div>
                                                         <div className="text-muted-foreground">{ratingLines.line2}</div>
                                                     </div>
@@ -3664,13 +3664,13 @@ export function FairValueCalculator() {
                                                         <div className="text-sm sm:text-base lg:text-base xl:text-lg font-black leading-tight whitespace-nowrap tabular-nums">
                                                             {formatCurrency(currentPrice, quote.currency, false)}
                                                         </div>
-                                                        <div className="text-[10px] sm:text-xs font-semibold opacity-85 leading-tight mb-1 sm:mb-1.5">
+                                                        <div className="text-xs font-semibold opacity-85 leading-tight mb-1 sm:mb-1.5">
                                                             Aktueller Kurs
                                                         </div>
                                                         <div className="text-xs sm:text-sm font-black tracking-wider uppercase opacity-90 leading-tight">
                                                             {isUndervalued ? 'KAUFEN' : (isFairHold || isRichHold) ? 'HOLD' : 'TEUER'}
                                                         </div>
-                                                        <div className="text-[10px] sm:text-xs font-bold tracking-tight opacity-75 mt-0.5 leading-tight">
+                                                        <div className="text-xs font-bold tracking-tight opacity-75 mt-0.5 leading-tight">
                                                             {isUndervalued ? 'Unterbewertet' : isFairHold ? 'Fair bewertet' : isRichHold ? 'Hoch bewertet' : 'Überbewertet'}
                                                         </div>
                                                     </div>
@@ -3866,7 +3866,7 @@ export function FairValueCalculator() {
                                                                     handleSaveBuyLimit(val, 'fairValue');
                                                                 }}
                                                                 className={cn(
-                                                                    "px-2 py-0.5 text-[11px] font-semibold rounded-md border transition-all flex items-center gap-1 shadow-2xs active:scale-95 cursor-pointer whitespace-nowrap",
+                                                                    "px-2 py-0.5 text-xs font-semibold rounded-md border transition-all flex items-center gap-1 shadow-2xs active:scale-95 cursor-pointer whitespace-nowrap",
                                                                     isManualMode
                                                                         ? "bg-pink-600/20 hover:bg-pink-600/35 text-pink-300 border-pink-400/30"
                                                                         : isRiskMode

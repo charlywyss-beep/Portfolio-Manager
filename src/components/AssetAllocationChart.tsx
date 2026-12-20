@@ -238,7 +238,7 @@ export function AssetAllocationChart() {
                             {itemsToShow.map((item, idx) => (
                                 <li key={idx} className="flex items-center justify-between gap-2">
                                     <span className="truncate text-foreground/90">{item.name}</span>
-                                    <span className="font-mono text-[11px] text-foreground/75 shrink-0">
+                                    <span className="font-mono text-xs text-foreground/75 shrink-0">
                                         {formatCurrency(item.value, 'CHF')}
                                     </span>
                                 </li>

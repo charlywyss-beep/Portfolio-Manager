@@ -275,7 +275,7 @@ export function CloudSyncModal({ isOpen, onClose, onOpenSettings }: CloudSyncMod
                                         <CloudUpload className="size-6" />
                                     </div>
                                     <span className="font-bold text-sm">Auf GitHub speichern</span>
-                                    <span className="text-[11px] text-muted-foreground mt-0.5">Lokale Daten hochladen (Push)</span>
+                                    <span className="text-xs text-muted-foreground mt-0.5">Lokale Daten hochladen (Push)</span>
                                 </button>
 
                                 {/* Pull Button */}
@@ -288,7 +288,7 @@ export function CloudSyncModal({ isOpen, onClose, onOpenSettings }: CloudSyncMod
                                         <CloudDownload className="size-6" />
                                     </div>
                                     <span className="font-bold text-sm">Von GitHub laden</span>
-                                    <span className="text-[11px] text-muted-foreground mt-0.5">Daten herunterladen (Pull)</span>
+                                    <span className="text-xs text-muted-foreground mt-0.5">Daten herunterladen (Pull)</span>
                                 </button>
                             </div>
                         </div>

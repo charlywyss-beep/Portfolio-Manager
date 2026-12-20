@@ -1282,20 +1282,20 @@ export const MortgageCalculator = () => {
                                     </div>
                                     <div className="grid grid-cols-2 gap-4 mt-2 px-2">
                                         <div className="bg-accent/20 rounded-lg p-3 border border-border/50">
-                                            <div className="text-[10px] uppercase font-bold text-muted-foreground mb-1">Belehnung (LTV)</div>
+                                            <div className="text-xs uppercase font-bold text-muted-foreground mb-1">Belehnung (LTV)</div>
                                             <div className={cn("text-lg font-bold font-mono", ltv > 80 ? "text-destructive" : ltv > 66 ? "text-amber-500" : "text-emerald-500")}>
                                                 {ltv.toFixed(1)}%
                                             </div>
-                                            <div className="text-[10px] text-muted-foreground leading-tight mt-0.5">
+                                            <div className="text-xs text-muted-foreground leading-tight mt-0.5">
                                                 {ltv > 80 ? "Kritisch (>80%)" : ltv > 66 ? "2. Hypothek (>66%)" : "1. Hypothek (≤66%)"}
                                             </div>
                                         </div>
                                         <div className="bg-accent/20 rounded-lg p-3 border border-border/50">
-                                            <div className="text-[10px] uppercase font-bold text-muted-foreground mb-1">Mischzinssatz</div>
+                                            <div className="text-xs uppercase font-bold text-muted-foreground mb-1">Mischzinssatz</div>
                                             <div className="text-lg font-bold text-foreground font-mono">
                                                 {weightedRate.toFixed(2)}%
                                             </div>
-                                            <div className="text-[10px] text-muted-foreground leading-tight mt-0.5">
+                                            <div className="text-xs text-muted-foreground leading-tight mt-0.5">
                                                 Gewichtet nach Betrag
                                             </div>
                                         </div>
@@ -1990,7 +1990,7 @@ export const MortgageCalculator = () => {
 
                                 {/* Purchases Table */}
                                 <div className="space-y-2">
-                                    <div className="grid grid-cols-12 gap-2 text-[10px] uppercase font-semibold text-muted-foreground mb-1 px-2">
+                                    <div className="grid grid-cols-12 gap-2 text-xs uppercase font-semibold text-muted-foreground mb-1 px-2">
                                         <div className="col-span-3">Datum</div>
                                         <div className="col-span-3 text-right">Liter</div>
                                         <div className="col-span-3 text-right">CHF / 100L</div>
@@ -2022,12 +2022,12 @@ export const MortgageCalculator = () => {
                                                             }}
                                                             className="w-full bg-background border border-input rounded px-2 py-1 text-xs h-7 pr-6 text-right"
                                                         />
-                                                        <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground">L</span>
+                                                        <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">L</span>
                                                     </div>
                                                 </div>
                                                 <div className="col-span-3 flex justify-end">
                                                     <div className="w-24 relative">
-                                                        <div className="absolute left-2 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground">CHF</div>
+                                                        <div className="absolute left-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">CHF</div>
                                                         <DecimalInput
                                                             value={purchase.pricePer100L}
                                                             onChange={(val) => {
@@ -2081,7 +2081,7 @@ export const MortgageCalculator = () => {
                                         <div className="text-right text-xs text-muted-foreground mt-1">
                                             (ca. {formatCHF(oilStats.avgCostPerYear / 12)} / Monat)
                                         </div>
-                                        <p className="text-[10px] text-muted-foreground italic mt-2">
+                                        <p className="text-xs text-muted-foreground italic mt-2">
                                             Basierend auf {oilPurchases?.length} Füllungen. Berechnung nimmt an, dass Tank immer voll gefüllt wird.
                                         </p>
                                     </div>
@@ -2328,7 +2328,7 @@ export const MortgageCalculator = () => {
                                                         <div className="space-y-3">
                                                             <div className="space-y-1">
                                                                 <label className="text-xs font-medium text-foreground block whitespace-nowrap">
-                                                                    Hochtarif (HT) <span className="text-[11px] text-muted-foreground font-normal">(Naturstrom)</span>
+                                                                    Hochtarif (HT) <span className="text-xs text-muted-foreground font-normal">(Naturstrom)</span>
                                                                 </label>
                                                                 <div className="relative">
                                                                     <DecimalInput
@@ -2341,7 +2341,7 @@ export const MortgageCalculator = () => {
                                                             </div>
                                                             <div className="space-y-1">
                                                                 <label className="text-xs font-medium text-foreground block whitespace-nowrap">
-                                                                    Niedertarif (NT) <span className="text-[11px] text-muted-foreground font-normal">(Naturstrom)</span>
+                                                                    Niedertarif (NT) <span className="text-xs text-muted-foreground font-normal">(Naturstrom)</span>
                                                                 </label>
                                                                 <div className="relative">
                                                                     <DecimalInput
@@ -2686,7 +2686,7 @@ export const MortgageCalculator = () => {
                                                                                 const newReadings = (electricityReadings || []).map(r => r.id === reading.id ? { ...r, dateFrom: '' } : r);
                                                                                 updateMortgageData({ electricityReadings: newReadings });
                                                                             }}
-                                                                            className="text-[10px] text-muted-foreground hover:text-foreground cursor-pointer px-1 rounded hover:bg-muted"
+                                                                            className="text-xs text-muted-foreground hover:text-foreground cursor-pointer px-1 rounded hover:bg-muted"
                                                                             title="Datum leeren"
                                                                         >
                                                                             Leeren
@@ -2718,7 +2718,7 @@ export const MortgageCalculator = () => {
                                                                                 const newReadings = (electricityReadings || []).map(r => r.id === reading.id ? { ...r, date: '' } : r);
                                                                                 updateMortgageData({ electricityReadings: newReadings });
                                                                             }}
-                                                                            className="text-[10px] text-muted-foreground hover:text-foreground cursor-pointer px-1 rounded hover:bg-muted"
+                                                                            className="text-xs text-muted-foreground hover:text-foreground cursor-pointer px-1 rounded hover:bg-muted"
                                                                             title="Enddatum leeren"
                                                                         >
                                                                             Leeren
@@ -2730,7 +2730,7 @@ export const MortgageCalculator = () => {
                                                                                 const newReadings = (electricityReadings || []).map(r => r.id === reading.id ? { ...r, date: '2026-09-30' } : r);
                                                                                 updateMortgageData({ electricityReadings: newReadings });
                                                                             }}
-                                                                            className="text-[10px] text-primary hover:underline cursor-pointer font-medium"
+                                                                            className="text-xs text-primary hover:underline cursor-pointer font-medium"
                                                                             title="30.09.2026 wieder einsetzen"
                                                                         >
                                                                             Standard: 30.09.2026
@@ -2776,7 +2776,7 @@ export const MortgageCalculator = () => {
                                                                                 const newReadings = (electricityReadings || []).map(r => r.id === reading.id ? { ...r, invoiceNumber: '' } : r);
                                                                                 updateMortgageData({ electricityReadings: newReadings });
                                                                             }}
-                                                                            className="text-[10px] text-muted-foreground hover:text-foreground cursor-pointer px-1 rounded hover:bg-muted"
+                                                                            className="text-xs text-muted-foreground hover:text-foreground cursor-pointer px-1 rounded hover:bg-muted"
                                                                             title="Rechnungs-Nr. leeren"
                                                                         >
                                                                             Leeren
@@ -2811,7 +2811,7 @@ export const MortgageCalculator = () => {
                                                                                 const newReadings = (electricityReadings || []).map(r => r.id === reading.id ? { ...r, invoiceDate: '' } : r);
                                                                                 updateMortgageData({ electricityReadings: newReadings });
                                                                             }}
-                                                                            className="text-[10px] text-muted-foreground hover:text-foreground cursor-pointer px-1 rounded hover:bg-muted"
+                                                                            className="text-xs text-muted-foreground hover:text-foreground cursor-pointer px-1 rounded hover:bg-muted"
                                                                             title="Rechnungsdatum leeren"
                                                                         >
                                                                             Leeren
@@ -2843,7 +2843,7 @@ export const MortgageCalculator = () => {
                                                                                 const newReadings = (electricityReadings || []).map(r => r.id === reading.id ? { ...r, dueDate: '' } : r);
                                                                                 updateMortgageData({ electricityReadings: newReadings });
                                                                             }}
-                                                                            className="text-[10px] text-muted-foreground hover:text-foreground cursor-pointer px-1 rounded hover:bg-muted"
+                                                                            className="text-xs text-muted-foreground hover:text-foreground cursor-pointer px-1 rounded hover:bg-muted"
                                                                             title="Fälligkeitsdatum leeren"
                                                                         >
                                                                             Leeren
@@ -2944,7 +2944,7 @@ export const MortgageCalculator = () => {
                                                                                     const newReadings = (electricityReadings || []).map(r => r.id === reading.id ? { ...r, valueHT: 0, usageHT: 0 } : r);
                                                                                     updateMortgageData({ electricityReadings: newReadings });
                                                                                 }}
-                                                                                className="text-[10px] text-muted-foreground hover:text-foreground cursor-pointer px-1 rounded hover:bg-muted"
+                                                                                className="text-xs text-muted-foreground hover:text-foreground cursor-pointer px-1 rounded hover:bg-muted"
                                                                                 title="Zählerstand neu leeren"
                                                                             >
                                                                                 Leeren
@@ -2992,7 +2992,7 @@ export const MortgageCalculator = () => {
                                                                                     const newReadings = (electricityReadings || []).map(r => r.id === reading.id ? { ...r, valueNT: 0, usageNT: 0 } : r);
                                                                                     updateMortgageData({ electricityReadings: newReadings });
                                                                                 }}
-                                                                                className="text-[10px] text-muted-foreground hover:text-foreground cursor-pointer px-1 rounded hover:bg-muted"
+                                                                                className="text-xs text-muted-foreground hover:text-foreground cursor-pointer px-1 rounded hover:bg-muted"
                                                                                 title="Zählerstand neu leeren"
                                                                             >
                                                                                 Leeren
@@ -3018,7 +3018,7 @@ export const MortgageCalculator = () => {
 
                                                     {/* REIHE 3: KOSTEN-AUFLISTUNG DES ABLESEZEITRAUMS (Gesamtbreite exakt bündig mit den Zählerfeldern darüber) */}
                                                     <div className="border-t border-border/70 pt-3.5 space-y-2.5">
-                                                        <div className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center justify-between pb-1">
+                                                        <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center justify-between pb-1">
                                                             <span>Kosten des Ablesezeitraums (Total {totalUsage.toLocaleString('de-CH')} kWh)</span>
                                                             <span className="text-foreground font-mono">
                                                                 {period.days} Tage Abrechnung
@@ -3034,7 +3034,7 @@ export const MortgageCalculator = () => {
                                                                 <div className="text-sm font-extrabold font-mono text-foreground">
                                                                     {formatCHF(invoice.energyHTAmount, 2)}
                                                                 </div>
-                                                                <div className="text-[10px] sm:text-[10.5px] xl:text-[11px] text-muted-foreground whitespace-nowrap truncate" title={`${usageHT} kWh à ${electricityTariff.energyHT.toFixed(2)} Rp.`}>
+                                                                <div className="text-xs sm:text-[10.5px] xl:text-xs text-muted-foreground whitespace-nowrap truncate" title={`${usageHT} kWh à ${electricityTariff.energyHT.toFixed(2)} Rp.`}>
                                                                     {usageHT} kWh · {electricityTariff.energyHT.toFixed(1)} Rp.
                                                                 </div>
                                                             </div>
@@ -3045,7 +3045,7 @@ export const MortgageCalculator = () => {
                                                                 <div className="text-sm font-extrabold font-mono text-foreground">
                                                                     {formatCHF(invoice.energyNTAmount, 2)}
                                                                 </div>
-                                                                <div className="text-[10px] sm:text-[10.5px] xl:text-[11px] text-muted-foreground whitespace-nowrap truncate" title={`${usageNT} kWh à ${electricityTariff.energyNT.toFixed(2)} Rp.`}>
+                                                                <div className="text-xs sm:text-[10.5px] xl:text-xs text-muted-foreground whitespace-nowrap truncate" title={`${usageNT} kWh à ${electricityTariff.energyNT.toFixed(2)} Rp.`}>
                                                                     {usageNT} kWh · {electricityTariff.energyNT.toFixed(1)} Rp.
                                                                 </div>
                                                             </div>
@@ -3056,7 +3056,7 @@ export const MortgageCalculator = () => {
                                                                 <div className="text-sm font-extrabold font-mono text-primary">
                                                                     {formatCHF(invoice.subtotalEnergy, 2)}
                                                                 </div>
-                                                                <div className="text-[10px] sm:text-[10.5px] xl:text-[11px] text-muted-foreground whitespace-nowrap truncate" title="Wirkenergie exkl. MwSt">
+                                                                <div className="text-xs sm:text-[10.5px] xl:text-xs text-muted-foreground whitespace-nowrap truncate" title="Wirkenergie exkl. MwSt">
                                                                     exkl. MwSt
                                                                 </div>
                                                             </div>
@@ -3067,7 +3067,7 @@ export const MortgageCalculator = () => {
                                                                 <div className="text-sm font-extrabold font-mono text-blue-400">
                                                                     {formatCHF(invoice.subtotalGrid, 2)}
                                                                 </div>
-                                                                <div className="text-[10px] sm:text-[10.5px] xl:text-[11px] text-muted-foreground whitespace-nowrap truncate" title="inkl. SDL & Fixkosten">
+                                                                <div className="text-xs sm:text-[10.5px] xl:text-xs text-muted-foreground whitespace-nowrap truncate" title="inkl. SDL & Fixkosten">
                                                                     Netz & Fixkosten
                                                                 </div>
                                                             </div>
@@ -3078,7 +3078,7 @@ export const MortgageCalculator = () => {
                                                                 <div className="text-sm font-extrabold font-mono text-amber-400">
                                                                     {formatCHF(invoice.subtotalFees, 2)}
                                                                 </div>
-                                                                <div className="text-[10px] sm:text-[10.5px] xl:text-[11px] text-muted-foreground whitespace-nowrap truncate" title="Gemeinde & Bund">
+                                                                <div className="text-xs sm:text-[10.5px] xl:text-xs text-muted-foreground whitespace-nowrap truncate" title="Gemeinde & Bund">
                                                                     Gemeinde & Bund
                                                                 </div>
                                                             </div>
@@ -3089,7 +3089,7 @@ export const MortgageCalculator = () => {
                                                                 <div className="text-sm font-extrabold font-mono text-emerald-400">
                                                                     {formatCHF(invoice.totalInclVat, 2)}
                                                                 </div>
-                                                                <div className="text-[10px] sm:text-[10.5px] xl:text-[11px] text-muted-foreground whitespace-nowrap truncate" title={`inkl. ${electricityTariff.vatRate}% MwSt (${formatCHF(invoice.vatAmount, 2)})`}>
+                                                                <div className="text-xs sm:text-[10.5px] xl:text-xs text-muted-foreground whitespace-nowrap truncate" title={`inkl. ${electricityTariff.vatRate}% MwSt (${formatCHF(invoice.vatAmount, 2)})`}>
                                                                     inkl. {electricityTariff.vatRate}% MwSt
                                                                 </div>
                                                             </div>
@@ -3320,7 +3320,7 @@ export const MortgageCalculator = () => {
                                                 <div className="text-xl font-extrabold text-yellow-500 font-mono">
                                                     {(electricityStats.annualUsageHT + electricityStats.annualUsageNT).toFixed(0)} kWh
                                                 </div>
-                                                <div className="text-[11px] text-muted-foreground">
+                                                <div className="text-xs text-muted-foreground">
                                                     HT: {electricityStats.annualUsageHT.toFixed(0)} kWh / NT: {electricityStats.annualUsageNT.toFixed(0)} kWh
                                                 </div>
                                             </div>
@@ -3330,7 +3330,7 @@ export const MortgageCalculator = () => {
                                                 <div className="text-xl font-extrabold text-blue-400 font-mono">
                                                     {formatCHF(electricityStats.annualCost, 2)}
                                                 </div>
-                                                <div className="text-[11px] text-muted-foreground">
+                                                <div className="text-xs text-muted-foreground">
                                                     Energie: {formatCHF(electricityStats.annualInvoice.subtotalEnergy, 0)} | Netz: {formatCHF(electricityStats.annualInvoice.subtotalGrid, 0)}
                                                 </div>
                                             </div>
@@ -3340,7 +3340,7 @@ export const MortgageCalculator = () => {
                                                 <div className="text-xl font-extrabold text-emerald-400 font-mono">
                                                     {formatCHF(electricityStats.annualCost / 12, 2)}
                                                 </div>
-                                                <div className="text-[11px] text-muted-foreground">
+                                                <div className="text-xs text-muted-foreground">
                                                     ca. {((electricityStats.annualUsageHT + electricityStats.annualUsageNT) / 12).toFixed(0)} kWh pro Monat
                                                 </div>
                                             </div>
@@ -3351,7 +3351,7 @@ export const MortgageCalculator = () => {
                                             <div className="space-y-1.5 pt-2">
                                                 <div className="text-xs text-muted-foreground flex flex-wrap justify-between gap-1 font-medium">
                                                     <span>Kostenaufteilung Strom:</span>
-                                                    <span className="space-x-3 text-[11px]">
+                                                    <span className="space-x-3 text-xs">
                                                         <span className="text-primary font-semibold">● Energie ({Math.round(electricityStats.annualInvoice.subtotalEnergy / electricityStats.annualCost * 100)}%)</span>
                                                         <span className="text-blue-400 font-semibold">● Netznutzung ({Math.round(electricityStats.annualInvoice.subtotalGrid / electricityStats.annualCost * 100)}%)</span>
                                                         <span className="text-amber-400 font-semibold">● Abgaben ({Math.round(electricityStats.annualInvoice.subtotalFees / electricityStats.annualCost * 100)}%)</span>
@@ -3412,7 +3412,7 @@ export const MortgageCalculator = () => {
 
                                     {(waterHistory || []).length > 0 ? (
                                         <div className="space-y-2">
-                                            <div className="flex gap-2 text-[10px] uppercase font-semibold text-muted-foreground mb-1 px-2">
+                                            <div className="flex gap-2 text-xs uppercase font-semibold text-muted-foreground mb-1 px-2">
                                                 <div className="w-[130px]">Datum</div>
                                                 <div className="w-[90px] text-right">Zählerstand</div>
                                                 <div className="w-[70px] text-right">m³</div>
@@ -3692,7 +3692,7 @@ export const MortgageCalculator = () => {
                             <p className="text-xs text-muted-foreground leading-relaxed px-2">
                                 Möchten Sie die Stromtarif-Kostenpunkte (Energie, Netznutzung & Abgaben) auf die offiziellen Eniwa-Tarife 2026 zurücksetzen?
                             </p>
-                            <p className="text-[11px] text-amber-400 font-medium bg-amber-500/10 border border-amber-500/20 rounded-md py-1 px-2 mx-2">
+                            <p className="text-xs text-amber-400 font-medium bg-amber-500/10 border border-amber-500/20 rounded-md py-1 px-2 mx-2">
                                 (Ihre manuellen Tarif-Ansätze werden auf Eniwa-Werte gesetzt. Ihre erfassten Rechnungen und Zählerstände bleiben erhalten.)
                             </p>
                         </div>

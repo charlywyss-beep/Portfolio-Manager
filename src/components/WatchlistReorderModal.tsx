@@ -175,18 +175,18 @@ export function WatchlistReorderModal({
                                                 {tab.name}
                                             </span>
                                             {tab.isSystem && (
-                                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-muted text-muted-foreground uppercase leading-none">
+                                                <span className="text-xs font-bold px-1.5 py-0.5 rounded bg-muted text-muted-foreground uppercase leading-none">
                                                     System
                                                 </span>
                                             )}
                                             {tab.isDefault && (
-                                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-muted text-muted-foreground uppercase leading-none">
+                                                <span className="text-xs font-bold px-1.5 py-0.5 rounded bg-muted text-muted-foreground uppercase leading-none">
                                                     Standard
                                                 </span>
                                             )}
                                             {typeof tab.badgeCount === 'number' && tab.badgeCount > 0 && (
                                                 <span className={cn(
-                                                    "text-[11px] font-mono font-semibold px-1.5 py-0.2 rounded-full",
+                                                    "text-xs font-mono font-semibold px-1.5 py-0.2 rounded-full",
                                                     tab.id === 'orders'
                                                         ? "bg-amber-500/20 text-amber-500"
                                                         : "bg-background/80 text-muted-foreground border border-border"

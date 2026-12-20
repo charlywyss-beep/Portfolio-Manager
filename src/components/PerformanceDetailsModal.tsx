@@ -390,7 +390,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                         <div className="flex items-center justify-between mb-1 gap-1.5 flex-wrap min-h-[1.75rem]">
                             <span className="text-[13px] sm:text-base text-foreground font-semibold tracking-tight whitespace-nowrap">Tages-Performance</span>
                             {isAnyActiveToday ? (
-                                <div className="inline-flex items-center bg-secondary/80 p-0.5 rounded-md border border-border text-[10px] sm:text-xs font-bold tabular-nums shadow-xs">
+                                <div className="inline-flex items-center bg-secondary/80 p-0.5 rounded-md border border-border text-xs font-bold tabular-nums shadow-xs">
                                     <button
                                         type="button"
                                         onClick={() => setViewMode('live')}
@@ -420,7 +420,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                     </button>
                                 </div>
                             ) : (
-                                <span title={fullDateLabel} className="text-[10px] sm:text-xs font-bold text-slate-900 dark:text-slate-100 bg-secondary/80 border border-border px-1.5 py-0.5 rounded-md tabular-nums whitespace-nowrap shadow-xs">
+                                <span title={fullDateLabel} className="text-xs font-bold text-slate-900 dark:text-slate-100 bg-secondary/80 border border-border px-1.5 py-0.5 rounded-md tabular-nums whitespace-nowrap shadow-xs">
                                     Schlusskurse vom {yesterdayDateLabel}
                                 </span>
                             )}
@@ -445,7 +445,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                     <div className="bg-card py-2 px-2.5 sm:py-2 sm:px-3 rounded-lg border border-border shadow-sm flex flex-col justify-between items-end text-right">
                         <div className="flex items-center justify-end mb-1 gap-1.5 flex-wrap w-full min-h-[1.75rem]">
                             <span className="text-[13px] sm:text-base text-foreground font-semibold tracking-tight whitespace-nowrap">Gesamt-Performance</span>
-                            <span className="text-[10px] sm:text-xs font-bold text-slate-900 dark:text-slate-100 bg-secondary/80 border border-border px-1.5 py-0.5 rounded-md tabular-nums whitespace-nowrap shadow-xs">
+                            <span className="text-xs font-bold text-slate-900 dark:text-slate-100 bg-secondary/80 border border-border px-1.5 py-0.5 rounded-md tabular-nums whitespace-nowrap shadow-xs">
                                 {isViewingYesterday ? `Seit Kauf per ${yesterdayDateLabel} Schlusskurs` : `Seit Kauf Live ${todayDateLabel}`}
                             </span>
                         </div>

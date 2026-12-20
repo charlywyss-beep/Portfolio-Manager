@@ -2721,14 +2721,14 @@ export function StockDetail() {
                                     return (
                                         <div className="flex justify-between items-center py-1.5 md:py-2 landscape:py-1 border border-emerald-500/30 dark:border-emerald-500/20 text-xs sm:text-sm bg-emerald-500/15 dark:bg-emerald-500/10 px-2.5 rounded-lg mt-1 shadow-2xs">
                                             <div className="flex flex-col">
-                                                <span className="text-emerald-900 dark:text-emerald-300 font-bold text-[11px] sm:text-xs">Gewinn 5 J Bestand</span>
-                                                <span className="text-[10px] text-emerald-800/80 dark:text-muted-foreground">~{cagr.toFixed(1)}% p.a. ab heute</span>
+                                                <span className="text-emerald-900 dark:text-emerald-300 font-bold text-xs">Gewinn 5 J Bestand</span>
+                                                <span className="text-xs text-emerald-800/80 dark:text-muted-foreground">~{cagr.toFixed(1)}% p.a. ab heute</span>
                                             </div>
                                             <div className="text-right">
                                                 <span className="font-bold text-emerald-800 dark:text-emerald-400 font-mono text-xs sm:text-sm">
                                                     {expectedGain >= 0 ? '+' : ''}{formatCurrency(expectedGain, stock.currency, false)}
                                                 </span>
-                                                <span className="block text-[10px] text-emerald-700 dark:text-emerald-400/90 font-semibold font-mono">
+                                                <span className="block text-xs text-emerald-700 dark:text-emerald-400/90 font-semibold font-mono">
                                                     {gainPct >= 0 ? '+' : ''}{gainPct.toFixed(1)}%
                                                 </span>
                                             </div>

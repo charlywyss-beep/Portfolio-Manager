@@ -95,7 +95,7 @@ export function TopPerformersCard({ className }: { className?: string }) {
 
                 {/* TOP ETF Section (Top 2) */}
                 <div className="space-y-1 mb-4">
-                    <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold block mb-0.5">TOP ETF</span>
+                    <span className="text-xs uppercase tracking-wider text-muted-foreground font-semibold block mb-0.5">TOP ETF</span>
                     <div className="space-y-1">
                         {stats.topEtfs.map(etf => renderItem(etf))}
                         {stats.topEtfs.length === 0 && <span className="text-xs text-muted-foreground italic">Keine ETFs im Portfolio</span>}
@@ -104,7 +104,7 @@ export function TopPerformersCard({ className }: { className?: string }) {
 
                 {/* TOP AKTIE Section (Top 2) */}
                 <div className="space-y-1">
-                    <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold block mb-0.5">TOP AKTIE</span>
+                    <span className="text-xs uppercase tracking-wider text-muted-foreground font-semibold block mb-0.5">TOP AKTIE</span>
                     <div className="space-y-1">
                         {stats.topStocks.map(stock => renderItem(stock))}
                         {stats.topStocks.length === 0 && <span className="text-xs text-muted-foreground italic">Keine Aktien im Portfolio</span>}

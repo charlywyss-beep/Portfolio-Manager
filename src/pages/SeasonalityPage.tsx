@@ -483,7 +483,7 @@ export function SeasonalityPage() {
                             <p className="text-red-500 font-medium">{error}</p>
                             {error.includes('404') && (
                                 <p className="text-xs text-muted-foreground max-w-md mx-auto">
-                                    Die Live-Daten-Schnittstelle ist auf rein statischen Seiten (z.&nbsp;B. GitHub Pages) nicht direkt erreichbar. Bitte öffnen Sie die App auf dem iPad über die lokale Netzwerkadresse (z.&nbsp;B. <code className="bg-muted px-1.5 py-0.5 rounded text-[11px]">http://192.168.0.27:5173</code>).
+                                    Die Live-Daten-Schnittstelle ist auf rein statischen Seiten (z.&nbsp;B. GitHub Pages) nicht direkt erreichbar. Bitte öffnen Sie die App auf dem iPad über die lokale Netzwerkadresse (z.&nbsp;B. <code className="bg-muted px-1.5 py-0.5 rounded text-xs">http://192.168.0.27:5173</code>).
                                 </p>
                             )}
                             <button

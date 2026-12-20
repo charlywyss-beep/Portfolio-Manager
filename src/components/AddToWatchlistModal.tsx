@@ -94,7 +94,7 @@ export function AddToWatchlistModal({ isOpen, onClose, stockId }: AddToWatchlist
                                     <span className={cn("font-medium truncate", isInList ? "text-primary font-semibold" : "text-foreground")}>
                                         {wl.name}
                                     </span>
-                                    <span className="text-[10px] font-mono text-muted-foreground bg-muted px-1.5 py-0.5 rounded-full shrink-0">
+                                    <span className="text-xs font-mono text-muted-foreground bg-muted px-1.5 py-0.5 rounded-full shrink-0">
                                         {wl.stockIds.length}
                                     </span>
                                 </div>

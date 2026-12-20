@@ -337,6 +337,8 @@
   .stock-detail-sticky-header {
     margin-top: -0.25rem !important;
     margin-bottom: 0.25rem !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
     padding-top: 0.25rem !important;
     padding-bottom: 0.25rem !important;
   }
@@ -350,7 +352,7 @@
     padding-bottom: 0.15rem !important;
     padding-left: 0.5rem !important;
     padding-right: 0.5rem !important;
-    font-size: 0.7rem !important;
+    font-size: 0.75rem !important;
     height: 1.5rem !important;
   }
 
@@ -365,7 +367,7 @@
   }
 
   .stock-detail-perf-meta {
-    font-size: 0.65rem !important;
+    font-size: 0.75rem !important;
     line-height: 1.1 !important;
     margin-top: 0.1rem !important;
   }
@@ -620,7 +622,7 @@
     max-height: 1.65rem !important;
     padding: 0 0.45rem !important;
     border-radius: 0.5rem !important;
-    font-size: 0.72rem !important;
+    font-size: 0.75rem !important;
     gap: 0.25rem !important;
     flex-shrink: 0 !important;
   }
@@ -776,7 +778,7 @@
     max-height: 1.65rem !important;
     margin: 0 !important;
     padding: 0 0.45rem !important;
-    font-size: 0.725rem !important;
+    font-size: 0.75rem !important;
     line-height: 1 !important;
     border-radius: 0.5rem !important;
     box-sizing: border-box !important;
@@ -843,7 +845,7 @@
   }
 
   .iphone-landscape-portfolio-header-wrap .iphone-landscape-field label {
-    font-size: 0.725rem !important;
+    font-size: 0.75rem !important;
     line-height: 1 !important;
   }
 
@@ -897,7 +899,7 @@
   }
 
   .iphone-landscape-portfolio-subtabs button:not(.absolute) span.font-mono {
-    font-size: 0.65rem !important;
+    font-size: 0.75rem !important;
     line-height: 1 !important;
     padding: 0.15rem 0.35rem !important;
   }
@@ -971,7 +973,7 @@
     min-height: 1.85rem !important;
     padding-top: 0.15rem !important;
     padding-bottom: 0.15rem !important;
-    font-size: 0.7rem !important;
+    font-size: 0.75rem !important;
   }
 
   .iphone-landscape-table-row {
@@ -1149,7 +1151,7 @@
   }
 
   .market-overview-page .market-tile-shares {
-    font-size: 0.74rem !important;
+    font-size: 0.75rem !important;
     line-height: 1.15 !important;
     margin-top: 0.1rem !important;
   }
@@ -1157,7 +1159,7 @@
   .market-overview-page .market-tile-badge {
     height: 1.3rem !important;
     padding: 0 0.45rem !important;
-    font-size: 0.66rem !important;
+    font-size: 0.75rem !important;
   }
 
   .market-overview-page .market-tile-price-wrap {
@@ -1191,7 +1193,7 @@
   .market-overview-page .market-tile-pill-2 {
     padding: 0.14rem 0.6rem !important;
     border-radius: 0.55rem !important;
-    font-size: 0.74rem !important;
+    font-size: 0.75rem !important;
     line-height: 1.18 !important;
   }
 }
@@ -1474,7 +1476,7 @@
     max-height: 1.75rem !important;
     padding: 0 0.5rem !important;
     border-radius: 0.5rem !important;
-    font-size: 0.72rem !important;
+    font-size: 0.75rem !important;
     gap: 0.3rem !important;
     flex-shrink: 0 !important;
   }
@@ -1599,6 +1601,11 @@
     max-width: 210px !important;
   }
 
+  .iphone-landscape-portfolio-header-wrap .calculator-header-actions button.calc-icon-action {
+    padding: 0 0.42rem !important;
+    min-width: 1.75rem !important;
+  }
+
   .iphone-landscape-portfolio-header-wrap .iphone-landscape-portfolio-actions button svg,
   .iphone-landscape-portfolio-header-wrap .iphone-landscape-portfolio-actions a svg {
     width: 0.85rem !important;
@@ -1718,7 +1725,7 @@
     flex: 0 1 auto !important;
     min-width: 0 !important;
     padding: 0 0.45rem !important;
-    font-size: 0.74rem !important;
+    font-size: 0.75rem !important;
     color: #ffffff !important;
     gap: 0.22rem !important;
   }
@@ -1730,14 +1737,14 @@
   }
 
   .iphone-landscape-portfolio-subtabs:not(:has(.iphone-subtab-right)):not(:has(> div)) button:not(.absolute) span.font-mono {
-    font-size: 0.56rem !important;
+    font-size: 0.75rem !important;
     line-height: 1 !important;
     padding: 0.06rem 0.2rem !important;
     flex-shrink: 0 !important;
   }
 
   .iphone-landscape-portfolio-subtabs button:not(.absolute) span.font-mono {
-    font-size: 0.65rem !important;
+    font-size: 0.75rem !important;
     line-height: 1 !important;
     padding: 0.12rem 0.3rem !important;
   }
@@ -1858,7 +1865,7 @@
     width: auto !important;
     min-width: 1.75rem !important;
     padding: 0 0.5rem !important;
-    font-size: 0.72rem !important;
+    font-size: 0.75rem !important;
     border-radius: 0.5rem !important;
     display: inline-flex !important;
     align-items: center !important;
@@ -1913,7 +1920,7 @@
   .market-overview-page .market-tile-badge {
     height: 1.45rem !important;
     padding: 0 0.45rem !important;
-    font-size: 0.72rem !important;
+    font-size: 0.75rem !important;
     border-radius: 0.4rem !important;
   }
 
@@ -1994,7 +2001,7 @@
   .fair-value-col-card input[type="text"] {
     height: 1.45rem !important;
     min-height: 1.45rem !important;
-    font-size: 0.72rem !important;
+    font-size: 0.75rem !important;
     padding-top: 0.1rem !important;
     padding-bottom: 0.1rem !important;
     padding-left: 0.4rem !important;
@@ -2004,11 +2011,11 @@
   .fair-value-col-card button[title*="Sichtweise"] {
     padding-top: 0.12rem !important;
     padding-bottom: 0.12rem !important;
-    font-size: 0.68rem !important;
+    font-size: 0.75rem !important;
   }
 
   .fair-value-col-card a[target="_blank"] {
-    font-size: 0.6rem !important;
+    font-size: 0.75rem !important;
     line-height: 1 !important;
   }
 
@@ -2018,7 +2025,7 @@
   }
 
   .fair-value-col-card label {
-    font-size: 0.7rem !important;
+    font-size: 0.75rem !important;
     line-height: 1.15 !important;
   }
 
@@ -2042,7 +2049,7 @@
   .fair-value-col-card .text-\[11px\],
   .fair-value-col-card .text-\[10px\],
   .fair-value-col-card .text-\[10\.5px\] {
-    font-size: 0.62rem !important;
+    font-size: 0.75rem !important;
     line-height: 1.15 !important;
   }
 
@@ -2059,14 +2066,14 @@
   }
 
   .fair-value-mos-box label {
-    font-size: 0.7rem !important;
+    font-size: 0.75rem !important;
     margin-bottom: 0.1rem !important;
   }
 
   .fair-value-mos-box input {
     height: 1.45rem !important;
     min-height: 1.45rem !important;
-    font-size: 0.72rem !important;
+    font-size: 0.75rem !important;
   }
 
   .fair-value-mos-box button {
@@ -2076,7 +2083,7 @@
     padding-bottom: 0.1rem !important;
     padding-left: 0.2rem !important;
     padding-right: 0.2rem !important;
-    font-size: 0.68rem !important;
+    font-size: 0.75rem !important;
   }
 
   /* Rechte Spalte (Bewertung) */
@@ -2105,13 +2112,13 @@
   }
 
   .fair-value-circle .text-xs {
-    font-size: 0.72rem !important;
+    font-size: 0.75rem !important;
     line-height: 1.1 !important;
   }
 
   .fair-value-circle .text-\[10px\],
   .fair-value-circle .text-\[8\.5px\] {
-    font-size: 0.58rem !important;
+    font-size: 0.75rem !important;
     line-height: 1 !important;
     margin-top: 0.05rem !important;
   }
@@ -2126,7 +2133,7 @@
 
   .fair-value-circle .text-\[11px\],
   .fair-value-circle .text-\[9px\] {
-    font-size: 0.6rem !important;
+    font-size: 0.75rem !important;
     line-height: 1 !important;
   }
 
@@ -2144,7 +2151,7 @@
 
   .fair-value-bewertung-box .text-xs,
   .fair-value-bewertung-box .text-sm {
-    font-size: 0.62rem !important;
+    font-size: 0.75rem !important;
     line-height: 1.15 !important;
   }
 
@@ -2152,7 +2159,7 @@
   .fair-value-bewertung-box .pt-1\.5 {
     margin-top: 0.1rem !important;
     padding-top: 0.1rem !important;
-    font-size: 0.58rem !important;
+    font-size: 0.75rem !important;
     line-height: 1.12 !important;
   }
 
@@ -2178,7 +2185,7 @@
   }
 
   .fair-value-fairvalue-box p.text-\[11px\] {
-    font-size: 0.58rem !important;
+    font-size: 0.75rem !important;
     line-height: 1.05 !important;
   }
 
@@ -2196,7 +2203,7 @@
   .fair-value-kaufpreis-box p.text-\[11px\],
   .fair-value-kaufpreis-box div.text-\[11px\],
   .fair-value-kaufpreis-box span.text-\[11px\] {
-    font-size: 0.58rem !important;
+    font-size: 0.75rem !important;
     line-height: 1.05 !important;
   }
 
@@ -2209,19 +2216,19 @@
   .fair-value-kaufpreis-box input {
     height: 1.45rem !important;
     min-height: 1.45rem !important;
-    font-size: 0.7rem !important;
+    font-size: 0.75rem !important;
     padding: 0.1rem 0.35rem !important;
   }
 
   .fair-value-kaufpreis-box button {
     height: 1.45rem !important;
     min-height: 1.45rem !important;
-    font-size: 0.65rem !important;
+    font-size: 0.75rem !important;
     padding: 0 0.35rem !important;
   }
 
   .fair-value-kaufpreis-box button[title*="Kauf / Verkauf"] {
-    font-size: 0.68rem !important;
+    font-size: 0.75rem !important;
     padding: 0.18rem 0.4rem !important;
     margin-top: 0.15rem !important;
     height: auto !important;
@@ -2239,12 +2246,12 @@
   }
 
   .fair-value-target-box .text-xs {
-    font-size: 0.72rem !important;
+    font-size: 0.75rem !important;
     line-height: 1.2 !important;
   }
 
   .fair-value-target-box .text-\[11px\] {
-    font-size: 0.62rem !important;
+    font-size: 0.75rem !important;
     line-height: 1.2 !important;
   }
 }
@@ -2374,12 +2381,12 @@
   }
 
   .fair-value-calculator-page .fair-value-circle .text-xs {
-    font-size: 0.68rem !important;
+    font-size: 0.75rem !important;
     line-height: 1 !important;
   }
 
   .fair-value-calculator-page .fair-value-circle .text-\[10px\] {
-    font-size: 0.6rem !important;
+    font-size: 0.75rem !important;
     line-height: 1 !important;
   }
 

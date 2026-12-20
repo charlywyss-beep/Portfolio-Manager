@@ -735,23 +735,23 @@ export function WatchlistPerformanceModal({
                             </h3>
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-muted-foreground">
                                 <div className="flex items-start gap-2">
-                                    <span className="inline-flex items-center justify-center w-[22px] h-4 mt-0.5 text-[10px] font-bold leading-none rounded border shrink-0 bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/35">A</span>
+                                    <span className="inline-flex items-center justify-center w-[22px] h-4 mt-0.5 text-xs font-bold leading-none rounded border shrink-0 bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/35">A</span>
                                     <span><strong className="text-foreground">Sicherheit A:</strong> Konservative Value-Bewertung mit Sicherheitsmarge.</span>
                                 </div>
                                 <div className="flex items-start gap-2">
-                                    <span className="inline-flex items-center justify-center w-[22px] h-4 mt-0.5 text-[10px] font-bold leading-none rounded border shrink-0 bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/35">B</span>
+                                    <span className="inline-flex items-center justify-center w-[22px] h-4 mt-0.5 text-xs font-bold leading-none rounded border shrink-0 bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/35">B</span>
                                     <span><strong className="text-foreground">Qualität B:</strong> Qualitäts-Bewertung für starke Burggraben-Titel.</span>
                                 </div>
                                 <div className="flex items-start gap-2">
-                                    <span className="inline-flex items-center justify-center w-[22px] h-4 mt-0.5 text-[10px] font-bold leading-none rounded border shrink-0 bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35">C</span>
+                                    <span className="inline-flex items-center justify-center w-[22px] h-4 mt-0.5 text-xs font-bold leading-none rounded border shrink-0 bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35">C</span>
                                     <span><strong className="text-foreground">Risiko-Abschlag C:</strong> Zusätzlicher Risiko-Abschlag für zyklische oder riskantere Titel.</span>
                                 </div>
                                 <div className="flex items-start gap-2">
-                                    <span className="inline-flex items-center justify-center w-[22px] h-4 mt-0.5 text-[10px] font-bold leading-none rounded border shrink-0 bg-pink-500/15 text-pink-700 dark:text-pink-300 border-pink-500/35">M</span>
+                                    <span className="inline-flex items-center justify-center w-[22px] h-4 mt-0.5 text-xs font-bold leading-none rounded border shrink-0 bg-pink-500/15 text-pink-700 dark:text-pink-300 border-pink-500/35">M</span>
                                     <span><strong className="text-foreground">Manuell:</strong> Eigene gespeicherte Bewertung oder eigenes Kauflimit.</span>
                                 </div>
                                 <div className="flex items-start gap-2 sm:col-span-2">
-                                    <span className="inline-flex items-center justify-center w-[22px] h-4 mt-0.5 text-[10px] font-bold leading-none rounded border shrink-0 bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/35">FW</span>
+                                    <span className="inline-flex items-center justify-center w-[22px] h-4 mt-0.5 text-xs font-bold leading-none rounded border shrink-0 bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/35">FW</span>
                                     <span><strong className="text-foreground">Kauflimit Fairer Wert:</strong> Das Kauflimit entspricht direkt dem berechneten Fairen Wert.</span>
                                 </div>
                             </div>
@@ -959,7 +959,7 @@ export function WatchlistPerformanceModal({
                                 <ShoppingBag className="size-3.5 shrink-0" />
                                 <span>Aktien</span>
                                 <span className={cn(
-                                    "inline-flex items-center justify-center h-4 min-w-[18px] px-1 text-[10px] rounded-full font-mono leading-none",
+                                    "inline-flex items-center justify-center h-4 min-w-[18px] px-1 text-xs rounded-full font-mono leading-none",
                                     assetFilter === 'stock' ? "bg-primary-foreground/20 text-primary-foreground" : "bg-muted text-muted-foreground"
                                 )}>
                                     {stockCount}
@@ -979,7 +979,7 @@ export function WatchlistPerformanceModal({
                                 <PieChart className="size-3.5 shrink-0" />
                                 <span>ETFs</span>
                                 <span className={cn(
-                                    "inline-flex items-center justify-center h-4 min-w-[18px] px-1 text-[10px] rounded-full font-mono leading-none",
+                                    "inline-flex items-center justify-center h-4 min-w-[18px] px-1 text-xs rounded-full font-mono leading-none",
                                     assetFilter === 'etf' ? "bg-primary-foreground/20 text-primary-foreground" : "bg-muted text-muted-foreground"
                                 )}>
                                     {etfCount}
@@ -999,7 +999,7 @@ export function WatchlistPerformanceModal({
                                 <Layers className="size-3.5 shrink-0" />
                                 <span>Alle</span>
                                 <span className={cn(
-                                    "inline-flex items-center justify-center h-4 min-w-[18px] px-1 text-[10px] rounded-full font-mono leading-none",
+                                    "inline-flex items-center justify-center h-4 min-w-[18px] px-1 text-xs rounded-full font-mono leading-none",
                                     assetFilter === 'all' ? "bg-primary-foreground/20 text-primary-foreground" : "bg-muted text-muted-foreground"
                                 )}>
                                     {relevantStocks.length}
@@ -1027,7 +1027,7 @@ export function WatchlistPerformanceModal({
                             <Telescope className="size-3.5 shrink-0" />
                             <span>Unter Fairer Wert</span>
                             <span className={cn(
-                                "inline-flex items-center justify-center h-4 min-w-[18px] px-1 text-[10px] rounded-full font-mono leading-none",
+                                "inline-flex items-center justify-center h-4 min-w-[18px] px-1 text-xs rounded-full font-mono leading-none",
                                 opportunityFilter === 'undervalued'
                                     ? "bg-white/20 text-white"
                                     : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
@@ -1052,7 +1052,7 @@ export function WatchlistPerformanceModal({
                             <ShoppingBag className="size-3.5 shrink-0" />
                             <span>Limit erreicht</span>
                             <span className={cn(
-                                "inline-flex items-center justify-center h-4 min-w-[18px] px-1 text-[10px] rounded-full font-mono leading-none",
+                                "inline-flex items-center justify-center h-4 min-w-[18px] px-1 text-xs rounded-full font-mono leading-none",
                                 opportunityFilter === 'limitReached'
                                     ? "bg-white/20 text-white"
                                     : "bg-green-500/15 text-green-700 dark:text-green-300"
@@ -1720,7 +1720,7 @@ export function WatchlistPerformanceModal({
                                                     </div>
                                                 ) : (
                                                     <div className="text-right">
-                                                        <span className="text-[10px] text-muted-foreground/50 uppercase tracking-wider font-semibold">
+                                                        <span className="text-xs text-muted-foreground/50 uppercase tracking-wider font-semibold">
                                                             Watchlist
                                                         </span>
                                                     </div>
@@ -1734,7 +1734,7 @@ export function WatchlistPerformanceModal({
                     </div>
 
                     {/* Footer */}
-                    <div className="p-3 bg-muted/20 border-t border-border text-[10px] text-muted-foreground flex justify-between items-center flex-wrap gap-2">
+                    <div className="p-3 bg-muted/20 border-t border-border text-xs text-muted-foreground flex justify-between items-center flex-wrap gap-2">
                         <div>
                             {opportunityFilter !== 'all'
                                 ? `${displayData.length} von ${enrichedData.length} Titel`

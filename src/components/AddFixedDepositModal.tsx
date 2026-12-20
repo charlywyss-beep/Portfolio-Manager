@@ -214,7 +214,7 @@ export function AddFixedDepositModal({ isOpen, onClose, editingDeposit }: AddFix
                         <div className="pt-1 flex flex-col gap-2">
                             <div className="flex gap-2 items-end">
                                 <div className="flex-1 space-y-1">
-                                    <label className="text-[10px] text-muted-foreground uppercase font-semibold">Oder generieren via Website</label>
+                                    <label className="text-xs text-muted-foreground uppercase font-semibold">Oder generieren via Website</label>
                                     <input
                                         type="text"
                                         placeholder="z.B. postfinance.ch"
@@ -303,7 +303,7 @@ export function AddFixedDepositModal({ isOpen, onClose, editingDeposit }: AddFix
                                             × {new Date().getMonth()} Monate
                                         </div>
                                     </div>
-                                    <p className="text-[10px] text-muted-foreground">
+                                    <p className="text-xs text-muted-foreground">
                                         Total {new Date().getFullYear()}: <strong>{(Number(monthlyContribution) * new Date().getMonth()).toLocaleString('de-CH', { minimumFractionDigits: 2 })}</strong> (wird automatisch jeden Monat angepasst)
                                     </p>
                                 </div>

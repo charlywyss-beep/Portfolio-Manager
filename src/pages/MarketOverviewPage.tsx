@@ -1710,21 +1710,21 @@ export function MarketOverviewPage() {
                         {selectedMoveId ? (
                             <button
                                 onClick={() => setSelectedMoveId(null)}
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500 text-white font-bold text-[11px] shadow-xs animate-pulse hover:bg-amber-600 transition-all shrink-0"
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500 text-white font-bold text-xs shadow-xs animate-pulse hover:bg-amber-600 transition-all shrink-0"
                                 title="Klick zum Abbrechen"
                             >
                                 <Check className="size-3" />
                                 <span>Zielkachel jetzt anklicken</span>
                             </button>
                         ) : (
-                            <span className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-primary/10 border border-primary/20 text-[11px] font-bold text-primary shrink-0 animate-in fade-in">
+                            <span className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-primary/10 border border-primary/20 text-xs font-bold text-primary shrink-0 animate-in fade-in">
                                 <GripVertical className="size-3" />
                                 Ziehen oder antippen zum Platzieren
                             </span>
                         )}
                         <button
                             onClick={resetToDefault}
-                            className="flex items-center gap-1 px-2 py-1 rounded-lg border border-border bg-card hover:bg-muted text-[11px] font-medium text-muted-foreground transition-colors shrink-0"
+                            className="flex items-center gap-1 px-2 py-1 rounded-lg border border-border bg-card hover:bg-muted text-xs font-medium text-muted-foreground transition-colors shrink-0"
                             title="Standard-Kacheln wiederherstellen"
                         >
                             <RotateCcw className="size-3" />
@@ -1732,7 +1732,7 @@ export function MarketOverviewPage() {
                         </button>
                         <button
                             onClick={() => setShowAddModal(true)}
-                            className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-primary text-primary-foreground text-[11px] font-bold hover:bg-primary/90 transition-all shadow-xs shrink-0"
+                            className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90 transition-all shadow-xs shrink-0"
                         >
                             <Plus className="size-3" />
                             <span>Kachel hinzufügen</span>
@@ -1793,7 +1793,7 @@ export function MarketOverviewPage() {
                                             ]}
                                         />
                                     </div>
-                                    <p className="text-[11px] text-muted-foreground truncate hidden sm:block mt-0.5">
+                                    <p className="text-xs text-muted-foreground truncate hidden sm:block mt-0.5">
                                         {marketPhase.hint} • US-Futures & Sentiment
                                     </p>
                                 </div>
@@ -2186,7 +2186,7 @@ export function MarketOverviewPage() {
                                         Tagesperformance
                                     </h3>
                                 </div>
-                                <span className="text-[10px] sm:text-xs font-bold text-slate-950/85 bg-white/60 border border-white/70 px-1.5 py-0.5 rounded-md shrink-0 shadow-xs tabular-nums whitespace-nowrap">
+                                <span className="text-xs font-bold text-slate-950/85 bg-white/60 border border-white/70 px-1.5 py-0.5 rounded-md shrink-0 shadow-xs tabular-nums whitespace-nowrap">
                                     <span className="hidden sm:inline">{!isAnyMarketOpen && 'Schlusskurse '}</span>
                                     {performanceDateLabel.short}
                                 </span>
@@ -2348,7 +2348,7 @@ export function MarketOverviewPage() {
                                         </h3>
                                         {/* DIE STK ZAHL BITTE UNTER AKTIENNAME */}
                                         {hasShares ? (
-                                            <div className="market-tile-shares text-xs sm:text-xs md:text-sm font-bold text-slate-950/85 truncate leading-tight mt-0.5">
+                                            <div className="market-tile-shares text-xs md:text-sm font-bold text-slate-950/85 truncate leading-tight mt-0.5">
                                                 {shares} Stk.
                                             </div>
                                         ) : null}
@@ -2358,7 +2358,7 @@ export function MarketOverviewPage() {
                                         {isEditMode && activeFilter !== 'portfolio' && (
                                             <div className="h-5 sm:h-6 px-1.5 inline-flex items-center justify-center gap-1 bg-white text-slate-950 rounded shadow-xs border border-white/60 shrink-0">
                                                 {isSelectedForMove ? (
-                                                    <span className="text-[9px] font-black text-amber-600 px-1 uppercase tracking-wider animate-pulse">
+                                                    <span className="text-xs font-black text-amber-600 px-1 uppercase tracking-wider animate-pulse">
                                                         Ziel wählen
                                                     </span>
                                                 ) : (
@@ -2382,13 +2382,13 @@ export function MarketOverviewPage() {
 
                                         {/* ETF Badge in derselben Zeile und Flexbox wie Währung */}
                                         {matchedStock?.type === 'etf' && (
-                                            <span className="market-tile-badge h-6 px-2 inline-flex items-center justify-center text-[11px] sm:text-[10px] font-black uppercase tracking-wider rounded bg-white text-slate-950 shadow-xs border border-white/60 shrink-0 leading-none">
+                                            <span className="market-tile-badge h-6 px-2 inline-flex items-center justify-center text-xs font-black uppercase tracking-wider rounded bg-white text-slate-950 shadow-xs border border-white/60 shrink-0 leading-none">
                                                 ETF
                                             </span>
                                         )}
 
                                         {currency ? (
-                                            <span className="market-tile-badge h-6 px-2 inline-flex items-center justify-center text-[11px] sm:text-[10px] uppercase font-black tracking-wider rounded bg-white text-slate-950 shadow-xs border border-white/60 shrink-0 font-mono leading-none">
+                                            <span className="market-tile-badge h-6 px-2 inline-flex items-center justify-center text-xs uppercase font-black tracking-wider rounded bg-white text-slate-950 shadow-xs border border-white/60 shrink-0 font-mono leading-none">
                                                 {currency}
                                             </span>
                                         ) : null}
@@ -2428,21 +2428,21 @@ export function MarketOverviewPage() {
                                     {/* Pille 2: Gewinn oder Verlust in einer Pille weiss hinterlegt */}
                                     {hasShares ? (
                                         <div className={cn(
-                                            "market-tile-pill-2 inline-flex items-center justify-center gap-1 px-3 sm:px-3 py-1 sm:py-0.5 rounded-xl bg-white shadow-xs border border-white/60 font-black tabular-nums transition-all text-xs sm:text-xs md:text-sm max-w-full truncate",
+                                            "market-tile-pill-2 inline-flex items-center justify-center gap-1 px-3 sm:px-3 py-1 sm:py-0.5 rounded-xl bg-white shadow-xs border border-white/60 font-black tabular-nums transition-all text-xs md:text-sm max-w-full truncate",
                                             totalDayChangeCHF >= 0 ? "text-emerald-700" : "text-rose-600"
                                         )}>
                                             <span>
                                                 {totalDayChangeCHF >= 0 ? '+' : ''}{formatNumber(totalDayChangeCHF, 0)} CHF
                                             </span>
                                             {q && currency !== 'CHF' && (
-                                                <span className="opacity-80 font-bold pl-0.5 truncate text-[11px] sm:text-xs">
+                                                <span className="opacity-80 font-bold pl-0.5 truncate text-xs">
                                                     • {totalDayChangeNative >= 0 ? '+' : ''}{formatNumber(totalDayChangeNative, 0)} {currency}
                                                 </span>
                                             )}
                                         </div>
                                     ) : (
                                         <div className={cn(
-                                            "market-tile-pill-2 inline-flex items-center justify-center gap-1 px-3 sm:px-3 py-1 sm:py-0.5 rounded-xl bg-white shadow-xs border border-white/60 font-black tabular-nums transition-all text-xs sm:text-xs md:text-sm",
+                                            "market-tile-pill-2 inline-flex items-center justify-center gap-1 px-3 sm:px-3 py-1 sm:py-0.5 rounded-xl bg-white shadow-xs border border-white/60 font-black tabular-nums transition-all text-xs md:text-sm",
                                             isPositive ? "text-emerald-700" : "text-rose-600"
                                         )}>
                                             <span>
@@ -2527,7 +2527,7 @@ export function MarketOverviewPage() {
                                         <span className="text-xs font-bold text-foreground group-hover:text-primary truncate">
                                             {preset.name}
                                         </span>
-                                        <span className="text-[10px] font-mono text-muted-foreground">
+                                        <span className="text-xs font-mono text-muted-foreground">
                                             {preset.symbol}
                                         </span>
                                     </button>
@@ -2558,7 +2558,7 @@ export function MarketOverviewPage() {
                                             <span className="text-xs font-bold text-foreground group-hover:text-primary truncate">
                                                 {stock.name}
                                             </span>
-                                            <span className="text-[10px] font-mono text-muted-foreground">
+                                            <span className="text-xs font-mono text-muted-foreground">
                                                 {stock.symbol}
                                             </span>
                                         </button>
@@ -2574,7 +2574,7 @@ export function MarketOverviewPage() {
                             </label>
                             <div className="grid grid-cols-2 gap-2">
                                 <div className="space-y-1">
-                                    <label className="text-[11px] font-semibold text-muted-foreground">Yahoo Symbol*</label>
+                                    <label className="text-xs font-semibold text-muted-foreground">Yahoo Symbol*</label>
                                     <input
                                         type="text"
                                         placeholder="z.B. AAPL, ^GDAXI, CL=F..."
@@ -2584,7 +2584,7 @@ export function MarketOverviewPage() {
                                     />
                                 </div>
                                 <div className="space-y-1">
-                                    <label className="text-[11px] font-semibold text-muted-foreground">Name / Label (optional)</label>
+                                    <label className="text-xs font-semibold text-muted-foreground">Name / Label (optional)</label>
                                     <input
                                         type="text"
                                         placeholder="z.B. Apple, DAX..."
@@ -2595,7 +2595,7 @@ export function MarketOverviewPage() {
                                 </div>
                             </div>
                             <div className="space-y-1">
-                                <label className="text-[11px] font-semibold text-muted-foreground">Kategorie</label>
+                                <label className="text-xs font-semibold text-muted-foreground">Kategorie</label>
                                 <select
                                     value={customCategory}
                                     onChange={(e) => setCustomCategory(e.target.value as any)}

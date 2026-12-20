@@ -624,7 +624,7 @@ export function DividendPlanner() {
                         {displayAnnualAmount.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{' '}
                         <span className="text-xs sm:text-sm font-normal text-muted-foreground">CHF</span>
                     </div>
-                    <span className="text-[10px] sm:text-[11px] text-muted-foreground mt-0.5 font-medium tabular-nums">
+                    <span className="text-xs text-muted-foreground mt-0.5 font-medium tabular-nums">
                         {displaySubtitle}
                     </span>
                 </div>
@@ -1353,7 +1353,7 @@ export function DividendPlanner() {
                                                             <span className="text-xs font-mono font-semibold text-foreground/80 uppercase whitespace-nowrap shrink-0">{stock.symbol}</span>
                                                             {stock.sector && stock.sector !== 'Simuliert' && (
                                                                 <>
-                                                                    <span className="text-muted-foreground/40 text-[10px] shrink-0">•</span>
+                                                                    <span className="text-muted-foreground/40 text-xs shrink-0">•</span>
                                                                     <span className="text-xs text-muted-foreground truncate min-w-0" title={translateSector(stock.sector, (stock as any).industry)}>{translateSector(stock.sector, (stock as any).industry)}</span>
                                                                 </>
                                                             )}
@@ -1389,7 +1389,7 @@ export function DividendPlanner() {
                                                                     {topYield.toFixed(2)}%
                                                                 </span>
                                                                 {hasBoth && (
-                                                                    <span className="text-[10px] text-muted-foreground whitespace-nowrap font-medium" title="Rendite beim aktuellen Börsenkurs">
+                                                                    <span className="text-xs text-muted-foreground whitespace-nowrap font-medium" title="Rendite beim aktuellen Börsenkurs">
                                                                         Kurs: {marketYield.toFixed(2)}%
                                                                     </span>
                                                                 )}
@@ -1434,7 +1434,7 @@ export function DividendPlanner() {
                                                     <div className="inline-flex flex-col items-end">
                                                         <div className="flex items-center gap-1.5 justify-end">
                                                             {isNet && taxRate > 0 && (
-                                                                <span className="text-[10px] font-bold px-1 py-0.5 rounded bg-blue-500/10 text-blue-600 dark:text-blue-400 leading-none shrink-0">
+                                                                <span className="text-xs font-bold px-1 py-0.5 rounded bg-blue-500/10 text-blue-600 dark:text-blue-400 leading-none shrink-0">
                                                                     -{taxRate}%
                                                                 </span>
                                                             )}
@@ -1786,7 +1786,7 @@ export function DividendPlanner() {
                                                         />
                                                         <div>
                                                             <div className="font-semibold text-xs xl:text-sm">{data.name}</div>
-                                                            <div className={`text-[10px] xl:text-xs font-medium ${isNegative ? 'text-red-500' : 'text-green-600'}`}>
+                                                            <div className={`text-xs font-medium ${isNegative ? 'text-red-500' : 'text-green-600'}`}>
                                                                 {isNegative ? 'Konto-Gebühren' : 'Bank-Zinsen'}
                                                             </div>
                                                         </div>

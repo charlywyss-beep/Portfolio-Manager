@@ -400,6 +400,15 @@ async function auditPageLayout(page) {
           const overlapX = Math.min(r1.right, r2.right) - Math.max(r1.left, r2.left);
           const overlapY = Math.min(r1.bottom, r2.bottom) - Math.max(r1.top, r2.top);
           if (overlapX > 4 && overlapY > 4) {
+            const t1 = group[i].tagName.toLowerCase();
+            const t2 = group[j].tagName.toLowerCase();
+            const c1 = getComputedStyle(group[i]);
+            const c2 = getComputedStyle(group[j]);
+            // Skip intentional password/clear icon buttons positioned absolutely inside an input wrapper
+            const isInputOverlayBtn =
+              (t1 === 'input' && t2 === 'button' && c2.position === 'absolute') ||
+              (t2 === 'input' && t1 === 'button' && c1.position === 'absolute');
+            if (isInputOverlayBtn) continue;
             const key = `${describeEl(group[i])} <-> ${describeEl(group[j])}`;
             if (!seenOverlap.has(key)) {
               seenOverlap.add(key);

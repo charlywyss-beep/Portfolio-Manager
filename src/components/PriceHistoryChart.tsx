@@ -2860,7 +2860,7 @@ export function PriceHistoryChart({
                                     </span>
                                     {isMeasureMode && (
                                         <span className={cn(
-                                            "text-[10px] px-1.5 py-0.5 rounded font-bold ml-0.5 leading-none",
+                                            "text-xs px-1.5 py-0.5 rounded font-bold ml-0.5 leading-none",
                                             highMeasureIdx >= 0
                                                 ? "bg-black/30 text-white shadow-sm"
                                                 : "bg-blue-500/20 text-blue-400 border border-blue-400/40"
@@ -2918,7 +2918,7 @@ export function PriceHistoryChart({
                                     </span>
                                     {isMeasureMode && (
                                         <span className={cn(
-                                            "text-[10px] px-1.5 py-0.5 rounded font-bold ml-0.5 leading-none",
+                                            "text-xs px-1.5 py-0.5 rounded font-bold ml-0.5 leading-none",
                                             lowMeasureIdx >= 0
                                                 ? "bg-black/30 text-white shadow-sm"
                                                 : "bg-blue-500/20 text-blue-400 border border-blue-400/40"
@@ -3128,7 +3128,7 @@ export function PriceHistoryChart({
                         >
                             <Minimize2 className="size-3.5 shrink-0" />
                             <span className="hidden sm:inline landscape:inline">Verkleinern</span>
-                            <span className="text-[9px] font-mono opacity-80 hidden md:inline ml-0.5">Esc</span>
+                            <span className="text-xs font-mono opacity-80 hidden md:inline ml-0.5">Esc</span>
                         </button>
                     </div>
                 )}
@@ -3230,7 +3230,7 @@ export function PriceHistoryChart({
                                     title="Messmodus: Punkte im Chart anklicken oder Hoch (H) / Tief (T) wählen"
                                 >
                                     <Ruler className="size-3.5 shrink-0" />
-                                    <span className="text-[10px] sm:text-xs font-bold leading-none hidden sm:inline">Messen</span>
+                                    <span className="text-xs font-bold leading-none hidden sm:inline">Messen</span>
                                 </button>
                                 <div className="inline-flex items-center gap-1 shrink-0">
                                     <button
@@ -3258,7 +3258,7 @@ export function PriceHistoryChart({
                                         title="Fibonacci-Retracements im Chart anzeigen (öffnet Großansicht)"
                                     >
                                         <span className="font-serif font-black text-xs leading-none">Φ</span>
-                                        <span className="text-[10px] sm:text-xs font-bold leading-none hidden sm:inline">Fibonacci</span>
+                                        <span className="text-xs font-bold leading-none hidden sm:inline">Fibonacci</span>
                                     </button>
                                     <InfoHelp
                                         title="Fibonacci-Anwendung & Goldener Schnitt"
@@ -3305,7 +3305,7 @@ export function PriceHistoryChart({
                                         {valuationMode === 'quality' && <Sparkles className="size-3.5 shrink-0 text-purple-500" />}
                                         {valuationMode === 'risk' && <TriangleAlert className="size-3.5 shrink-0 text-amber-500" />}
                                         {valuationMode === 'manual' && <Sliders className="size-3.5 shrink-0 text-pink-500" />}
-                                        <span className="text-[10px] sm:text-xs font-bold leading-none hidden sm:inline">
+                                        <span className="text-xs font-bold leading-none hidden sm:inline">
                                             {valuationMode === 'conservative'
                                                 ? 'Sicherheit A'
                                                 : valuationMode === 'quality'

@@ -96,7 +96,7 @@ export function RiskAnalysisCard() {
                 )}
 
                 {/* Top Stats */}
-                <div className="pt-2 border-t border-border grid grid-cols-2 gap-2 text-[10px] sm:text-xs mt-auto">
+                <div className="pt-2 border-t border-border grid grid-cols-2 gap-2 text-xs mt-auto">
                     <div>
                         <p className="text-muted-foreground">Dominanter Sektor</p>
                         <p className="font-semibold truncate" title={analysis.sectorDominance?.sector || 'Ausgeglichen'}>

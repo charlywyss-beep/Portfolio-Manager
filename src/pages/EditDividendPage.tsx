@@ -1052,7 +1052,7 @@ export function EditDividendPage() {
                                                 </p>
                                             </div>
                                         )}
-                                        <p className="text-[10px] text-muted-foreground">
+                                        <p className="text-xs text-muted-foreground">
                                             Nutze Yahoo Finance Symbole (z.B. <b>NESN.SW</b> für Nestle, <b>BATS.L</b> für BAT)
                                         </p>
                                     </div>
@@ -1156,7 +1156,7 @@ export function EditDividendPage() {
                                         <div className="pt-2 flex flex-col gap-2">
                                             <div className="flex gap-2 items-end">
                                                 <div className="flex-1 space-y-1">
-                                                    <label className="text-[10px] text-muted-foreground uppercase font-semibold">Domain für Logo</label>
+                                                    <label className="text-xs text-muted-foreground uppercase font-semibold">Domain für Logo</label>
                                                     <input
                                                         type="text"
                                                         placeholder="z.B. novartis.com"
@@ -1893,7 +1893,7 @@ export function EditDividendPage() {
                                                         if (!targetVal || targetVal <= 0 || Math.abs(currentP - targetVal) < 0.01) {
                                                             // Only show mathematical current yield if no distinct target/buy price exists
                                                             return (
-                                                                <div className="flex justify-between items-center px-2 py-1 bg-muted/30 border border-border/50 rounded text-[10px] md:text-xs">
+                                                                <div className="flex justify-between items-center px-2 py-1 bg-muted/30 border border-border/50 rounded text-xs">
                                                                     <span className="text-muted-foreground font-medium uppercase tracking-wider">Aktuell (Math.)</span>
                                                                     <span className="text-foreground font-bold font-mono">{currentMathYield.toFixed(2)}%</span>
                                                                 </div>
@@ -1905,7 +1905,7 @@ export function EditDividendPage() {
 
                                                         return (
                                                             <div className={cn(
-                                                                "mt-2 px-2 py-1 inline-flex items-center gap-2 rounded border text-[10px] md:text-xs font-mono font-bold",
+                                                                "mt-2 px-2 py-1 inline-flex items-center gap-2 rounded border text-xs font-mono font-bold",
                                                                 isEinstand ? "bg-blue-50 dark:bg-blue-900/20 border-blue-100 dark:border-blue-900/30 text-blue-700 dark:text-blue-300" : "bg-amber-50 dark:bg-amber-900/20 border-amber-100 dark:border-amber-900/30 text-amber-700 dark:text-amber-300"
                                                             )}>
                                                                 <span className="uppercase tracking-wider opacity-70">{isEinstand ? 'Rendite (Einstand)' : 'Rendite (Kauflimit)'}</span>
@@ -1949,7 +1949,7 @@ export function EditDividendPage() {
                                                 <button
                                                     type="button"
                                                     onClick={() => setCurrency('EUR')}
-                                                    className="text-[11px] font-semibold text-blue-500 hover:text-blue-400 mt-1 inline-flex items-center gap-1 cursor-pointer"
+                                                    className="text-xs font-semibold text-blue-500 hover:text-blue-400 mt-1 inline-flex items-center gap-1 cursor-pointer"
                                                 >
                                                     <span>💡 Ticker {symbol} handelt in EUR. Klick für Wechsel zu EUR</span>
                                                 </button>
@@ -2047,7 +2047,7 @@ export function EditDividendPage() {
 
                                                 {/* Presets */}
                                                 <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                                                    <span className="text-[11px] text-muted-foreground mr-1">Vorgaben:</span>
+                                                    <span className="text-xs text-muted-foreground mr-1">Vorgaben:</span>
                                                     <button
                                                         type="button"
                                                         onClick={() => { setIsDirty(true); setWithholdingTaxRate('15'); }}
@@ -2142,7 +2142,7 @@ export function EditDividendPage() {
                                                             <div className="text-right">
                                                                 <span className="font-mono text-green-600 dark:text-green-400">{totalNetNative.toFixed(2)} {curr}</span>
                                                                 {curr !== 'CHF' && (
-                                                                    <span className="block text-[11px] text-muted-foreground font-mono">≈ {totalNetCHF.toFixed(2)} CHF</span>
+                                                                    <span className="block text-xs text-muted-foreground font-mono">≈ {totalNetCHF.toFixed(2)} CHF</span>
                                                                 )}
                                                             </div>
                                                         </div>

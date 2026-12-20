@@ -313,14 +313,14 @@ export function EditPositionModal({ isOpen, onClose, position, onUpdate, onDelet
                             <div className="flex justify-center">
                                 {selectedCurrency !== 'CHF' ? (
                                     <div className="px-4 py-2 bg-background/50 rounded-lg border border-border/50 flex flex-col items-center justify-center min-w-[120px]">
-                                        <div className="text-[10px] text-muted-foreground font-bold uppercase tracking-wider">LIVE WECHSELKURS</div>
+                                        <div className="text-xs text-muted-foreground font-bold uppercase tracking-wider">LIVE WECHSELKURS</div>
                                         <div className="font-mono font-medium text-sm text-primary">
                                             1 {isGBX ? 'GBP' : selectedCurrency} = {liveFxRate.toFixed(4)} CHF
                                         </div>
                                     </div>
                                 ) : (
                                     <div className="px-4 py-2 bg-background/50 rounded-lg border border-border/50 flex flex-col items-center justify-center min-w-[120px]">
-                                        <div className="text-[10px] text-muted-foreground font-bold uppercase tracking-wider">WÄHRUNG</div>
+                                        <div className="text-xs text-muted-foreground font-bold uppercase tracking-wider">WÄHRUNG</div>
                                         <div className="font-mono font-medium text-sm text-foreground">
                                             CHF (Heimatwährung)
                                         </div>
@@ -331,7 +331,7 @@ export function EditPositionModal({ isOpen, onClose, position, onUpdate, onDelet
                             {/* Right Column: New Balance */}
                             <div className="flex justify-end">
                                 <div className="text-right px-4 py-2 bg-primary/5 rounded-lg border border-primary/10">
-                                    <div className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider">NEUER BESTAND</div>
+                                    <div className="text-xs text-muted-foreground uppercase font-bold tracking-wider">NEUER BESTAND</div>
                                     <div className="font-mono font-bold text-lg text-primary">
                                         {calculatedTotals.shares.toLocaleString('de-CH')} Stk
                                     </div>
@@ -339,7 +339,7 @@ export function EditPositionModal({ isOpen, onClose, position, onUpdate, onDelet
                                         Ø {calculatedAvgPriceUI.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {isGBX ? 'GBP' : selectedCurrency}
                                     </div>
                                     {selectedCurrency !== 'CHF' && calculatedTotals.shares > 0 && (
-                                        <div className="text-[10px] text-muted-foreground font-mono">
+                                        <div className="text-xs text-muted-foreground font-mono">
                                             ≈ {(calculatedTotals.totalCHFCost / calculatedTotals.shares).toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} CHF
                                         </div>
                                     )}
@@ -397,7 +397,7 @@ export function EditPositionModal({ isOpen, onClose, position, onUpdate, onDelet
                             <div className="overflow-x-auto min-w-0">
                                 <div className="min-w-[500px]">
                                     {/* Header Row */}
-                                    <div className="grid grid-cols-12 gap-3 px-3 py-2 text-[10px] font-bold text-muted-foreground uppercase bg-muted/50 rounded-lg mb-2">
+                                    <div className="grid grid-cols-12 gap-3 px-3 py-2 text-xs font-bold text-muted-foreground uppercase bg-muted/50 rounded-lg mb-2">
                                 <div className="col-span-3">Datum</div>
                                 <div className="col-span-2 text-center">Stück</div>
                                 <div className="col-span-3 text-center">
@@ -405,7 +405,7 @@ export function EditPositionModal({ isOpen, onClose, position, onUpdate, onDelet
                                 </div>
                                 <div className="col-span-3 text-center">
                                     <div>Wechselkurs</div>
-                                    <div className="font-normal normal-case text-[9px] opacity-70">
+                                    <div className="font-normal normal-case text-xs opacity-70">
                                         {selectedCurrency === 'CHF' ? '1.0 (CHF)' : `CHF pro 1 ${isGBX ? 'GBP' : selectedCurrency}`}
                                     </div>
                                 </div>

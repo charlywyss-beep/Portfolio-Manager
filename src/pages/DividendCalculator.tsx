@@ -548,7 +548,7 @@ const StockListItem = ({ stock, onClick, subtitle }: { stock: any; onClick: () =
         <div className="flex-1 min-w-0">
             <div className="font-semibold flex items-center gap-2 truncate">
                 <span className="truncate">{stock.name}</span>
-                {stock.type === 'etf' && <span className="shrink-0 text-[10px] bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 px-1.5 py-0.5 rounded">ETF</span>}
+                {stock.type === 'etf' && <span className="shrink-0 text-xs bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 px-1.5 py-0.5 rounded">ETF</span>}
             </div>
             <div className="text-xs text-muted-foreground flex items-center gap-2">
                 <span className="font-mono">{stock.symbol}</span>
@@ -2970,7 +2970,7 @@ export function DividendCalculator() {
                                                                         <>
                                                                             {categorizedSuggestions.owned.length > 0 && (
                                                                                 <div className="bg-muted/50">
-                                                                                    <div className="px-3 py-1.5 text-[10px] font-bold text-muted-foreground uppercase tracking-wider flex items-center justify-between">
+                                                                                    <div className="px-3 py-1.5 text-xs font-bold text-muted-foreground uppercase tracking-wider flex items-center justify-between">
                                                                                         <span>Deine Bestände</span>
                                                                                         <span className="bg-primary/10 text-primary px-1.5 py-0.5 rounded-full">{categorizedSuggestions.owned.length}</span>
                                                                                     </div>
@@ -2981,7 +2981,7 @@ export function DividendCalculator() {
                                                                             )}
                                                                             {categorizedSuggestions.watch.length > 0 && (
                                                                                 <div className="bg-muted/30">
-                                                                                    <div className="px-3 py-1.5 text-[10px] font-bold text-muted-foreground uppercase tracking-wider flex items-center justify-between border-t border-border/50">
+                                                                                    <div className="px-3 py-1.5 text-xs font-bold text-muted-foreground uppercase tracking-wider flex items-center justify-between border-t border-border/50">
                                                                                         <span>Watchlist</span>
                                                                                         <span className="bg-blue-500/10 text-blue-600 px-1.5 py-0.5 rounded-full">{categorizedSuggestions.watch.length}</span>
                                                                                     </div>
@@ -2992,7 +2992,7 @@ export function DividendCalculator() {
                                                                             )}
                                                                             {categorizedSuggestions.other.length > 0 && (
                                                                                 <div className="opacity-75">
-                                                                                    <div className="px-3 py-1.5 text-[10px] font-bold text-muted-foreground uppercase tracking-wider flex items-center justify-between border-t border-border/50">
+                                                                                    <div className="px-3 py-1.5 text-xs font-bold text-muted-foreground uppercase tracking-wider flex items-center justify-between border-t border-border/50">
                                                                                         <span>Andere / Frühere</span>
                                                                                     </div>
                                                                                     {categorizedSuggestions.other.map(stock => (
@@ -4446,11 +4446,11 @@ export function DividendCalculator() {
                                         </span>
                                     </div>
                                 ) : (
-                                    <div className="flex items-center justify-between gap-1.5 p-2 bg-muted/30 border border-slate-300 dark:border-slate-700/80 rounded-xl whitespace-nowrap overflow-x-auto">
+                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 p-2 bg-muted/30 border border-slate-300 dark:border-slate-700/80 rounded-xl">
                                         <div className="flex items-center gap-1.5 shrink-0">
                                             <span className="text-xs font-semibold text-foreground whitespace-nowrap">Ausschüttungs-Frequenz:</span>
                                         </div>
-                                        <div className="flex items-center gap-1 bg-muted p-0.5 rounded-lg border border-border/50 shrink-0">
+                                        <div className="grid grid-cols-4 sm:flex items-center gap-0.5 sm:gap-1 bg-muted p-0.5 rounded-lg border border-border/50 w-full sm:w-auto">
                                             {(['annually', 'semi-annually', 'quarterly', 'monthly'] as const).map((freq) => {
                                                 const labels: Record<string, string> = {
                                                     'annually': 'Jährlich',
@@ -4465,7 +4465,7 @@ export function DividendCalculator() {
                                                         type="button"
                                                         onClick={() => updateSimulatorState({ simFrequency: freq })}
                                                         className={cn(
-                                                            "px-2.5 py-1 text-xs rounded-md transition-all font-medium whitespace-nowrap",
+                                                            "px-1 sm:px-2.5 py-1 text-xs rounded-md transition-all font-medium whitespace-nowrap text-center",
                                                             isSelected
                                                                 ? "bg-primary text-primary-foreground shadow-xs font-bold"
                                                                 : "text-muted-foreground hover:text-foreground hover:bg-background/50"
@@ -5220,7 +5220,7 @@ export function DividendCalculator() {
                                         {/* Distribution Policy Toggle (Specific for ETFs) */}
                                         {((!selectedStockId || selectedStockId === 'new') && simulatorState.simType === 'etf') && (
                                             <div className="flex items-center justify-between gap-4 pt-1">
-                                                <label className="text-[10px] uppercase text-muted-foreground whitespace-nowrap">Ausschüttung</label>
+                                                <label className="text-xs uppercase text-muted-foreground whitespace-nowrap">Ausschüttung</label>
                                                 <div className="flex bg-background border border-input rounded-md p-0.5 gap-0.5">
                                                     <button
                                                         type="button"
@@ -5937,7 +5937,7 @@ export function DividendCalculator() {
                                         <div className="font-bold text-xs text-red-500 flex items-center gap-1.5">
                                             <span>🇨🇭</span> Schweiz: 0.075%
                                         </div>
-                                        <p className="text-[11px] text-muted-foreground leading-relaxed">
+                                        <p className="text-xs text-muted-foreground leading-relaxed">
                                             Gilt für Schweizer Titel mit <strong className="text-foreground">CH-ISIN</strong> (z. B. Nestlé, Novartis, Roche, Swisscom).
                                         </p>
                                     </div>
@@ -5945,7 +5945,7 @@ export function DividendCalculator() {
                                         <div className="font-bold text-xs text-blue-500 flex items-center gap-1.5">
                                             <span>🌍</span> Ausland: 0.15%
                                         </div>
-                                        <p className="text-[11px] text-muted-foreground leading-relaxed">
+                                        <p className="text-xs text-muted-foreground leading-relaxed">
                                             Gilt für <strong className="text-foreground">alle Auslandsmärkte</strong>! Z. B. <strong className="text-foreground">XETRA</strong> (ETFs wie Vanguard IE..., deutsche Aktien) & <strong className="text-foreground">USA</strong> (Apple, MSFT). USA verlangen beim Kauf keine eigene Stempelabgabe.
                                         </p>
                                     </div>
@@ -5953,7 +5953,7 @@ export function DividendCalculator() {
                                         <div className="font-bold text-xs text-indigo-500 flex items-center gap-1.5">
                                             <span>🇬🇧</span> UK + CH: 0.65%
                                         </div>
-                                        <p className="text-[11px] text-muted-foreground leading-relaxed">
+                                        <p className="text-xs text-muted-foreground leading-relaxed">
                                             Für echte UK-Aktien mit ISIN <strong className="text-foreground">GB…</strong> an der London Stock Exchange: 0.50 % UK Stamp Duty + 0.15 % CH = 0.65 %. Für irische oder EU-ETFs an der LSE mit ISIN <strong className="text-foreground">IE… / LU…</strong> gilt nur Ausland 0.15 %.
                                         </p>
                                     </div>
@@ -5975,7 +5975,7 @@ export function DividendCalculator() {
                                         <li><strong className="text-foreground">USA (NYSE / NASDAQ):</strong> Gebühren in <strong className="text-foreground">USD</strong> wählen (und Stempelsteuer auf <em>Ausland 0.15%</em> belassen).</li>
                                         <li><strong className="text-foreground">SIX Swiss Exchange:</strong> Gebühren in <strong className="text-foreground">CHF</strong> wählen.</li>
                                     </ul>
-                                    <p className="pt-1 text-[11px] italic">
+                                    <p className="pt-1 text-xs italic">
                                         ↳ Der Simulator rechnet alle Beträge automatisch zum aktuellen FX-Kurs inkl. Bankmarge in Schweizer Franken (CHF) um.
                                     </p>
                                 </div>
@@ -6020,7 +6020,7 @@ export function DividendCalculator() {
                                         </ul>
                                     </div>
 
-                                    <div className="p-2.5 rounded-lg bg-green-500/10 border border-green-500/20 text-[11px] text-muted-foreground">
+                                    <div className="p-2.5 rounded-lg bg-green-500/10 border border-green-500/20 text-xs text-muted-foreground">
                                         <span className="font-semibold text-green-500">✅ Dividenden-freundliche Alternativen:</span> <strong>Schweiz</strong> (100% Rückerstattung über Steuererklärung), <strong>USA</strong> (15% dank W-8BEN zu 100% über DA-1 anrechenbar) und <strong>Grossbritannien</strong> (0% Quellensteuer auf Dividenden!).
                                     </div>
                                 </div>
@@ -6035,16 +6035,16 @@ export function DividendCalculator() {
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                     <div className="p-3 rounded-xl border border-border/60 bg-muted/20">
                                         <div className="font-semibold text-xs text-foreground mb-1">Brutto-Rendite</div>
-                                        <p className="text-[11px] text-muted-foreground">
+                                        <p className="text-xs text-muted-foreground">
                                             Reine Dividendenrendite auf den reinen Aktienkurswert: <br />
-                                            <code className="text-foreground text-[10px]">Jährliche Dividende ÷ Kaufwert</code>
+                                            <code className="text-foreground text-xs">Jährliche Dividende ÷ Kaufwert</code>
                                         </p>
                                     </div>
                                     <div className="p-3 rounded-xl border border-primary/30 bg-primary/5">
                                         <div className="font-semibold text-xs text-primary mb-1">Netto-Rendite (1. Jahr)</div>
-                                        <p className="text-[11px] text-muted-foreground">
+                                        <p className="text-xs text-muted-foreground">
                                             Reale Dividendenrendite nach Abzug aller Kaufkosten (Courtage, Stempel, Börsenspesen, FX): <br />
-                                            <code className="text-foreground text-[10px]">Dividende ÷ (Kaufwert + Gesamtkosten)</code>
+                                            <code className="text-foreground text-xs">Dividende ÷ (Kaufwert + Gesamtkosten)</code>
                                         </p>
                                     </div>
                                 </div>
