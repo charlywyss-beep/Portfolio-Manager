@@ -2708,7 +2708,7 @@ export function DividendCalculator() {
                 <div className="border-b bg-card rounded-t-xl -mx-3 sm:-mx-4 md:-mx-6">
                     <div className="w-full pl-14 pr-4 py-4 md:px-6 md:pl-14 xl:pl-6 iphone-landscape-portfolio-header-content calculator-header-content">
                         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 lg:gap-3 iphone-landscape-portfolio-header-row">
-                            <div className="flex items-center gap-2.5 sm:gap-3 w-full lg:w-auto min-w-0 iphone-landscape-portfolio-title-group">
+                            <div className="flex items-center gap-2.5 sm:gap-3 w-full lg:w-auto min-w-0 md:min-h-[56px] iphone-landscape-portfolio-title-group">
                                 <LandscapeBackButton onClick={handleBack} />
                                 <div className="p-2.5 2xl:p-3 rounded-xl bg-gradient-to-br from-blue-500/20 to-indigo-500/20 text-blue-600 dark:text-blue-400 iphone-landscape-portfolio-icon shrink-0">
                                     <Coins className="size-6" />

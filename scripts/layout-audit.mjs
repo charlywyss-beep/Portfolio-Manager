@@ -422,6 +422,50 @@ async function auditPageLayout(page) {
       }
     }
 
+    // 3b. Fixed mobile/iPad hamburger button must never overlap visible logos, headings or buttons inside <main>
+    const hamburgerBtn = document.querySelector('.app-hamburger-btn');
+    if (hamburgerBtn && isVisible(hamburgerBtn) && mainEl) {
+      const hr = hamburgerBtn.getBoundingClientRect();
+      const targets = Array.from(
+        mainEl.querySelectorAll('button, a, h1, h2, img, .stock-detail-logo-wrap')
+      ).filter(isVisible);
+      const seenHamb = new Set();
+      for (const el of targets) {
+        const er = el.getBoundingClientRect();
+        const ox = Math.min(hr.right, er.right) - Math.max(hr.left, er.left);
+        const oy = Math.min(hr.bottom, er.bottom) - Math.max(hr.top, er.top);
+        if (ox > 3 && oy > 3) {
+          const key = describeEl(el);
+          if (!seenHamb.has(key)) {
+            seenHamb.add(key);
+            issues.push({
+              type: 'hamburger-overlap',
+              detail: `Hamburger-Button ueberlappt ${key} (${Math.round(ox)}x${Math.round(oy)}px)`,
+            });
+          }
+        }
+      }
+
+      // 3c. Hamburger button and Back button should match size and vertical alignment
+      const backBtn = Array.from(mainEl.querySelectorAll('button')).find((b) => {
+        if (!isVisible(b)) return false;
+        const label = (b.getAttribute('aria-label') || b.getAttribute('title') || '').toLowerCase();
+        return label.includes('zurück') || label.includes('zurueck');
+      });
+      if (backBtn) {
+        const br = backBtn.getBoundingClientRect();
+        const dy = Math.round(br.top - hr.top);
+        const dw = Math.round(br.width - hr.width);
+        const dh = Math.round(br.height - hr.height);
+        if (Math.abs(dy) > 3 || Math.abs(dw) > 2 || Math.abs(dh) > 2) {
+          issues.push({
+            type: 'hamburger-back-mismatch',
+            detail: `Hamburger (${Math.round(hr.width)}x${Math.round(hr.height)} y=${Math.round(hr.top)}) vs Zurueck (${Math.round(br.width)}x${Math.round(br.height)} y=${Math.round(br.top)}) -> dy=${dy}px, dw=${dw}px, dh=${dh}px`,
+          });
+        }
+      }
+    }
+
     // 4. Font size < 12px check (AGENTS.md Rule 4)
     const smallFontSamples = [];
     const seenSmall = new Set();

@@ -1572,16 +1572,16 @@ export function MarketOverviewPage() {
                 <div className="border-b bg-card rounded-t-xl">
                     <div className="w-full pl-14 pr-4 py-4 md:px-6 md:pl-14 xl:pl-6 iphone-landscape-portfolio-header-content">
                         <div className="flex items-center justify-between gap-3 iphone-landscape-portfolio-header-row">
-                            <div className="flex items-center gap-3 iphone-landscape-portfolio-title-group">
+                            <div className="flex items-center gap-3 min-w-0 iphone-landscape-portfolio-title-group">
                                 <LandscapeBackButton />
                                 <div className="p-3 rounded-xl bg-gradient-to-br from-blue-500/20 to-indigo-500/20 text-blue-600 dark:text-blue-400 shrink-0 iphone-landscape-portfolio-icon">
                                     <Globe className="size-6" />
                                 </div>
-                                <div>
+                                <div className="min-w-0">
                                     <h1 className="text-3xl font-bold tracking-tight text-foreground whitespace-nowrap iphone-landscape-portfolio-title">
                                         Marktübersicht
                                     </h1>
-                                    <p className="iphone-landscape-portfolio-subtitle text-muted-foreground hidden md:block">
+                                    <p className="iphone-landscape-portfolio-subtitle text-muted-foreground hidden md:block truncate">
                                         Rohstoffe, Währungen, Indizes &amp; Top-Märkte auf einen Blick
                                     </p>
                                 </div>

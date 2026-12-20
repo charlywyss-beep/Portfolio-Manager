@@ -2599,7 +2599,7 @@ export function PriceHistoryChart({
             </div>
             {positionMetrics.totalGain !== null && positionMetrics.totalGainPct !== null && (
                 <>
-                    <span className="hidden sm:inline-block h-5 w-px bg-foreground/30 shrink-0" />
+                    <span className="hidden lg:inline-block h-5 w-px bg-foreground/30 shrink-0" />
                     <div className="inline-flex items-center gap-1.5 sm:gap-2 whitespace-nowrap">
                         <span className={cn(
                             "font-sans font-bold",

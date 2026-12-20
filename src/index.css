@@ -153,7 +153,16 @@
   }
 
   .app-hamburger-btn {
-    top: calc(max(env(safe-area-inset-top, 0px), 2.35rem) + 0.85rem) !important;
+    top: calc(max(env(safe-area-inset-top, 0px), 2.35rem) + 1.5625rem) !important;
+    width: 38px !important;
+    height: 38px !important;
+    min-width: 38px !important;
+    min-height: 38px !important;
+    padding: 0 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    box-sizing: border-box !important;
     background: linear-gradient(135deg, rgba(59, 130, 246, 0.32), rgba(30, 58, 138, 0.55)) !important;
     border: 1.5px solid rgba(96, 165, 250, 0.7) !important;
     color: #ffffff !important;
@@ -180,6 +189,7 @@
   .market-overview-page {
     height: calc(100dvh - max(env(safe-area-inset-top, 0px), 2.35rem)) !important;
     max-height: calc(100dvh - max(env(safe-area-inset-top, 0px), 2.35rem)) !important;
+    padding-top: 0 !important;
     padding-bottom: 0 !important;
     display: flex !important;
     flex-direction: column !important;
@@ -188,8 +198,9 @@
 
   .market-overview-page .iphone-landscape-portfolio-header-wrap {
     flex-shrink: 0 !important;
+    margin-top: 0 !important;
     margin-bottom: 0 !important;
-    padding-top: 0.65rem !important;
+    padding-top: 0 !important;
     padding-bottom: 0.55rem !important;
   }
 
