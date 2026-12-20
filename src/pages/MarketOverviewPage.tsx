@@ -603,6 +603,41 @@ export function MarketOverviewPage() {
         } catch {}
         return 'default';
     });
+    const [sortMenuOpen, setSortMenuOpen] = useState(false);
+    const sortDropdownRef = useRef<HTMLDivElement | null>(null);
+
+    const sortOptions: { value: SortOption; label: string }[] = [
+        { value: 'default', label: 'Meine Anordnung' },
+        { value: 'name-asc', label: 'Geöffnete zuerst · A → Z' },
+        { value: 'name-desc', label: 'Name · Z → A' },
+        { value: 'gain-desc', label: 'Höchster Gewinn %' },
+        { value: 'gain-asc', label: 'Grösster Verlust %' },
+        { value: 'type-stocks', label: 'Aktien zuerst' },
+        { value: 'type-etfs', label: 'ETFs zuerst' },
+        { value: 'value-desc', label: 'Höchster Depotwert' },
+    ];
+
+    useEffect(() => {
+        if (!sortMenuOpen) return;
+        const handlePointerDown = (event: MouseEvent | TouchEvent) => {
+            if (sortDropdownRef.current && !sortDropdownRef.current.contains(event.target as Node)) {
+                setSortMenuOpen(false);
+            }
+        };
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') {
+                setSortMenuOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handlePointerDown);
+        document.addEventListener('touchstart', handlePointerDown);
+        document.addEventListener('keydown', handleKeyDown);
+        return () => {
+            document.removeEventListener('mousedown', handlePointerDown);
+            document.removeEventListener('touchstart', handlePointerDown);
+            document.removeEventListener('keydown', handleKeyDown);
+        };
+    }, [sortMenuOpen]);
 
     // Drag and Drop & Click-to-Move state
     const [draggedId, setDraggedId] = useState<string | null>(null);
@@ -1589,32 +1624,61 @@ export function MarketOverviewPage() {
 
                             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 iphone-landscape-portfolio-actions">
                                 {/* Sort Dropdown */}
-                                <div className="relative">
-                                    <select
-                                        value={sortBy}
-                                        onChange={(e) => {
-                                            const val = e.target.value as SortOption;
-                                            setSortBy(val);
-                                            try { localStorage.setItem('portfolio_market_overview_sort', val); } catch {}
-                                        }}
-                                        className={cn(
-                                            "appearance-none flex items-center pl-7 pr-6 py-2 rounded-xl text-xs font-bold transition-all shadow-xs border cursor-pointer focus:outline-none focus:ring-1 focus:ring-primary max-w-[130px] sm:max-w-[165px] md:max-w-[195px] lg:max-w-none truncate",
-                                            sortBy !== 'default'
-                                                ? "bg-primary/10 text-primary border-primary/30"
-                                                : "bg-card hover:bg-muted text-foreground border-border"
-                                        )}
+                                <div className="relative shrink-0" ref={sortDropdownRef}>
+                                    <button
+                                        type="button"
+                                        onClick={() => setSortMenuOpen(prev => !prev)}
+                                        aria-haspopup="listbox"
+                                        aria-expanded={sortMenuOpen}
+                                        className="h-9 inline-flex items-center justify-center gap-1.5 px-3 py-0 leading-normal rounded-xl text-xs font-bold bg-blue-600/40 hover:bg-blue-600/60 text-white border border-blue-400/50 transition-colors shadow-sm cursor-pointer focus:outline-none max-w-[175px] sm:max-w-[215px] lg:max-w-none shrink-0"
                                         title="Kacheln sortieren · A - Z, Gewinn, Typ"
                                     >
-                                        <option value="default">Reihenfolge: Meine Anordnung</option>
-                                        <option value="name-asc">Sortierung: Geöffnete zuerst · A → Z</option>
-                                        <option value="name-desc">Sortierung: Name · Z → A</option>
-                                        <option value="gain-desc">Sortierung: Höchster Gewinn %</option>
-                                        <option value="gain-asc">Sortierung: Grösster Verlust %</option>
-                                        <option value="type-stocks">Sortierung: Aktien zuerst</option>
-                                        <option value="type-etfs">Sortierung: ETFs zuerst</option>
-                                        <option value="value-desc">Sortierung: Höchster Depotwert</option>
-                                    </select>
-                                    <ArrowUpDown className="size-3.5 absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+                                        <ArrowUpDown className="size-3.5 shrink-0 text-white" />
+                                        <span className="truncate text-center">
+                                            {sortOptions.find(opt => opt.value === sortBy)?.label || 'Meine Anordnung'}
+                                        </span>
+                                    </button>
+
+                                    {sortMenuOpen && (
+                                        <div
+                                            role="listbox"
+                                            className="absolute left-0 sm:left-auto sm:right-0 top-full mt-1.5 z-[80] min-w-[215px] py-1 rounded-xl border border-slate-300 dark:border-slate-600 bg-card dark:bg-slate-900 shadow-xl"
+                                        >
+                                            {sortOptions.map(opt => {
+                                                const isActive = sortBy === opt.value;
+                                                return (
+                                                    <div
+                                                        key={opt.value}
+                                                        role="option"
+                                                        aria-selected={isActive}
+                                                        tabIndex={0}
+                                                        onClick={() => {
+                                                            setSortBy(opt.value);
+                                                            try { localStorage.setItem('portfolio_market_overview_sort', opt.value); } catch {}
+                                                            setSortMenuOpen(false);
+                                                        }}
+                                                        onKeyDown={(e) => {
+                                                            if (e.key === 'Enter' || e.key === ' ') {
+                                                                e.preventDefault();
+                                                                setSortBy(opt.value);
+                                                                try { localStorage.setItem('portfolio_market_overview_sort', opt.value); } catch {}
+                                                                setSortMenuOpen(false);
+                                                            }
+                                                        }}
+                                                        className={cn(
+                                                            "w-full flex items-center justify-between gap-2 px-3 py-2 text-xs cursor-pointer transition-colors whitespace-nowrap select-none",
+                                                            isActive
+                                                                ? "bg-blue-600/20 dark:bg-blue-600/40 text-blue-700 dark:text-white font-bold"
+                                                                : "text-foreground hover:bg-muted dark:hover:bg-slate-800 font-semibold"
+                                                        )}
+                                                    >
+                                                        <span>{opt.label}</span>
+                                                        {isActive && <Check className="size-3.5 shrink-0 text-blue-600 dark:text-white" />}
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
                                 </div>
 
                                 {/* Refresh Button */}
@@ -1629,7 +1693,7 @@ export function MarketOverviewPage() {
                                         }
                                     }}
                                     disabled={loading}
-                                    className="flex items-center gap-1.5 px-2.5 lg:px-3 py-2 rounded-xl bg-card hover:bg-muted border border-border text-xs font-semibold text-foreground transition-all shadow-xs shrink-0 cursor-pointer"
+                                    className="h-9 inline-flex items-center justify-center gap-1.5 px-2.5 lg:px-3 py-0 leading-normal rounded-xl bg-card dark:bg-slate-900 hover:bg-muted dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-600 hover:border-slate-400 dark:hover:border-slate-500 text-xs font-semibold text-foreground transition-all shadow-xs shrink-0 cursor-pointer"
                                     title="Kurse und Ampel jetzt aktualisieren"
                                 >
                                     <RefreshCw className={cn("size-3.5 shrink-0", loading && "animate-spin text-primary")} />
@@ -1640,10 +1704,10 @@ export function MarketOverviewPage() {
                                 <button
                                     onClick={() => setIsEditMode(!isEditMode)}
                                     className={cn(
-                                        "flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all shadow-xs border shrink-0",
+                                        "h-9 inline-flex items-center justify-center gap-1.5 px-3 py-0 leading-normal rounded-xl text-xs font-bold transition-all shadow-xs border shrink-0 cursor-pointer",
                                         isEditMode
                                             ? "bg-primary text-primary-foreground border-primary"
-                                            : "bg-card hover:bg-muted text-foreground border-border"
+                                            : "bg-card dark:bg-slate-900 hover:bg-muted dark:hover:bg-slate-800 text-foreground border-slate-300 dark:border-slate-600 hover:border-slate-400 dark:hover:border-slate-500"
                                     )}
                                 >
                                     {isEditMode ? (

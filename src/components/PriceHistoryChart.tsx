@@ -3694,13 +3694,11 @@ export function PriceHistoryChart({
                                         name: compareTarget.name,
                                         currency: compareCurrency || compareTarget.currency || 'USD',
                                     })}
-                                    className="inline-flex items-center gap-1.5 font-bold text-sky-600 dark:text-sky-300 hover:text-sky-500 dark:hover:text-sky-200 hover:underline underline-offset-2 transition-colors cursor-pointer group min-w-0"
+                                    className="inline-flex items-center gap-1.5 font-bold text-sky-600 dark:text-sky-300 hover:text-sky-500 dark:hover:text-sky-200 hover:underline underline-offset-2 transition-colors cursor-pointer min-w-0"
                                     title={`${compareTarget.name} · ${compareTarget.symbol} direkt im Chart öffnen`}
                                 >
                                     <span className="size-2.5 rounded-full bg-sky-400 shrink-0" />
                                     <span className="truncate max-w-[135px] md:max-w-[230px] 2xl:max-w-[320px] leading-normal">{compareTarget.name}</span>
-                                    <span className="hidden 2xl:inline text-xs font-mono text-muted-foreground shrink-0">{compareTarget.symbol}</span>
-                                    <ArrowUpRight className="size-3.5 shrink-0 opacity-75 group-hover:opacity-100 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
                                 </button>
                             ) : (
                                 <>
