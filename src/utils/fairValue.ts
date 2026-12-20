@@ -141,6 +141,11 @@ export const ETF_PRESETS: Record<string, EtfPreset> = {
     'LDGA.SW': { distribution: 'accumulating', eps: 0.75, baseCurrency: 'USD', quoteCurrency: 'USD', asOf: ETF_PRESET_DEFAULT_AS_OF, growthA: 8.0, growthB: 8.5, peA: 14.5, peB: 16.0, pe5A: 15.5, pe5B: 17.0, label: 'Global Quality Div Index-EPS' },
     'LDGL.SW': { distribution: 'accumulating', eps: 0.75, baseCurrency: 'USD', quoteCurrency: 'USD', asOf: ETF_PRESET_DEFAULT_AS_OF, growthA: 8.0, growthB: 8.5, peA: 14.5, peB: 16.0, pe5A: 15.5, pe5B: 17.0, label: 'Global Quality Div Index-EPS' },
 
+    // L&G Europe ex-UK Quality Dividends Equal Weight (Distributing) - Fondsbasis EUR (IE00BMYDM919)
+    'LGGE.DE': { distribution: 'distributing', eps: 1.21, baseCurrency: 'EUR', quoteCurrency: 'EUR', asOf: ETF_PRESET_DEFAULT_AS_OF, growthA: 4.5, growthB: 5.0, peA: 13.5, peB: 14.5, pe5A: 14.5, pe5B: 15.5, fallbackDiv: 3.5, label: 'Europe ex-UK Quality Div EPS' },
+    'LDEG.SW': { distribution: 'distributing', eps: 1.21, baseCurrency: 'EUR', quoteCurrency: 'CHF', asOf: ETF_PRESET_DEFAULT_AS_OF, growthA: 4.5, growthB: 5.0, peA: 13.5, peB: 14.5, pe5A: 14.5, pe5B: 15.5, fallbackDiv: 3.5, label: 'Europe ex-UK Quality Div EPS' },
+    'LDEG.L':  { distribution: 'distributing', eps: 1.21, baseCurrency: 'EUR', quoteCurrency: 'GBP', asOf: ETF_PRESET_DEFAULT_AS_OF, growthA: 4.5, growthB: 5.0, peA: 13.5, peB: 14.5, pe5A: 14.5, pe5B: 15.5, fallbackDiv: 3.5, label: 'Europe ex-UK Quality Div EPS' },
+
     // HSBC MSCI World (Distributing) - Index in USD
     'HMWO.SW': { distribution: 'distributing', eps: 1.80, baseCurrency: 'USD', quoteCurrency: 'CHF', asOf: ETF_PRESET_DEFAULT_AS_OF, growthA: 6.5, growthB: 7.0, peA: 18.0, peB: 19.5, pe5A: 19.0, pe5B: 20.5, fallbackDiv: 1.5, label: 'MSCI World Index-EPS' },
     'HMWO.L':  { distribution: 'distributing', eps: 1.80, baseCurrency: 'USD', quoteCurrency: 'USD', asOf: ETF_PRESET_DEFAULT_AS_OF, growthA: 6.5, growthB: 7.0, peA: 18.0, peB: 19.5, pe5A: 19.0, pe5B: 20.5, fallbackDiv: 1.5, label: 'MSCI World Index-EPS' },
@@ -424,7 +429,9 @@ export function computeSmartAutoParams(
             ? (isQualityMode ? etfPreset.pe5B : etfPreset.pe5A)
             : parseFloat((etfPe10 + 1.0).toFixed(1));
 
-        const etfMos = isQualityMode ? 10 : 15;
+        // Breit gestreute ETFs brauchen keinen Einzelaktien-Abschlag von 15 %:
+        // Qualität B = 5 % (praxisnaher Korrektur-Einstieg), Sicherheit A = 7.5 % (solider ETF-Puffer, passend zu Fibo 78.6 %)
+        const etfMos = isQualityMode ? 5 : 7.5;
         const etfGrowthLabel = etfDistribution === 'accumulating'
             ? 'Total Return inkl. Wiederanlage'
             : (resolvedDiv >= 7.0 ? 'Option-Income Kurswachstum' : 'Kurswachstum ohne Dividende');
@@ -730,8 +737,8 @@ export function computeSmartAutoParams(
             ? (isSwissBlueChip || isWideMoat ? 15 : preset.mos)
             : (preset.mos <= 15 ? 15 : Math.max(20, preset.mos));
     } else if (isEtf) {
-        // Breit diversifizierte ETFs: 10% in Qualität B (praxisnaher Korrektur-Einstieg), 15% in Sicherheit A (strikter Puffer)
-        autoMos = isQualityMode ? 10 : 15;
+        // Breit diversifizierte ETFs: 5 % in Qualität B (praxisnaher Korrektur-Einstieg), 7.5 % in Sicherheit A
+        autoMos = isQualityMode ? 5 : 7.5;
     } else if (isQualityMode && (isSwissBlueChip || isWideMoat || isDefensiveSector)) {
         // In Quality Mode: Top-tier Swiss bluechips, Wide Moats and defensive leaders have 15% Margin of Safety!
         autoMos = 15;
@@ -767,7 +774,7 @@ export function computeSmartAutoParams(
     };
 }
 
-export function applyRiskModeParams<T extends { growthRate: number; pe: number; pe5?: number; pe10?: number; mos: number }>(base: T) {
+export function applyRiskModeParams<T extends { growthRate: number; pe: number; pe5?: number; pe10?: number; mos: number; isEtf?: boolean }>(base: T) {
     const rawGrowth = parseFloat((base.growthRate * 0.75).toFixed(1));
     const growthRate = base.growthRate <= 3 ? Math.max(0, rawGrowth) : Math.max(3, rawGrowth);
     const scalePe = (v: number) => {
@@ -777,7 +784,9 @@ export function applyRiskModeParams<T extends { growthRate: number; pe: number; 
     const pe = scalePe(base.pe);
     const pe5 = base.pe5 !== undefined ? scalePe(base.pe5) : pe;
     const pe10 = base.pe10 !== undefined ? scalePe(base.pe10) : pe;
-    const mos = Math.max(25, Math.min(50, base.mos + 10));
+    const mos = base.isEtf
+        ? Math.max(15, Math.min(35, parseFloat((base.mos + 7.5).toFixed(1))))
+        : Math.max(25, Math.min(50, base.mos + 10));
     return {
         ...base,
         growthRate,

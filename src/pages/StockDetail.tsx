@@ -1550,7 +1550,13 @@ export function StockDetail() {
                                             (timeRange === 'BUY' && position?.buyPriceAvg && position.buyPriceAvg > 0) ||
                                             (chartData && chartData.length > 0 && referencePrice && referencePrice > 0);
 
-                            const diffPerShare = (hasPerf && referencePrice) ? (stock.currentPrice - referencePrice) : 0;
+                            // Für Mehrtages-Zeiträume (1W..10J) exakt denselben Endkurs wie im Chart verwenden,
+                            // damit Header-Performance, Chart-Performance und Vergleichs-Legende immer 100 % übereinstimmen.
+                            const effectiveEndPrice = (timeRange !== '1D' && timeRange !== 'BUY' && chartData && chartData.length > 0)
+                                ? chartData[chartData.length - 1].value
+                                : stock.currentPrice;
+
+                            const diffPerShare = (hasPerf && referencePrice) ? (effectiveEndPrice - referencePrice) : 0;
                             const percentChange = (hasPerf && referencePrice && referencePrice > 0) ? (diffPerShare / referencePrice) * 100 : 0;
 
                             const isBuyView = timeRange === 'BUY' && position && position.shares > 0;

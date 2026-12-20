@@ -542,6 +542,10 @@ export function PriceHistoryChart({
     const [compareHistory, setCompareHistory] = useState<ChartDataPoint[] | null>(null);
     const [compareCurrency, setCompareCurrency] = useState<string>(() => initialCompareTarget?.currency || 'USD');
     const [compareTimeMode, setCompareTimeMode] = useState<'sync' | 'pre10_1530' | 'us1530' | 'session'>('sync');
+    const [normalizeCompareToCHF, setNormalizeCompareToCHF] = useState<boolean>(true);
+    const [primaryFxHistory, setPrimaryFxHistory] = useState<ChartDataPoint[] | null>(null);
+    const [compareFxHistory, setCompareFxHistory] = useState<ChartDataPoint[] | null>(null);
+    const [isCompareFxLoading, setIsCompareFxLoading] = useState<boolean>(false);
     const [isCompareLoading, setIsCompareLoading] = useState(false);
     const [compareError, setCompareError] = useState<string | null>(null);
     const [showComparePicker, setShowComparePicker] = useState(false);
@@ -1009,8 +1013,8 @@ export function PriceHistoryChart({
     }
 
     let endPrice = data[data.length - 1]?.value || 0;
-    // For 1D, force endPrice to be currentPrice to match the List/Quote (avoid chart data lag)
-    if (selectedRange === '1D' && effectiveCurrentPrice > 0) {
+    // For 1D and BUY, force endPrice to be currentPrice to match Header / Positionen (avoid chart data lag)
+    if ((selectedRange === '1D' || selectedRange === 'BUY') && effectiveCurrentPrice > 0) {
         endPrice = effectiveCurrentPrice;
     }
 
@@ -1624,6 +1628,56 @@ export function PriceHistoryChart({
         };
     }, [compareTarget, compareFetchRange, selectedRange, showPrePost]);
 
+    const normCurrencyCode = (c?: string | null): string => {
+        const raw = String(c || '').trim();
+        if (!raw) return '';
+        if (raw === 'GBp' || raw === 'GBX') return 'GBP';
+        if (raw === 'ILA') return 'ILS';
+        return raw.toUpperCase();
+    };
+    const primaryCurNorm = normCurrencyCode(currency);
+    const compareCurNorm = normCurrencyCode(compareCurrency || compareTarget?.currency);
+    const hasDifferentCompareCurrencies = Boolean(
+        compareTarget && primaryCurNorm && compareCurNorm && primaryCurNorm !== compareCurNorm
+    );
+
+    // Fetch historical FX rates to CHF whenever comparing two assets in different currencies
+    useEffect(() => {
+        if (!compareTarget || !hasDifferentCompareCurrencies || !normalizeCompareToCHF) {
+            setPrimaryFxHistory(null);
+            setCompareFxHistory(null);
+            setIsCompareFxLoading(false);
+            return;
+        }
+
+        let cancelled = false;
+        setIsCompareFxLoading(true);
+
+        const fetchFxPair = (cur: string): Promise<ChartDataPoint[] | null> => {
+            if (!cur || cur === 'CHF') return Promise.resolve(null);
+            return fetchStockHistory(`${cur}CHF=X`, compareFetchRange)
+                .then((res) => (res.data && res.data.length > 0 ? res.data : null))
+                .catch(() => null);
+        };
+
+        Promise.all([
+            fetchFxPair(primaryCurNorm),
+            fetchFxPair(compareCurNorm),
+        ])
+            .then(([pFx, cFx]) => {
+                if (cancelled) return;
+                setPrimaryFxHistory(pFx);
+                setCompareFxHistory(cFx);
+            })
+            .finally(() => {
+                if (!cancelled) setIsCompareFxLoading(false);
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [compareTarget, hasDifferentCompareCurrencies, normalizeCompareToCHF, primaryCurNorm, compareCurNorm, compareFetchRange]);
+
     // Align comparison series with primary series and normalize both to 0.00% at visible chart start
     const compareOverlay = useMemo(() => {
         const buildInactive = () => ({
@@ -1650,6 +1704,9 @@ export function PriceHistoryChart({
                 hasPre10_1530Overlap: boolean;
                 hasUs1530Overlap: boolean;
                 activeTimeMode: 'sync' | 'pre10_1530' | 'us1530' | 'session';
+                isFxNormalized: boolean;
+                primaryFxShiftPct: number | null;
+                compareFxShiftPct: number | null;
             },
         });
 
@@ -1826,18 +1883,98 @@ export function PriceHistoryChart({
             }
         }
 
-        const compareBase = matchedRaw.find((v): v is number => v !== null && v > 0) ?? 0;
+        const compareBaseRaw = matchedRaw.find((v): v is number => v !== null && v > 0) ?? 0;
         const validMatches = matchedRaw.filter(v => v !== null).length;
 
-        if (compareBase <= 0 || validMatches < 2) {
+        if (compareBaseRaw <= 0 || validMatches < 2) {
             return buildInactive();
         }
+
+        // Build historical FX lookup (currency -> CHF) when comparing assets in different currencies
+        const buildFxLookup = (fxPoints: ChartDataPoint[] | null) => {
+            if (!fxPoints || fxPoints.length === 0) return null;
+            const sorted = fxPoints
+                .map((pt) => {
+                    const ms = new Date(pt.date).getTime();
+                    return {
+                        ms,
+                        dayKey: !isNaN(ms) ? new Date(ms).toISOString().slice(0, 10) : '',
+                        value: pt.value,
+                    };
+                })
+                .filter((pt) => !isNaN(pt.ms) && Number.isFinite(pt.value) && pt.value > 0)
+                .sort((a, b) => a.ms - b.ms);
+            if (sorted.length === 0) return null;
+
+            return (ms: number, dayKey: string): number => {
+                if (isIntraday) {
+                    let lo = 0;
+                    let hi = sorted.length - 1;
+                    while (lo < hi) {
+                        const mid = (lo + hi + 1) >> 1;
+                        if (sorted[mid].ms <= ms) lo = mid;
+                        else hi = mid - 1;
+                    }
+                    return sorted[lo].value;
+                }
+                let lo = 0;
+                let hi = sorted.length - 1;
+                while (lo < hi) {
+                    const mid = (lo + hi + 1) >> 1;
+                    if (sorted[mid].dayKey <= dayKey) lo = mid;
+                    else hi = mid - 1;
+                }
+                return sorted[lo].value;
+            };
+        };
+
+        const needPrimaryFx = primaryCurNorm !== '' && primaryCurNorm !== 'CHF';
+        const needCompareFx = compareCurNorm !== '' && compareCurNorm !== 'CHF';
+        const primaryFxLookup = (hasDifferentCompareCurrencies && normalizeCompareToCHF && needPrimaryFx)
+            ? buildFxLookup(primaryFxHistory)
+            : null;
+        const compareFxLookup = (hasDifferentCompareCurrencies && normalizeCompareToCHF && needCompareFx)
+            ? buildFxLookup(compareFxHistory)
+            : null;
+        const isFxNormalized = Boolean(
+            hasDifferentCompareCurrencies &&
+            normalizeCompareToCHF &&
+            (!needPrimaryFx || primaryFxLookup !== null) &&
+            (!needCompareFx || compareFxLookup !== null)
+        );
+
+        const getPrimaryFx = (dateStr: string): number => {
+            if (!isFxNormalized || !primaryFxLookup) return 1;
+            const ms = new Date(dateStr).getTime();
+            if (isNaN(ms)) return 1;
+            return primaryFxLookup(ms, new Date(ms).toISOString().slice(0, 10));
+        };
+        const getCompareFx = (dateStr: string | null | undefined, fallbackDateStr: string): number => {
+            if (!isFxNormalized || !compareFxLookup) return 1;
+            const src = dateStr || fallbackDateStr;
+            const ms = new Date(src).getTime();
+            if (isNaN(ms)) return 1;
+            return compareFxLookup(ms, new Date(ms).toISOString().slice(0, 10));
+        };
+
+        const firstPrimaryValid = workingPrimary.find(p => Number.isFinite(p.value) && p.value > 0);
+        const primaryStartFx = firstPrimaryValid ? getPrimaryFx(firstPrimaryValid.date) : 1;
+        const primaryBaseEff = primaryBase * primaryStartFx;
+
+        const firstCompareIdx = matchedRaw.findIndex((v) => v !== null && v > 0);
+        const compareStartFx = firstCompareIdx >= 0
+            ? getCompareFx(matchedDate[firstCompareIdx], workingPrimary[firstCompareIdx].date)
+            : 1;
+        const compareBaseEff = compareBaseRaw * compareStartFx;
+
+        let primaryEndFx = primaryStartFx;
+        let compareEndFx = compareStartFx;
 
         let minPct = 0;
         let maxPct = 0;
         let lastComparePoint: { date: string; comparePlotValue: number } | null = null;
         let compareLastPct = 0;
-        let compareLastRaw = compareBase;
+        let compareLastRaw = compareBaseRaw;
 
         const chartData: Array<
             (typeof displayData)[number] & {
@@ -1848,9 +1985,16 @@ export function PriceHistoryChart({
                 compareDate?: string | null;
             }
         > = workingPrimary.map((p, idx) => {
-            const plotValue = ((p.value - primaryBase) / primaryBase) * 100;
+            const pFx = getPrimaryFx(p.date);
+            primaryEndFx = pFx;
+            const plotValue = (((p.value * pFx) - primaryBaseEff) / primaryBaseEff) * 100;
             const rawCmp = matchedRaw[idx];
-            const comparePlotValue = rawCmp !== null ? ((rawCmp - compareBase) / compareBase) * 100 : null;
+            let comparePlotValue: number | null = null;
+            if (rawCmp !== null) {
+                const cFx = getCompareFx(matchedDate[idx], p.date);
+                compareEndFx = cFx;
+                comparePlotValue = (((rawCmp * cFx) - compareBaseEff) / compareBaseEff) * 100;
+            }
 
             if (Number.isFinite(plotValue)) {
                 minPct = Math.min(minPct, plotValue);
@@ -1893,7 +2037,9 @@ export function PriceHistoryChart({
             if (tailPoints.length >= 2) {
                 primaryCloseDate = lastPrimaryItem.date;
                 for (const tp of tailPoints) {
-                    const comparePlotValue = ((tp.value - compareBase) / compareBase) * 100;
+                    const tpFx = getCompareFx(tp.date, tp.date);
+                    compareEndFx = tpFx;
+                    const comparePlotValue = (((tp.value * tpFx) - compareBaseEff) / compareBaseEff) * 100;
                     if (Number.isFinite(comparePlotValue)) {
                         minPct = Math.min(minPct, comparePlotValue);
                         maxPct = Math.max(maxPct, comparePlotValue);
@@ -1984,9 +2130,12 @@ export function PriceHistoryChart({
                 hasPre10_1530Overlap,
                 hasUs1530Overlap,
                 activeTimeMode: effectiveMode,
+                isFxNormalized,
+                primaryFxShiftPct: isFxNormalized && needPrimaryFx && primaryStartFx > 0 ? ((primaryEndFx / primaryStartFx) - 1) * 100 : null,
+                compareFxShiftPct: isFxNormalized && needCompareFx && compareStartFx > 0 ? ((compareEndFx / compareStartFx) - 1) * 100 : null,
             },
         };
-    }, [compareTarget, compareHistory, displayData, selectedRange, yAxisInfo, compareTimeMode]);
+    }, [compareTarget, compareHistory, displayData, selectedRange, yAxisInfo, compareTimeMode, hasDifferentCompareCurrencies, normalizeCompareToCHF, primaryCurNorm, compareCurNorm, primaryFxHistory, compareFxHistory]);
 
     const isCompareActive = compareOverlay.isActive;
     const chartDisplayData = compareOverlay.chartData;
@@ -3523,20 +3672,20 @@ export function PriceHistoryChart({
                                 {selectedRange === '1D' ? 'Seit Eröffnung' : 'Seit Start'}
                             </span>
                         )}
-                        <div className="inline-flex items-center gap-1.5 font-bold text-foreground">
+                        <div className="inline-flex items-center gap-1.5 font-bold text-foreground min-w-0">
                             <span className={cn("size-2.5 rounded-full shrink-0", isPositive ? "bg-green-500" : "bg-red-500")} />
-                            <span className="truncate max-w-[130px] md:max-w-none md:overflow-visible md:whitespace-nowrap leading-normal">{stockName || stockSymbol || 'Aktueller Titel'}</span>
+                            <span className="truncate max-w-[130px] md:max-w-[230px] 2xl:max-w-[340px] leading-normal">{stockName || stockSymbol || 'Aktueller Titel'}</span>
                             {isCompareActive && compareOverlay.summary && (
                                 <span className={cn(
-                                    "tabular-nums font-extrabold",
+                                    "tabular-nums font-extrabold whitespace-nowrap",
                                     compareOverlay.summary.primaryLastPct >= 0 ? "text-green-600 dark:text-green-400" : "text-rose-500"
                                 )}>
-                                    {compareOverlay.summary.primaryLastPct >= 0 ? '+' : ''}{compareOverlay.summary.primaryLastPct.toFixed(2)}%
+                                    {compareOverlay.summary.primaryLastPct >= 0 ? '+' : ''}{compareOverlay.summary.primaryLastPct.toFixed(2)} %
                                 </span>
                             )}
                         </div>
                         <span className="text-muted-foreground font-semibold">vs.</span>
-                        <div className="inline-flex items-center gap-1.5 font-bold text-sky-600 dark:text-sky-300">
+                        <div className="inline-flex items-center gap-1.5 font-bold text-sky-600 dark:text-sky-300 min-w-0">
                             {onOpenCompareSymbol ? (
                                 <button
                                     type="button"
@@ -3545,19 +3694,19 @@ export function PriceHistoryChart({
                                         name: compareTarget.name,
                                         currency: compareCurrency || compareTarget.currency || 'USD',
                                     })}
-                                    className="inline-flex items-center gap-1 font-bold text-sky-600 dark:text-sky-300 hover:text-sky-500 dark:hover:text-sky-200 hover:underline underline-offset-2 transition-colors cursor-pointer group"
-                                    title={`${compareTarget.name} (${compareTarget.symbol}) direkt im Chart öffnen`}
+                                    className="inline-flex items-center gap-1.5 font-bold text-sky-600 dark:text-sky-300 hover:text-sky-500 dark:hover:text-sky-200 hover:underline underline-offset-2 transition-colors cursor-pointer group min-w-0"
+                                    title={`${compareTarget.name} · ${compareTarget.symbol} direkt im Chart öffnen`}
                                 >
                                     <span className="size-2.5 rounded-full bg-sky-400 shrink-0" />
-                                    <span className="truncate max-w-[135px] md:max-w-none md:overflow-visible md:whitespace-nowrap leading-normal">{compareTarget.name}</span>
-                                    <span className="hidden 2xl:inline text-xs font-mono text-muted-foreground">{compareTarget.symbol}</span>
+                                    <span className="truncate max-w-[135px] md:max-w-[230px] 2xl:max-w-[320px] leading-normal">{compareTarget.name}</span>
+                                    <span className="hidden 2xl:inline text-xs font-mono text-muted-foreground shrink-0">{compareTarget.symbol}</span>
                                     <ArrowUpRight className="size-3.5 shrink-0 opacity-75 group-hover:opacity-100 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
                                 </button>
                             ) : (
                                 <>
                                     <span className="size-2.5 rounded-full bg-sky-400 shrink-0" />
-                                    <span className="truncate max-w-[135px] md:max-w-none md:overflow-visible md:whitespace-nowrap leading-normal">{compareTarget.name}</span>
-                                    <span className="hidden 2xl:inline text-xs font-mono text-muted-foreground">{compareTarget.symbol}</span>
+                                    <span className="truncate max-w-[135px] md:max-w-[230px] 2xl:max-w-[320px] leading-normal">{compareTarget.name}</span>
+                                    <span className="hidden 2xl:inline text-xs font-mono text-muted-foreground shrink-0">{compareTarget.symbol}</span>
                                 </>
                             )}
                             {isCompareLoading ? (
@@ -3568,19 +3717,19 @@ export function PriceHistoryChart({
                             ) : compareError ? (
                                 <span className="text-rose-500 font-semibold">{compareError}</span>
                             ) : isCompareActive && compareOverlay.summary ? (
-                                <span className="tabular-nums font-extrabold text-sky-600 dark:text-sky-300">
-                                    {compareOverlay.summary.compareLastPct >= 0 ? '+' : ''}{compareOverlay.summary.compareLastPct.toFixed(2)}%
+                                <span className="tabular-nums font-extrabold text-sky-600 dark:text-sky-300 whitespace-nowrap">
+                                    {compareOverlay.summary.compareLastPct >= 0 ? '+' : ''}{compareOverlay.summary.compareLastPct.toFixed(2)} %
                                 </span>
                             ) : null}
                         </div>
                         {isCompareActive && compareOverlay.summary && (
                             <span
                                 className="h-7 inline-flex items-center justify-center gap-1 px-2 py-0 rounded-md border border-slate-400/35 bg-slate-500/15 text-foreground dark:text-slate-100 font-bold tabular-nums leading-none whitespace-nowrap"
-                                title={`Abstand (${stockSymbol || stockName || 'Hauptkurve'} − ${compareTarget.name}): ${compareOverlay.summary.spreadPct >= 0 ? '+' : ''}${compareOverlay.summary.spreadPct.toFixed(2)}% · ${stockSymbol || stockName || 'Hauptkurve'} liegt ${Math.abs(compareOverlay.summary.spreadPct).toFixed(2)}% ${compareOverlay.summary.spreadPct >= 0 ? 'vor' : 'hinter'} ${compareTarget.name}`}
+                                title={`Abstand · ${stockSymbol || stockName || 'Hauptkurve'} minus ${compareTarget.name}: ${compareOverlay.summary.spreadPct >= 0 ? '+' : ''}${compareOverlay.summary.spreadPct.toFixed(2)} %`}
                             >
                                 <span className="hidden sm:inline text-muted-foreground font-semibold">Abstand</span>
                                 <span className="sm:hidden text-muted-foreground font-semibold">Diff</span>
-                                <span>{compareOverlay.summary.spreadPct >= 0 ? '+' : ''}{compareOverlay.summary.spreadPct.toFixed(2)}%</span>
+                                <span>{compareOverlay.summary.spreadPct >= 0 ? '+' : ''}{compareOverlay.summary.spreadPct.toFixed(2)} %</span>
                             </span>
                         )}
                     </div>
@@ -3658,9 +3807,46 @@ export function PriceHistoryChart({
                                 </button>
                             </div>
                         )}
-                        {selectedRange !== '1D' && isCompareActive && compareOverlay.summary && (
-                            <span className="text-xs text-muted-foreground hidden md:inline">
-                                Normiert ab Start 0%
+                        {hasDifferentCompareCurrencies && isCompareActive && compareOverlay.summary && (
+                            <button
+                                type="button"
+                                onClick={() => setNormalizeCompareToCHF((prev) => !prev)}
+                                className={cn(
+                                    "h-7 inline-flex items-center justify-center gap-1.5 px-2.5 py-0 rounded-md border text-xs font-bold leading-none transition-colors cursor-pointer shrink-0 whitespace-nowrap",
+                                    compareOverlay.summary.isFxNormalized
+                                        ? "bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border-emerald-500/45"
+                                        : "bg-background/80 hover:bg-muted text-muted-foreground hover:text-foreground border-slate-300 dark:border-slate-700/80"
+                                )}
+                                title={(() => {
+                                    const s = compareOverlay.summary!;
+                                    if (s.isFxNormalized) {
+                                        const fxNotes: string[] = [];
+                                        if (s.primaryFxShiftPct !== null) {
+                                            fxNotes.push(`${primaryCurNorm} → CHF ${s.primaryFxShiftPct >= 0 ? '+' : ''}${s.primaryFxShiftPct.toFixed(2)} %`);
+                                        }
+                                        if (s.compareFxShiftPct !== null) {
+                                            fxNotes.push(`${compareCurNorm} → CHF ${s.compareFxShiftPct >= 0 ? '+' : ''}${s.compareFxShiftPct.toFixed(2)} %`);
+                                        }
+                                        return `Beide Kurven mit historischen Wechselkursen in CHF normiert${fxNotes.length > 0 ? ` · ${fxNotes.join(' · ')}` : ''} · Klick für Originalwährung`;
+                                    }
+                                    return `Zeigt Kurven in Originalwährung · ${primaryCurNorm} vs. ${compareCurNorm} · Klick für faire CHF-Normierung`;
+                                })()}
+                            >
+                                {isCompareFxLoading ? (
+                                    <>
+                                        <Loader2 className="size-3 animate-spin shrink-0" />
+                                        <span>CHF lädt…</span>
+                                    </>
+                                ) : compareOverlay.summary.isFxNormalized ? (
+                                    <span>In CHF normiert</span>
+                                ) : (
+                                    <span>{primaryCurNorm} vs. {compareCurNorm}</span>
+                                )}
+                            </button>
+                        )}
+                        {selectedRange !== '1D' && isCompareActive && compareOverlay.summary && !hasDifferentCompareCurrencies && (
+                            <span className="text-xs text-muted-foreground hidden md:inline whitespace-nowrap">
+                                Normiert ab Start 0 % · {primaryCurNorm || displayCurrency}
                             </span>
                         )}
                         <InfoHelp

@@ -1718,8 +1718,8 @@ export function FairValueCalculator() {
                     : `ETF-Check · Ausschüttend · Index-KGV ${refPe.toFixed(1)}`,
                 badgeColor: isAcc ? 'text-blue-400' : 'text-emerald-400',
                 text: isAcc
-                    ? `Dividenden werden intern reinvestiert (0 % Ausschüttung) und stecken im Total-Return-Wachstum von ${numGrowth.toFixed(1)} % p.a. Sinnvolle Nachkaufzone bei Markt-Korrekturen: -10 % in Qualität B bis -15 % in Sicherheit A.`
-                    : `Die Ausschüttung von ${numDiv.toFixed(1)} % wird separat über 5 Jahre addiert; ${numGrowth.toFixed(1)} % bildet das reine Kurswachstum ohne Wiederanlage ab. Sinnvolle Nachkaufzone: -10 % in Qualität B bis -15 % in Sicherheit A.`
+                    ? `Dividenden werden intern reinvestiert – 0 % Ausschüttung – und stecken im Total-Return-Wachstum von ${numGrowth.toFixed(1)} % p.a. Sinnvolle Nachkaufzone bei Markt-Korrekturen: -5 % in Qualität B bis -7.5 % in Sicherheit A.`
+                    : `Die Ausschüttung von ${numDiv.toFixed(1)} % wird separat über 5 Jahre addiert; ${numGrowth.toFixed(1)} % bildet das reine Kurswachstum ohne Wiederanlage ab. Sinnvolle Nachkaufzone: -5 % in Qualität B bis -7.5 % in Sicherheit A.`
             };
         }
 
@@ -3554,7 +3554,7 @@ export function FairValueCalculator() {
                                                 }
                                                 const isCurrentEtf = isEtfAsset(currentStock, quote, selectedSymbol);
                                                 if (isCurrentEtf) {
-                                                    return Number(mos) <= 10 ? 'ETF Qualität / Markt (10%)' : Number(mos) <= 15 ? 'ETF Sicherheit (15%)' : 'ETF Strenger Crash-Puffer';
+                                                    return Number(mos) <= 5 ? 'ETF Qualität · 5 %' : Number(mos) <= 7.5 ? 'ETF Sicherheit · 7.5 %' : 'ETF Strenger Crash-Puffer';
                                                 }
                                                 return Number(mos) <= 15 ? 'Qualitätsführer / Defensiv' : Number(mos) <= 20 ? 'Standard / Tabak / REITs' : 'Zykliker / Risiko';
                                             })()}

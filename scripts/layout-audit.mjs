@@ -28,6 +28,15 @@ const DEVICES = {
     userAgent:
       'Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
   },
+  'ipad-portrait-744': {
+    label: 'iPad Air 5 Hochformat skaliert (744x1094)',
+    viewport: { width: 744, height: 1094 },
+    deviceScaleFactor: 2,
+    hasTouch: true,
+    isMobile: false,
+    userAgent:
+      'Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+  },
   'ipad-landscape': {
     label: 'iPad Air 5 Querformat (1180x820)',
     viewport: { width: 1180, height: 820 },

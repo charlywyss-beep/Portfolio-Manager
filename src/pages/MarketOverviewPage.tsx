@@ -1578,7 +1578,7 @@ export function MarketOverviewPage() {
                                     <Globe className="size-6" />
                                 </div>
                                 <div className="min-w-0">
-                                    <h1 className="text-3xl font-bold tracking-tight text-foreground whitespace-nowrap iphone-landscape-portfolio-title">
+                                    <h1 className="text-2xl lg:text-3xl font-bold tracking-tight text-foreground whitespace-nowrap iphone-landscape-portfolio-title">
                                         Marktübersicht
                                     </h1>
                                     <p className="iphone-landscape-portfolio-subtitle text-muted-foreground hidden md:block truncate">
@@ -1587,7 +1587,7 @@ export function MarketOverviewPage() {
                                 </div>
                             </div>
 
-                            <div className="flex items-center gap-2 shrink-0 iphone-landscape-portfolio-actions">
+                            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 iphone-landscape-portfolio-actions">
                                 {/* Sort Dropdown */}
                                 <div className="relative">
                                     <select
@@ -1598,16 +1598,16 @@ export function MarketOverviewPage() {
                                             try { localStorage.setItem('portfolio_market_overview_sort', val); } catch {}
                                         }}
                                         className={cn(
-                                            "appearance-none flex items-center pl-7 pr-7 py-2 rounded-xl text-xs font-bold transition-all shadow-xs border cursor-pointer focus:outline-none focus:ring-1 focus:ring-primary max-w-[130px] sm:max-w-[210px] lg:max-w-none truncate",
+                                            "appearance-none flex items-center pl-7 pr-6 py-2 rounded-xl text-xs font-bold transition-all shadow-xs border cursor-pointer focus:outline-none focus:ring-1 focus:ring-primary max-w-[130px] sm:max-w-[165px] md:max-w-[195px] lg:max-w-none truncate",
                                             sortBy !== 'default'
                                                 ? "bg-primary/10 text-primary border-primary/30"
                                                 : "bg-card hover:bg-muted text-foreground border-border"
                                         )}
-                                        title="Kacheln sortieren (A-Z, Gewinn, Typ etc.)"
+                                        title="Kacheln sortieren · A - Z, Gewinn, Typ"
                                     >
-                                        <option value="default">Reihenfolge: Meine Anordnung (Standard)</option>
-                                        <option value="name-asc">Sortierung: Geöffnete zuerst (A → Z)</option>
-                                        <option value="name-desc">Sortierung: Name (Z → A)</option>
+                                        <option value="default">Reihenfolge: Meine Anordnung</option>
+                                        <option value="name-asc">Sortierung: Geöffnete zuerst · A → Z</option>
+                                        <option value="name-desc">Sortierung: Name · Z → A</option>
                                         <option value="gain-desc">Sortierung: Höchster Gewinn %</option>
                                         <option value="gain-asc">Sortierung: Grösster Verlust %</option>
                                         <option value="type-stocks">Sortierung: Aktien zuerst</option>
@@ -1629,11 +1629,11 @@ export function MarketOverviewPage() {
                                         }
                                     }}
                                     disabled={loading}
-                                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-card hover:bg-muted border border-border text-xs font-semibold text-foreground transition-all shadow-xs shrink-0 cursor-pointer"
+                                    className="flex items-center gap-1.5 px-2.5 lg:px-3 py-2 rounded-xl bg-card hover:bg-muted border border-border text-xs font-semibold text-foreground transition-all shadow-xs shrink-0 cursor-pointer"
                                     title="Kurse und Ampel jetzt aktualisieren"
                                 >
                                     <RefreshCw className={cn("size-3.5 shrink-0", loading && "animate-spin text-primary")} />
-                                    <span className="hidden sm:inline">Aktualisieren</span>
+                                    <span className="hidden lg:inline">Aktualisieren</span>
                                 </button>
 
                                 {/* Edit Mode Toggle Button */}
