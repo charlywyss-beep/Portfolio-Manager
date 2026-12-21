@@ -479,8 +479,8 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                 {/* 0. Aktie / ETF */}
                                 <th
                                     onClick={() => setSortConfig({ key: 'default', direction: 'desc' })}
-                                    className="text-left px-3 md:px-4 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-sm md:text-xs uppercase tracking-wider sticky top-0 left-0 z-40 bg-card shadow-[5px_0_5px_-5px_rgba(0,0,0,0.1)] w-[46%] md:w-[215px] md:min-w-[200px] lg:w-[320px] lg:min-w-[280px] md:max-w-none touch-pan-y align-middle cursor-pointer select-none overflow-hidden"
-                                    title="Standard-Sortierung (Offene Börsen zuerst, A-Z)"
+                                    className="text-left pl-2.5 pr-1.5 md:px-4 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-sm md:text-xs uppercase tracking-wider sticky top-0 left-0 z-40 bg-card shadow-[5px_0_5px_-5px_rgba(0,0,0,0.1)] w-[56%] md:w-[215px] md:min-w-[200px] lg:w-[320px] lg:min-w-[280px] md:max-w-none touch-pan-y align-middle cursor-pointer select-none overflow-hidden"
+                                    title="Standard-Sortierung · Offene Börsen zuerst, A bis Z"
                                 >
                                     Aktie / ETF
                                 </th>
@@ -488,7 +488,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                 {/* 1. Kurs */}
                                 <th
                                     className={cn(
-                                        "px-1 md:px-2 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-xs uppercase tracking-wider text-center md:text-right sticky top-0 z-30 bg-card align-middle w-[54%] md:w-[90px] lg:w-[100px] whitespace-nowrap overflow-hidden",
+                                        "px-0.5 md:px-2 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-xs uppercase tracking-normal md:tracking-wider text-center md:text-right sticky top-0 z-30 bg-card align-middle w-[44%] md:w-[90px] lg:w-[100px] whitespace-nowrap overflow-hidden",
                                         mobileColIndex === 0 ? "table-cell" : "hidden md:table-cell"
                                     )}
                                 >
@@ -497,18 +497,18 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                             type="button"
                                             onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.max(0, i - 1)); }}
                                             disabled={mobileColIndex === 0}
-                                            className="p-1.5 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"
+                                            className="p-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"
                                         >
                                             <ChevronLeft className="size-4" />
                                         </button>
-                                        <span className="whitespace-nowrap truncate min-w-0 text-center flex-1 px-1">
+                                        <span className="whitespace-nowrap truncate min-w-0 text-center flex-1 px-0.5">
                                             Kurs
                                         </span>
                                         <button
                                             type="button"
                                             onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.min(4, i + 1)); }}
                                             disabled={mobileColIndex === 4}
-                                            className="p-1.5 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"
+                                            className="p-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"
                                         >
                                             <ChevronRight className="size-4" />
                                         </button>
@@ -519,7 +519,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                 {/* 2. % am Datum */}
                                 <th
                                     className={cn(
-                                        "px-1 md:px-2 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-xs uppercase tracking-wider text-center md:text-right sticky top-0 z-30 bg-card align-middle w-[54%] md:w-[105px] lg:w-[115px] whitespace-nowrap overflow-hidden",
+                                        "px-0.5 md:px-2 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-xs uppercase tracking-normal md:tracking-wider text-center md:text-right sticky top-0 z-30 bg-card align-middle w-[44%] md:w-[105px] lg:w-[115px] whitespace-nowrap overflow-hidden",
                                         mobileColIndex === 1 ? "table-cell" : "hidden md:table-cell"
                                     )}
                                 >
@@ -528,7 +528,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                             type="button"
                                             onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.max(0, i - 1)); }}
                                             disabled={mobileColIndex === 0}
-                                            className="p-1.5 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"
+                                            className="p-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"
                                         >
                                             <ChevronLeft className="size-4" />
                                         </button>
@@ -536,7 +536,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                             type="button"
                                             onClick={(e) => { e.stopPropagation(); toggleSort('dailyPct'); }}
                                             className={cn(
-                                                "whitespace-nowrap truncate min-w-0 text-center flex-1 px-1 py-1 rounded hover:bg-muted/50 transition-colors uppercase font-semibold",
+                                                "whitespace-nowrap truncate min-w-0 text-center flex-1 px-0.5 py-1 rounded hover:bg-muted/50 transition-colors uppercase font-semibold",
                                                 sortConfig.key === 'dailyPct' && "text-blue-400"
                                             )}
                                         >
@@ -546,7 +546,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                             type="button"
                                             onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.min(4, i + 1)); }}
                                             disabled={mobileColIndex === 4}
-                                            className="p-1.5 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"
+                                            className="p-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"
                                         >
                                             <ChevronRight className="size-4" />
                                         </button>
@@ -566,7 +566,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                 {/* 3. CHF am Datum */}
                                 <th
                                     className={cn(
-                                        "px-1 md:px-2 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-xs uppercase tracking-wider text-center md:text-right sticky top-0 z-30 bg-card align-middle w-[54%] lg:w-[130px] whitespace-nowrap overflow-hidden",
+                                        "px-0.5 md:px-2 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-xs uppercase tracking-normal md:tracking-wider text-center md:text-right sticky top-0 z-30 bg-card align-middle w-[44%] lg:w-[130px] whitespace-nowrap overflow-hidden",
                                         mobileColIndex === 2 ? "table-cell md:hidden lg:table-cell" : "hidden lg:table-cell"
                                     )}
                                 >
@@ -575,7 +575,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                             type="button"
                                             onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.max(0, i - 1)); }}
                                             disabled={mobileColIndex === 0}
-                                            className="p-1.5 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"
+                                            className="p-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"
                                         >
                                             <ChevronLeft className="size-4" />
                                         </button>
@@ -583,7 +583,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                             type="button"
                                             onClick={(e) => { e.stopPropagation(); toggleSort('dailyChf'); }}
                                             className={cn(
-                                                "whitespace-nowrap truncate min-w-0 text-center flex-1 px-1 py-1 rounded hover:bg-muted/50 transition-colors uppercase font-semibold",
+                                                "whitespace-nowrap truncate min-w-0 text-center flex-1 px-0.5 py-1 rounded hover:bg-muted/50 transition-colors uppercase font-semibold",
                                                 sortConfig.key === 'dailyChf' && "text-blue-400"
                                             )}
                                         >
@@ -593,7 +593,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                             type="button"
                                             onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.min(4, i + 1)); }}
                                             disabled={mobileColIndex === 4}
-                                            className="p-1.5 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"
+                                            className="p-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"
                                         >
                                             <ChevronRight className="size-4" />
                                         </button>
@@ -616,7 +616,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                 {/* 4. Performance % */}
                                 <th
                                     className={cn(
-                                        "px-1 md:px-2 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-xs uppercase tracking-wider text-center md:text-right sticky top-0 z-30 bg-card align-middle w-[54%] md:w-[110px] lg:w-[120px] whitespace-nowrap overflow-hidden",
+                                        "px-0.5 md:px-2 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-xs uppercase tracking-normal md:tracking-wider text-center md:text-right sticky top-0 z-30 bg-card align-middle w-[44%] md:w-[110px] lg:w-[120px] whitespace-nowrap overflow-hidden",
                                         mobileColIndex === 3 ? "table-cell" : "hidden md:table-cell"
                                     )}
                                 >
@@ -625,7 +625,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                             type="button"
                                             onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.max(0, i - 1)); }}
                                             disabled={mobileColIndex === 0}
-                                            className="p-1.5 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"
+                                            className="p-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"
                                         >
                                             <ChevronLeft className="size-4" />
                                         </button>
@@ -633,7 +633,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                             type="button"
                                             onClick={(e) => { e.stopPropagation(); toggleSort('totalPct'); }}
                                             className={cn(
-                                                "whitespace-nowrap truncate min-w-0 text-center flex-1 px-1 py-1 rounded hover:bg-muted/50 transition-colors uppercase font-semibold",
+                                                "whitespace-nowrap truncate min-w-0 text-center flex-1 px-0.5 py-1 rounded hover:bg-muted/50 transition-colors uppercase font-semibold",
                                                 sortConfig.key === 'totalPct' && "text-blue-400"
                                             )}
                                         >
@@ -643,7 +643,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                             type="button"
                                             onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.min(4, i + 1)); }}
                                             disabled={mobileColIndex === 4}
-                                            className="p-1.5 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"
+                                            className="p-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"
                                         >
                                             <ChevronRight className="size-4" />
                                         </button>
@@ -663,7 +663,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                 {/* 5. Performance CHF */}
                                 <th
                                     className={cn(
-                                        "px-1 md:pr-4 md:pl-2 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-xs uppercase tracking-wider text-center md:text-right sticky top-0 z-30 bg-card align-middle w-[54%] md:w-[140px] lg:w-[155px] whitespace-nowrap overflow-hidden",
+                                        "px-0.5 md:pr-4 md:pl-2 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-xs uppercase tracking-normal md:tracking-wider text-center md:text-right sticky top-0 z-30 bg-card align-middle w-[44%] md:w-[140px] lg:w-[155px] whitespace-nowrap overflow-hidden",
                                         mobileColIndex === 4 ? "table-cell" : "hidden md:table-cell"
                                     )}
                                 >
@@ -672,7 +672,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                             type="button"
                                             onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.max(0, i - 1)); }}
                                             disabled={mobileColIndex === 0}
-                                            className="p-1.5 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"
+                                            className="p-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"
                                         >
                                             <ChevronLeft className="size-4" />
                                         </button>
@@ -680,7 +680,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                             type="button"
                                             onClick={(e) => { e.stopPropagation(); toggleSort('totalChf'); }}
                                             className={cn(
-                                                "whitespace-nowrap truncate min-w-0 text-center flex-1 px-1 py-1 rounded hover:bg-muted/50 transition-colors uppercase font-semibold",
+                                                "whitespace-nowrap truncate min-w-0 text-center flex-1 px-0.5 py-1 rounded hover:bg-muted/50 transition-colors uppercase font-semibold",
                                                 sortConfig.key === 'totalChf' && "text-blue-400"
                                             )}
                                         >
@@ -690,7 +690,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                             type="button"
                                             onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.min(4, i + 1)); }}
                                             disabled={mobileColIndex === 4}
-                                            className="p-1.5 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"
+                                            className="p-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"
                                         >
                                             <ChevronRight className="size-4" />
                                         </button>
@@ -733,7 +733,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                         className="hover:bg-muted/30 transition-colors cursor-pointer group border-b border-border/50 snap-start snap-always h-[60px] md:h-auto"
                                     >
                                         {/* 0. Aktie / ETF */}
-                                        <td className="px-3 py-1.5 md:py-1.5 md:px-4 h-[60px] md:h-auto font-medium sticky left-0 z-10 group-hover:bg-muted/30 transition-colors shadow-[5px_0_5px_-5px_rgba(0,0,0,0.1)] w-[46%] md:w-[215px] md:min-w-[200px] lg:w-[320px] lg:min-w-[280px] md:max-w-none overflow-hidden touch-pan-y align-middle">
+                                        <td className="pl-2.5 pr-1.5 py-1.5 md:py-1.5 md:px-4 h-[60px] md:h-auto font-medium sticky left-0 z-10 group-hover:bg-muted/30 transition-colors shadow-[5px_0_5px_-5px_rgba(0,0,0,0.1)] w-[56%] md:w-[215px] md:min-w-[200px] lg:w-[320px] lg:min-w-[280px] md:max-w-none overflow-hidden touch-pan-y align-middle">
                                             <div className="absolute inset-0 bg-card -z-10" />
                                             <div className="flex items-center gap-2 md:gap-3 relative">
                                                 <Logo
@@ -764,7 +764,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                         {/* 1. Current Price (Original currency only) */}
                                         <td
                                             className={cn(
-                                                "pl-2 pr-3.5 py-1.5 md:py-1.5 md:px-2 h-[60px] md:h-auto text-right font-medium whitespace-nowrap align-middle w-[54%] md:w-[90px] lg:w-[100px] overflow-hidden",
+                                                "px-1 py-1.5 md:py-1.5 md:px-2 h-[60px] md:h-auto text-center md:text-right font-medium whitespace-nowrap align-middle w-[44%] md:w-[90px] lg:w-[100px] overflow-hidden",
                                                 mobileColIndex === 0 ? "table-cell" : "hidden md:table-cell"
                                             )}
                                         >
@@ -776,7 +776,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                         {/* 2. Daily Performance % */}
                                         <td
                                             className={cn(
-                                                "pl-2 pr-3.5 py-1.5 md:py-1.5 md:px-2 h-[60px] md:h-auto text-right font-bold text-sm whitespace-nowrap align-middle w-[54%] md:w-[105px] lg:w-[115px] overflow-hidden",
+                                                "px-1 py-1.5 md:py-1.5 md:px-2 h-[60px] md:h-auto text-center md:text-right font-bold text-sm whitespace-nowrap align-middle w-[44%] md:w-[105px] lg:w-[115px] overflow-hidden",
                                                 mobileColIndex === 1 ? "table-cell" : "hidden md:table-cell",
                                                 isWaitingForOpen
                                                     ? "text-muted-foreground/60 dark:text-slate-500"
@@ -794,7 +794,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                         {/* 3. Daily Performance CHF */}
                                         <td
                                             className={cn(
-                                                "pl-2 pr-3.5 py-1.5 md:py-1.5 md:px-2 h-[60px] md:h-auto text-right font-bold text-sm whitespace-nowrap align-middle w-[54%] lg:w-[130px] overflow-hidden",
+                                                "px-1 py-1.5 md:py-1.5 md:px-2 h-[60px] md:h-auto text-center md:text-right font-bold text-sm whitespace-nowrap align-middle w-[44%] lg:w-[130px] overflow-hidden",
                                                 mobileColIndex === 2 ? "table-cell md:hidden lg:table-cell" : "hidden lg:table-cell",
                                                 isWaitingForOpen
                                                     ? "text-muted-foreground/60 dark:text-slate-500"
@@ -815,7 +815,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                         {/* 4. Total Performance % */}
                                         <td
                                             className={cn(
-                                                "pl-2 pr-3.5 py-1.5 md:py-1.5 md:px-2 h-[60px] md:h-auto text-right font-bold text-sm whitespace-nowrap align-middle w-[54%] md:w-[110px] lg:w-[120px] overflow-hidden",
+                                                "px-1 py-1.5 md:py-1.5 md:px-2 h-[60px] md:h-auto text-center md:text-right font-bold text-sm whitespace-nowrap align-middle w-[44%] md:w-[110px] lg:w-[120px] overflow-hidden",
                                                 mobileColIndex === 3 ? "table-cell" : "hidden md:table-cell",
                                                 isTotalPositive ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-[#ff3b30]"
                                             )}
@@ -826,7 +826,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                         {/* 5. Total Performance CHF */}
                                         <td
                                             className={cn(
-                                                "pl-2 pr-3.5 py-1.5 md:py-1.5 md:pr-4 md:pl-2 h-[60px] md:h-auto text-right font-bold text-sm whitespace-nowrap align-middle w-[54%] md:w-[140px] lg:w-[155px] overflow-hidden",
+                                                "px-1 py-1.5 md:py-1.5 md:pr-4 md:pl-2 h-[60px] md:h-auto text-center md:text-right font-bold text-sm whitespace-nowrap align-middle w-[44%] md:w-[140px] lg:w-[155px] overflow-hidden",
                                                 mobileColIndex === 4 ? "table-cell" : "hidden md:table-cell",
                                                 isTotalPositive ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-[#ff3b30]"
                                             )}

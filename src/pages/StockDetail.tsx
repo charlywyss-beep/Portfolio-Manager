@@ -2365,11 +2365,11 @@ export function StockDetail() {
                         return (
                             <>
                                 <div className={cn(
-                                    "flex justify-between items-center py-1 md:py-1.5 landscape:py-0.5 text-xs sm:text-sm",
+                                    "flex justify-between items-center gap-2 py-1 md:py-1.5 landscape:py-0.5 text-xs sm:text-sm",
                                     position && position.shares > 0 && "border-b border-border/50"
                                 )}>
-                                    <div className="flex items-center gap-2 min-w-0 flex-wrap">
-                                        <span className="w-28 shrink-0 text-muted-foreground">Kauflimit</span>
+                                    <div className="flex items-center gap-x-2 gap-y-1 min-w-0 flex-wrap">
+                                        <span className="w-24 lg:w-28 shrink-0 text-muted-foreground">Kauflimit</span>
                                         {(displayTargetPrice || stock.targetPrice) ? (
                                             <span className={cn(unifiedPillBase, getModePillColors(targetColorMode, false))}>
                                                 {renderModeIcon(targetColorMode)}
@@ -2404,7 +2404,7 @@ export function StockDetail() {
                                         })()}
                                     </div>
                                     <span className={cn(
-                                        "font-medium tabular-nums shrink-0",
+                                        "font-medium tabular-nums shrink-0 whitespace-nowrap text-right",
                                         targetColorMode === 'risk'
                                             ? "text-amber-700 dark:text-amber-400 font-semibold"
                                             : targetColorMode === 'quality'
@@ -2417,7 +2417,7 @@ export function StockDetail() {
                                     </span>
                                 </div>
                                 {position && position.shares > 0 && (
-                                    <div className="flex justify-between items-center py-1 md:py-1.5 landscape:py-0.5 text-xs sm:text-sm">
+                                    <div className="flex justify-between items-center gap-2 py-1 md:py-1.5 landscape:py-0.5 text-xs sm:text-sm">
                                         {(() => {
                                             const resolvedSellMode = stock.sellLimitType || stock.fairValueParams?.sellLimitType || 'manual';
                                             const sellBadgeLabel =
@@ -2438,8 +2438,8 @@ export function StockDetail() {
                                                             : "text-pink-700 dark:text-pink-400 font-semibold";
                                             return (
                                                 <>
-                                                    <div className="flex items-center gap-2 min-w-0">
-                                                        <span className="w-28 shrink-0 text-muted-foreground">Verkaufslimit</span>
+                                                    <div className="flex items-center gap-x-2 gap-y-1 min-w-0 flex-wrap">
+                                                        <span className="w-24 lg:w-28 shrink-0 text-muted-foreground">Verkaufslimit</span>
                                                         {stock.sellLimit ? (
                                                             <span className={cn(unifiedPillBase, getModePillColors(resolvedSellMode, false))}>
                                                                 {renderModeIcon(resolvedSellMode)}
@@ -2447,7 +2447,7 @@ export function StockDetail() {
                                                             </span>
                                                         ) : null}
                                                     </div>
-                                                    <span className={cn("font-medium tabular-nums shrink-0", stock.sellLimit ? sellValCls : "")}>
+                                                    <span className={cn("font-medium tabular-nums shrink-0 whitespace-nowrap text-right", stock.sellLimit ? sellValCls : "")}>
                                                         {stock.sellLimit ? formatCurrency(stock.sellLimit, stock.currency, false) : '-'}
                                                     </span>
                                                 </>
@@ -2466,11 +2466,11 @@ export function StockDetail() {
                                                     e.stopPropagation();
                                                     setIsPriceAlertModalOpen(true);
                                                 }}
-                                                className="flex justify-between items-center py-1 md:py-1.5 landscape:py-0.5 text-xs sm:text-sm cursor-pointer hover:bg-sky-500/10 -mx-1.5 px-1.5 rounded transition-colors"
+                                                className="flex justify-between items-center gap-2 py-1 md:py-1.5 landscape:py-0.5 text-xs sm:text-sm cursor-pointer hover:bg-sky-500/10 -mx-1.5 px-1.5 rounded transition-colors"
                                                 title="Unabhängigen Kursalarm setzen (lässt dein Kauflimit unverändert)"
                                             >
-                                                <div className="flex items-center gap-2 min-w-0">
-                                                    <span className="w-28 shrink-0 text-muted-foreground">Kursalarm</span>
+                                                <div className="flex items-center gap-x-2 gap-y-1 min-w-0 flex-wrap">
+                                                    <span className="w-24 lg:w-28 shrink-0 text-muted-foreground">Kursalarm</span>
                                                     <span className="h-6 px-2 py-0 inline-flex items-center justify-center gap-1 text-xs leading-none font-semibold rounded border border-sky-500/35 bg-sky-500/10 text-sky-600 dark:text-sky-400 whitespace-nowrap">
                                                         <Bell className="size-3 shrink-0" />
                                                         <span>+ Alarm setzen</span>
@@ -2492,15 +2492,15 @@ export function StockDetail() {
                                                     setIsPriceAlertModalOpen(true);
                                                 }}
                                                 className={cn(
-                                                    "flex justify-between items-center py-1 md:py-1.5 landscape:py-0.5 text-xs sm:text-sm cursor-pointer -mx-1.5 px-1.5 rounded transition-colors",
+                                                    "flex justify-between items-center gap-2 py-1 md:py-1.5 landscape:py-0.5 text-xs sm:text-sm cursor-pointer -mx-1.5 px-1.5 rounded transition-colors",
                                                     triggered
                                                         ? (isAbove ? "bg-emerald-500/15 hover:bg-emerald-500/20" : "bg-rose-500/15 hover:bg-rose-500/20")
                                                         : (isAbove ? "hover:bg-emerald-500/10" : "hover:bg-rose-500/10")
                                                 )}
                                                 title={alert.note ? `Kursalarm · ${alert.note} · Klick zum Bearbeiten` : 'Kursalarm bearbeiten oder neuen Alarm hinzufügen'}
                                             >
-                                                <div className="flex items-center gap-2 min-w-0">
-                                                    <span className="w-28 shrink-0 text-muted-foreground">Kursalarm</span>
+                                                <div className="flex items-center gap-x-2 gap-y-1 min-w-0 flex-wrap">
+                                                    <span className="w-24 lg:w-28 shrink-0 text-muted-foreground">Kursalarm</span>
                                                     <span className={cn(
                                                         unifiedPillBase,
                                                         triggered
@@ -2529,7 +2529,7 @@ export function StockDetail() {
                                                     ) : null}
                                                 </div>
                                                 <span className={cn(
-                                                    "font-semibold tabular-nums shrink-0",
+                                                    "font-semibold tabular-nums shrink-0 whitespace-nowrap text-right",
                                                     isAbove ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"
                                                 )}>
                                                     {formatCurrency(alert.targetPrice, stock.currency, false)}
@@ -2547,11 +2547,11 @@ export function StockDetail() {
                                         e.stopPropagation();
                                         navigate(`/fair-value?stock=${encodeURIComponent(String(stock.symbol || stock.id))}`);
                                     }}
-                                    className="flex justify-between items-center py-1 md:py-1.5 landscape:py-0.5 border-b border-border/50 text-xs sm:text-sm cursor-pointer hover:bg-blue-500/10 -mx-1.5 px-1.5 rounded transition-colors group/fvrow"
+                                    className="flex justify-between items-center gap-2 py-1 md:py-1.5 landscape:py-0.5 border-b border-border/50 text-xs sm:text-sm cursor-pointer hover:bg-blue-500/10 -mx-1.5 px-1.5 rounded transition-colors group/fvrow"
                                     title="Im Fairer-Wert-Rechner öffnen"
                                 >
-                                    <div className="flex items-center gap-2 min-w-0">
-                                        <span className="w-28 shrink-0 inline-flex items-center gap-1 text-muted-foreground group-hover/fvrow:text-blue-500 transition-colors">
+                                    <div className="flex items-center gap-x-2 gap-y-1 min-w-0 flex-wrap">
+                                        <span className="w-24 lg:w-28 shrink-0 inline-flex items-center gap-1 text-muted-foreground group-hover/fvrow:text-blue-500 transition-colors">
                                             <span>Fairer Wert</span>
                                             <ArrowRight className="size-3 opacity-60 group-hover/fvrow:opacity-100 group-hover/fvrow:translate-x-0.5 transition-all" />
                                         </span>
@@ -2566,7 +2566,7 @@ export function StockDetail() {
                                         </button>
                                     </div>
                                     <span className={cn(
-                                        "font-medium tabular-nums shrink-0",
+                                        "font-medium tabular-nums shrink-0 whitespace-nowrap text-right",
                                         effectiveFairValue > 0
                                             ? currentMode === 'manual'
                                                 ? "text-pink-700 dark:text-pink-400 font-semibold"
@@ -2592,11 +2592,11 @@ export function StockDetail() {
                                     if (isSameAsSavedBuyLimit) return null;
                                     return (
                                         <div
-                                            className="flex items-center justify-between py-1 md:py-1.5 landscape:py-0.5 border-b border-border/50 text-xs sm:text-sm"
+                                            className="flex items-center justify-between gap-2 py-1 md:py-1.5 landscape:py-0.5 border-b border-border/50 text-xs sm:text-sm"
                                             title={modelMos > 0 ? `Berechneter Modell-Kaufpreis inkl. ${modelMos} % Sicherheitsmarge` : undefined}
                                         >
-                                            <div className="flex items-center gap-2 min-w-0">
-                                                <span className="w-28 shrink-0 text-muted-foreground">Modell-Kaufpreis</span>
+                                            <div className="flex items-center gap-x-2 gap-y-1 min-w-0 flex-wrap">
+                                                <span className="w-24 lg:w-28 shrink-0 text-muted-foreground">Modell-Kaufpreis</span>
                                                 <button
                                                     type="button"
                                                     onClick={handleToggleFvMode}
@@ -2608,7 +2608,7 @@ export function StockDetail() {
                                                 </button>
                                             </div>
                                             <span className={cn(
-                                                "font-medium tabular-nums shrink-0",
+                                                "font-medium tabular-nums shrink-0 whitespace-nowrap text-right",
                                                 typeof calcBuyPrice === 'number'
                                                     ? currentMode === 'manual'
                                                         ? "text-pink-700 dark:text-pink-400 font-semibold"
@@ -2690,8 +2690,8 @@ export function StockDetail() {
                                                 ? `Aktueller Kurs liegt direkt in ${zoneMeta.rowLabel} · ${zoneMeta.pillLabel} · Klick öffnet Fairer-Wert-Rechner`
                                                 : `${zoneMeta.rowLabel} · ${zoneMeta.pillLabel} · Klick öffnet Unterstützungs- & Kaufzonen im Fairer-Wert-Rechner`}
                                         >
-                                            <div className="flex items-center gap-2 min-w-0 flex-wrap">
-                                                <span className="w-28 shrink-0 text-muted-foreground">{zoneMeta.rowLabel}</span>
+                                            <div className="flex items-center gap-x-2 gap-y-1 min-w-0 flex-wrap">
+                                                <span className="w-24 lg:w-28 shrink-0 text-muted-foreground">{zoneMeta.rowLabel}</span>
                                                 <span className={cn(unifiedPillBase, zoneMeta.cls)}>
                                                     <Radar className="size-3 shrink-0" />
                                                     <span>{zoneMeta.pillLabel}</span>
@@ -3384,7 +3384,7 @@ export function StockDetail() {
     </div>
 
             {/* NEW: ETF Allocation & Top-10 Holdings Breakdown */}
-            {stock.type === 'etf' && (() => {
+            {stock.type === 'etf' && !/=F$/i.test(stock.symbol) && stock.sector !== 'Edelmetalle' && stock.sector !== 'Rohstoffe' && (() => {
                 // FALLBACK LOGIC (View-Time)
                 const fallback = getFallbackAllocation(stock) || FALLBACK_ALLOCATIONS[stock.symbol];
                 const effectiveSectorWeights = stock.sectorWeights || fallback?.sectorWeights;
@@ -3521,7 +3521,7 @@ export function StockDetail() {
                         {(!effectiveSectorWeights && !effectiveCountryWeights && !effectiveTopHoldings) && (
                             <div className="bg-muted/40 border border-border/60 rounded-xl p-4 text-xs text-muted-foreground flex items-center gap-2.5">
                                 <span className="text-amber-500 text-sm font-bold">ℹ</span>
-                                <span>Für diesen ETF stellt Yahoo Finance keine automatischen Allokationsdaten (Top-Positionen, Branchen- / Länderaufteilung) bereit.</span>
+                                <span>Für diesen ETF stellt Yahoo Finance keine automatischen Allokationsdaten bereit – Top-Positionen, Branchen- und Länderaufteilung.</span>
                             </div>
                         )}
 

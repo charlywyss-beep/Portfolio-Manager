@@ -327,8 +327,8 @@
   }
 
   .iphone-landscape-section {
-    height: calc(100dvh - 1rem) !important;
-    min-height: calc(100dvh - 1rem) !important;
+    height: auto !important;
+    min-height: 0 !important;
     scroll-snap-align: start;
   }
 
