@@ -170,13 +170,11 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
     });
 
     const sortedPositions = [...filteredPositions].sort((a, b) => {
-        // 1. Regel (ausgenommen Gesamt-Performance % & CHF): Zuerst geöffnete Börsen (Live-Handel), danach geschlossene Börsen
+        // 1. Regel (Standard, Tageskurs & Tages-Performance % / CHF): Zuerst geöffnete Börsen (Live-Handel), danach geschlossene Börsen
         const isTotalPerfSort = sortConfig.key === 'totalPct' || sortConfig.key === 'totalChf';
-        if (!isTotalPerfSort) {
-            const stateA = estimateMarketState(a.stock.symbol, a.stock.currency);
-            const stateB = estimateMarketState(b.stock.symbol, b.stock.currency);
-            const isOpenA = (a.stock.marketState === 'REGULAR' || (!a.stock.marketState && stateA === 'REGULAR')) && !a.stock.isMock;
-            const isOpenB = (b.stock.marketState === 'REGULAR' || (!b.stock.marketState && stateB === 'REGULAR')) && !b.stock.isMock;
+        if (!isViewingYesterday && !isTotalPerfSort) {
+            const isOpenA = estimateMarketState(a.stock.symbol, a.stock.currency) === 'REGULAR';
+            const isOpenB = estimateMarketState(b.stock.symbol, b.stock.currency) === 'REGULAR';
 
             if (isOpenA !== isOpenB) {
                 return isOpenA ? -1 : 1;

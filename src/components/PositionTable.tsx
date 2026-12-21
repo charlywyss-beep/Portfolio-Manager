@@ -310,7 +310,7 @@ export function PositionTable({
                                             }}
                                             className={cn(
                                                 "h-6 md:h-7 px-2 2xl:px-2.5 py-0 rounded-md text-xs font-semibold transition-all border shrink-0 inline-flex items-center justify-center gap-1 2xl:gap-1.5 leading-normal cursor-pointer normal-case tracking-normal whitespace-nowrap",
-                                                sortConfig?.key === 'market'
+                                                (sortConfig?.key === 'market' || sortConfig?.key === 'dailyChange' || sortConfig?.key === 'price')
                                                     ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/40 shadow-xs"
                                                     : "bg-muted/60 text-muted-foreground border-slate-300 dark:border-slate-700/80 hover:bg-muted hover:text-foreground"
                                             )}

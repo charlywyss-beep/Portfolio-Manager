@@ -206,54 +206,62 @@ export function Portfolio() {
 
     const getSortedPositions = (posList: any[]) => {
         return [...posList].sort((a, b) => {
-            // 1. Geöffnete Börsen zuerst, innerhalb alphabetisch
-            if (sortConfig.key === 'market') {
-                const stateA = estimateMarketState(a.stock.symbol, a.stock.currency);
-                const stateB = estimateMarketState(b.stock.symbol, b.stock.currency);
-                const isOpenA = stateA === 'REGULAR';
-                const isOpenB = stateB === 'REGULAR';
+            // Bei Geöffnet zuerst, Tageskurs (price) und Performance % Tag (dailyChange): geöffnete Börsen immer zuerst oben
+            const openMarketsFirst =
+                sortConfig.key === 'market' ||
+                sortConfig.key === 'dailyChange' ||
+                sortConfig.key === 'price';
+            if (openMarketsFirst) {
+                const isOpenA = estimateMarketState(a.stock.symbol, a.stock.currency) === 'REGULAR';
+                const isOpenB = estimateMarketState(b.stock.symbol, b.stock.currency) === 'REGULAR';
                 if (isOpenA !== isOpenB) {
                     return isOpenA ? -1 : 1;
                 }
-                const cmp = a.stock.name.localeCompare(b.stock.name);
-                return sortConfig.direction === 'asc' ? cmp : -cmp;
             }
 
-            if (sortConfig.key === 'name') {
+            if (sortConfig.key === 'market' || sortConfig.key === 'name') {
                 const cmp = a.stock.name.localeCompare(b.stock.name);
                 return sortConfig.direction === 'asc' ? cmp : -cmp;
             }
             if (sortConfig.key === 'shares') {
                 const diff = (a.shares || 0) - (b.shares || 0);
-                return sortConfig.direction === 'asc' ? diff : -diff;
+                if (diff !== 0) return sortConfig.direction === 'asc' ? diff : -diff;
+                return a.stock.name.localeCompare(b.stock.name);
             }
             if (sortConfig.key === 'buyPrice') {
                 const diff = (a.buyPriceAvg || 0) - (b.buyPriceAvg || 0);
-                return sortConfig.direction === 'asc' ? diff : -diff;
+                if (diff !== 0) return sortConfig.direction === 'asc' ? diff : -diff;
+                return a.stock.name.localeCompare(b.stock.name);
             }
             if (sortConfig.key === 'invest') {
                 const diff = (a.buyValueCHF || 0) - (b.buyValueCHF || 0);
-                return sortConfig.direction === 'asc' ? diff : -diff;
+                if (diff !== 0) return sortConfig.direction === 'asc' ? diff : -diff;
+                return a.stock.name.localeCompare(b.stock.name);
             }
             if (sortConfig.key === 'price') {
                 const diff = (a.stock.currentPrice || 0) - (b.stock.currentPrice || 0);
-                return sortConfig.direction === 'asc' ? diff : -diff;
+                if (diff !== 0) return sortConfig.direction === 'asc' ? diff : -diff;
+                return a.stock.name.localeCompare(b.stock.name);
             }
             if (sortConfig.key === 'dailyChange') {
                 const diff = (a.dailyChangePercent || 0) - (b.dailyChangePercent || 0);
-                return sortConfig.direction === 'asc' ? diff : -diff;
+                if (diff !== 0) return sortConfig.direction === 'asc' ? diff : -diff;
+                return a.stock.name.localeCompare(b.stock.name);
             }
             if (sortConfig.key === 'value') {
                 const diff = (a.currentValueCHF || 0) - (b.currentValueCHF || 0);
-                return sortConfig.direction === 'asc' ? diff : -diff;
+                if (diff !== 0) return sortConfig.direction === 'asc' ? diff : -diff;
+                return a.stock.name.localeCompare(b.stock.name);
             }
             if (sortConfig.key === 'performance') {
                 const diff = (a.gainLossTotalPercent || 0) - (b.gainLossTotalPercent || 0);
-                return sortConfig.direction === 'asc' ? diff : -diff;
+                if (diff !== 0) return sortConfig.direction === 'asc' ? diff : -diff;
+                return a.stock.name.localeCompare(b.stock.name);
             }
             if (sortConfig.key === 'gainLoss') {
                 const diff = (a.gainLossTotalCHF || 0) - (b.gainLossTotalCHF || 0);
-                return sortConfig.direction === 'asc' ? diff : -diff;
+                if (diff !== 0) return sortConfig.direction === 'asc' ? diff : -diff;
+                return a.stock.name.localeCompare(b.stock.name);
             }
             if (sortConfig.key === 'currency') {
                 const currComp = a.stock.currency.localeCompare(b.stock.currency);
@@ -265,7 +273,7 @@ export function Portfolio() {
                 if (comp !== 0) return sortConfig.direction === 'asc' ? comp : -comp;
                 return a.stock.name.localeCompare(b.stock.name);
             }
-            return 0;
+            return a.stock.name.localeCompare(b.stock.name);
         });
     };
 

@@ -390,29 +390,30 @@ export function Watchlist() {
 
     const watchlistStocks = useMemo(() => {
         return [...baseStocks].sort((a, b) => {
-            if (sortConfig.key === 'market') {
+            // Bei Geöffnet zuerst und Tageskurs / Performance % Tag (price): geöffnete Börsen immer zuerst oben
+            if (sortConfig.key === 'market' || sortConfig.key === 'price') {
                 const isOpenA = estimateMarketState(a.symbol, a.currency) === 'REGULAR';
                 const isOpenB = estimateMarketState(b.symbol, b.currency) === 'REGULAR';
                 if (isOpenA !== isOpenB) {
                     return isOpenA ? -1 : 1;
                 }
+            }
+
+            if (sortConfig.key === 'market' || sortConfig.key === 'name') {
                 const cmp = a.name.localeCompare(b.name);
                 return sortConfig.direction === 'asc' ? cmp : -cmp;
-            }
-            if (sortConfig.key === 'name') {
-                return sortConfig.direction === 'asc'
-                    ? a.name.localeCompare(b.name)
-                    : b.name.localeCompare(a.name);
             }
             if (sortConfig.key === 'yield') {
                 const yieldA = a.dividendYield || 0;
                 const yieldB = b.dividendYield || 0;
-                return sortConfig.direction === 'asc' ? yieldA - yieldB : yieldB - yieldA;
+                if (yieldA !== yieldB) return sortConfig.direction === 'asc' ? yieldA - yieldB : yieldB - yieldA;
+                return a.name.localeCompare(b.name);
             }
             if (sortConfig.key === 'price') {
                 const priceA = a.previousClose ? ((a.currentPrice - a.previousClose) / a.previousClose) * 100 : 0;
                 const priceB = b.previousClose ? ((b.currentPrice - b.previousClose) / b.previousClose) * 100 : 0;
-                return sortConfig.direction === 'asc' ? priceA - priceB : priceB - priceA;
+                if (priceA !== priceB) return sortConfig.direction === 'asc' ? priceA - priceB : priceB - priceA;
+                return a.name.localeCompare(b.name);
             }
             if (sortConfig.key === 'gap') {
                 const targetA = a.targetPrice || 0;
@@ -1201,29 +1202,30 @@ function WatchlistTable({
 
     const sortedStocks = useMemo(() => {
         return [...stocks].sort((a, b) => {
-            if (sortConfig.key === 'market') {
+            // Bei Geöffnet zuerst und Tageskurs / Performance % Tag (price): geöffnete Börsen immer zuerst oben
+            if (sortConfig.key === 'market' || sortConfig.key === 'price') {
                 const isOpenA = estimateMarketState(a.symbol, a.currency) === 'REGULAR';
                 const isOpenB = estimateMarketState(b.symbol, b.currency) === 'REGULAR';
                 if (isOpenA !== isOpenB) {
                     return isOpenA ? -1 : 1;
                 }
+            }
+
+            if (sortConfig.key === 'market' || sortConfig.key === 'name') {
                 const cmp = a.name.localeCompare(b.name);
                 return sortConfig.direction === 'asc' ? cmp : -cmp;
-            }
-            if (sortConfig.key === 'name') {
-                return sortConfig.direction === 'asc'
-                    ? a.name.localeCompare(b.name)
-                    : b.name.localeCompare(a.name);
             }
             if (sortConfig.key === 'yield') {
                 const yieldA = (a.dividendYield !== undefined && a.dividendYield !== null) ? a.dividendYield : -999999;
                 const yieldB = (b.dividendYield !== undefined && b.dividendYield !== null) ? b.dividendYield : -999999;
-                return sortConfig.direction === 'asc' ? yieldA - yieldB : yieldB - yieldA;
+                if (yieldA !== yieldB) return sortConfig.direction === 'asc' ? yieldA - yieldB : yieldB - yieldA;
+                return a.name.localeCompare(b.name);
             }
             if (sortConfig.key === 'price') {
                 const priceA = a.previousClose ? ((a.currentPrice - a.previousClose) / a.previousClose) * 100 : 0;
                 const priceB = b.previousClose ? ((b.currentPrice - b.previousClose) / b.previousClose) * 100 : 0;
-                return sortConfig.direction === 'asc' ? priceA - priceB : priceB - priceA;
+                if (priceA !== priceB) return sortConfig.direction === 'asc' ? priceA - priceB : priceB - priceA;
+                return a.name.localeCompare(b.name);
             }
             if (sortConfig.key === 'gap') {
                 const targetA = a.targetPrice || 0;
