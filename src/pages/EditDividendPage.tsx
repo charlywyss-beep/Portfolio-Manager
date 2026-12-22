@@ -891,7 +891,7 @@ export function EditDividendPage() {
     return (
         <div className="bg-background pb-20">
             {/* Header */}
-            <div className="flex items-center gap-3 sm:gap-4 pl-14 pr-4 py-3 md:py-4 md:min-h-[88px] sm:pl-[60px] md:pl-[60px] xl:pl-8 border-b border-border bg-background sticky top-0 z-50 w-full shadow-md">
+            <div className="flex items-center gap-3 sm:gap-4 pl-14 pr-4 py-3 sm:py-4 sm:min-h-[88px] sm:pl-[60px] md:pl-[60px] xl:pl-8 border-b border-border bg-background sticky top-0 z-50 w-full shadow-md">
                 <button
                     type="button"
                     onClick={handleBack}

@@ -177,9 +177,14 @@
     stroke-width: 2.25 !important;
   }
 
-  /* Einheitlicher linker Abstand für 48px Hamburger-Button + 12px Lücke auf iPad & schmalem Desktop */
+  /* Einheitlicher linker Abstand für 48px Hamburger-Button + 12px Lücke auf iPad & schmalem Desktop,
+     sowie feste Titelgruppen-Höhe (56px), damit Hamburger, Zurück und Seiten-Icon auch im skalierten 744px-Hochformat exakt auf y=58px fluchten */
   .iphone-landscape-portfolio-header-content {
     padding-left: 60px !important;
+  }
+
+  .iphone-landscape-portfolio-title-group {
+    min-height: 56px !important;
   }
 
   .app-sidebar-landscape-safe {
@@ -2299,6 +2304,7 @@
   /* Exakter Abstand nach dem Sticky Header */
   .fair-value-calculator-page > .iphone-landscape-portfolio-header-wrap {
     flex-shrink: 0 !important;
+    margin-top: -1.5rem !important;
   }
 
   .fair-value-calculator-page > .iphone-landscape-portfolio-header-wrap + * {

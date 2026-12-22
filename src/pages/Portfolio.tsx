@@ -1,9 +1,9 @@
 import { LandscapeBackButton } from '../components/LandscapeBackButton';
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { usePortfolio } from '../context/PortfolioContext';
 import { usePortfolioData } from '../hooks/usePortfolioData';
-import { Plus, PieChart, BarChart3, Landmark, RefreshCw, ShieldCheck, ArrowLeft, ArrowRight, ChevronRight, Bitcoin } from 'lucide-react';
+import { Plus, PieChart, BarChart3, Landmark, RefreshCw, ShieldCheck, ArrowLeft, ArrowRight, ChevronRight, Bitcoin, ArrowUpDown, Check } from 'lucide-react';
 import { useCurrencyFormatter } from '../utils/currency';
 import { estimateMarketState, isSpotCryptoSymbol } from '../utils/market';
 import { cn } from '../utils'; // Import cn
@@ -25,7 +25,46 @@ export function Portfolio() {
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
     const [selectedPosition, setSelectedPosition] = useState<any>(null);
     const [editingFixedDeposit, setEditingFixedDeposit] = useState<any>(null);
+    const [sortMenuOpen, setSortMenuOpen] = useState(false);
+    const sortDropdownRef = useRef<HTMLDivElement | null>(null);
     const { convertToCHF } = useCurrencyFormatter();
+
+    const portfolioSortOptions = [
+        { value: 'market', label: 'Börsen geöffnet zuerst · A → Z', shortLabel: 'Sortierung', isMarket: true },
+        { value: 'name', label: 'Name · A → Z · alle Börsen', shortLabel: 'Name · A → Z' },
+        { value: 'value', label: 'Wert · Hoch – Tief', shortLabel: 'Wert' },
+        { value: 'performance', label: 'Performance · Beste %', shortLabel: 'Perf. %' },
+        { value: 'dailyChange', label: 'Tagesveränderung · %', shortLabel: 'Tag %' },
+        { value: 'gainLoss', label: 'Brutto + / - · Gewinn / Verlust', shortLabel: 'Brutto + / -' },
+        { value: 'invest', label: 'Investiertes Kapital', shortLabel: 'Invest' },
+        { value: 'price', label: 'Aktueller Kurs', shortLabel: 'Kurs' },
+        { value: 'buyPrice', label: 'Ø Kaufkurs', shortLabel: 'Ø Kauf' },
+        { value: 'shares', label: 'Anzahl Anteile', shortLabel: 'Anteile' },
+        { value: 'currency', label: 'Währung', shortLabel: 'Währung' },
+        { value: 'broker', label: 'Depot / Broker', shortLabel: 'Broker' },
+    ];
+
+    useEffect(() => {
+        if (!sortMenuOpen) return;
+        const handlePointerDown = (event: MouseEvent | TouchEvent) => {
+            if (sortDropdownRef.current && !sortDropdownRef.current.contains(event.target as Node)) {
+                setSortMenuOpen(false);
+            }
+        };
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') {
+                setSortMenuOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handlePointerDown);
+        document.addEventListener('touchstart', handlePointerDown);
+        document.addEventListener('keydown', handleKeyDown);
+        return () => {
+            document.removeEventListener('mousedown', handlePointerDown);
+            document.removeEventListener('touchstart', handlePointerDown);
+            document.removeEventListener('keydown', handleKeyDown);
+        };
+    }, [sortMenuOpen]);
 
     // Persistent Tab State
     const [activeTab, setActiveTab] = useState<'stocks' | 'etfs' | 'crypto' | 'vorsorge' | 'bank'>(() => {
@@ -307,11 +346,11 @@ export function Portfolio() {
     return (
         <div className="h-full flex flex-col p-4 md:p-6 space-y-3 bg-gradient-to-br from-background via-background to-muted/20 overflow-hidden iphone-landscape-portfolio-page">
             {/* Header - Fixed Height */}
-            <div className="shrink-0 bg-background pb-4 -mt-4 -mx-4 px-4 md:-mt-6 md:-mx-6 md:px-6 iphone-landscape-portfolio-header-wrap">
+            <div className="shrink-0 relative z-40 bg-background pb-4 -mt-4 -mx-4 px-4 md:-mt-6 md:-mx-6 md:px-6 iphone-landscape-portfolio-header-wrap">
                 <div className="border-b bg-card rounded-t-xl -mx-4 md:-mx-6">
                     <div className="w-full pl-14 pr-4 py-4 md:px-6 md:pl-14 xl:pl-6 iphone-landscape-portfolio-header-content">
                         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 lg:gap-3 iphone-landscape-portfolio-header-row">
-                            <div className="flex items-center gap-3 min-h-[38px] min-w-0 iphone-landscape-portfolio-title-group">
+                            <div className="flex items-center gap-3 min-h-[48px] sm:min-h-[56px] min-w-0 iphone-landscape-portfolio-title-group">
                                 <LandscapeBackButton />
                                 <div className="p-3 rounded-xl bg-gradient-to-br from-emerald-500/20 to-green-500/20 text-emerald-600 dark:text-emerald-400 shrink-0 iphone-landscape-portfolio-icon">
                                     <BarChart3 className="size-6" />
@@ -322,28 +361,28 @@ export function Portfolio() {
                                 </div>
                             </div>
 
-                            <div className="flex items-center justify-between lg:justify-end gap-1.5 sm:gap-2 w-full lg:w-auto lg:ml-auto min-w-0 iphone-landscape-portfolio-actions">
+                            <div className="flex items-center justify-between lg:justify-end gap-1.5 sm:gap-2 w-full lg:w-auto lg:ml-auto min-w-0 shrink-0 iphone-landscape-portfolio-actions">
                                 <button
                                     type="button"
                                     onClick={() => setShowPerformanceDetails(true)}
-                                    className="group flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-lg border border-blue-200 dark:border-blue-800 bg-white dark:bg-card text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/30 font-medium transition-all shadow-sm shrink-0 whitespace-nowrap active:scale-95 cursor-pointer iphone-landscape-btn"
+                                    className="group h-9 sm:h-10 inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-0 leading-normal rounded-lg border border-blue-200 dark:border-blue-800 bg-white dark:bg-card text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/30 text-xs sm:text-sm font-medium transition-all shadow-sm shrink-0 whitespace-nowrap active:scale-95 cursor-pointer iphone-landscape-btn"
                                     title="Performance Details aller Positionen öffnen"
                                 >
-                                    <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
-                                    <span className="hidden md:inline [@media(max-height:520px)]:hidden">Performance Details</span>
-                                    <span className="md:hidden [@media(max-height:520px)]:inline">Details</span>
+                                    <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5 shrink-0" />
+                                    <span className="hidden xl:inline">Performance Details</span>
+                                    <span className="xl:hidden">Details</span>
                                 </button>
                                 <button
                                     onClick={() => refreshAllPrices(true)}
                                     disabled={isGlobalRefreshing}
                                     className={cn(
-                                        "flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg border font-medium transition-all shadow-sm shrink-0 whitespace-nowrap iphone-landscape-btn iphone-action-refresh-btn",
+                                        "h-9 sm:h-10 inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-0 leading-normal rounded-lg border text-xs sm:text-sm font-medium transition-all shadow-sm shrink-0 whitespace-nowrap iphone-landscape-btn iphone-action-refresh-btn cursor-pointer",
                                         "bg-blue-600 text-white border-blue-700 hover:bg-blue-700 hover:border-blue-800",
                                         "active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                                     )}
                                     title="Alle Aktienpreise aktualisieren"
                                 >
-                                    <RefreshCw className={cn("size-4", isGlobalRefreshing && "animate-spin")} />
+                                    <RefreshCw className={cn("size-4 shrink-0", isGlobalRefreshing && "animate-spin")} />
                                     <span className="hidden md:inline tabular-nums">
                                         {isGlobalRefreshing
                                             ? 'Lädt...'
@@ -352,29 +391,67 @@ export function Portfolio() {
                                                 : 'Update'}
                                     </span>
                                 </button>
-                                <select
-                                    className="flex-1 lg:flex-none lg:w-auto min-w-0 max-w-full lg:max-w-[235px] xl:max-w-[260px] truncate px-2.5 sm:px-3 py-2 rounded-lg border border-border bg-card text-xs sm:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all shadow-sm appearance-none cursor-pointer text-center iphone-landscape-select"
-                                    value={sortConfig.key}
-                                    onChange={(e) => handleSort(e.target.value)}
-                                >
-                                    <option value="market">🟢 Börsen geöffnet zuerst · A - Z</option>
-                                    <option value="name">Name · A - Z · alle Börsen</option>
-                                    <option value="value">Wert · Hoch - Tief</option>
-                                    <option value="performance">Performance · Beste %</option>
-                                    <option value="dailyChange">Tagesveränderung · %</option>
-                                    <option value="gainLoss">Brutto + / - · Gewinn / Verlust</option>
-                                    <option value="invest">Investiertes Kapital</option>
-                                    <option value="price">Aktueller Kurs</option>
-                                    <option value="buyPrice">Ø Kaufkurs</option>
-                                    <option value="shares">Anzahl Anteile</option>
-                                    <option value="currency">Währung</option>
-                                    <option value="broker">Depot / Broker</option>
-                                </select>
+                                <div className="relative flex-1 lg:flex-none min-w-0" ref={sortDropdownRef}>
+                                    <button
+                                        type="button"
+                                        onClick={() => setSortMenuOpen(prev => !prev)}
+                                        aria-haspopup="listbox"
+                                        aria-expanded={sortMenuOpen}
+                                        className="w-full lg:w-auto h-9 sm:h-10 inline-flex items-center justify-center gap-1.5 px-3 py-0 leading-normal rounded-lg text-xs sm:text-sm font-bold bg-blue-600/40 hover:bg-blue-600/60 text-white border border-blue-400/50 transition-colors shadow-sm cursor-pointer focus:outline-none whitespace-nowrap"
+                                        title="Positionen sortieren"
+                                    >
+                                        <ArrowUpDown className="size-3.5 shrink-0 text-white" />
+                                        <span className="truncate text-center">
+                                            {portfolioSortOptions.find(opt => opt.value === sortConfig.key)?.shortLabel || 'Sortierung'}
+                                        </span>
+                                    </button>
+                                    {sortMenuOpen && (
+                                        <div
+                                            role="listbox"
+                                            className="absolute left-0 sm:left-auto sm:right-0 top-full mt-1.5 z-[80] min-w-[245px] py-1 rounded-xl border border-slate-300 dark:border-slate-600 bg-card dark:bg-slate-900 shadow-xl"
+                                        >
+                                            {portfolioSortOptions.map(opt => {
+                                                const isActive = sortConfig.key === opt.value;
+                                                return (
+                                                    <div
+                                                        key={opt.value}
+                                                        role="option"
+                                                        aria-selected={isActive}
+                                                        tabIndex={0}
+                                                        onClick={() => {
+                                                            handleSort(opt.value);
+                                                            setSortMenuOpen(false);
+                                                        }}
+                                                        onKeyDown={(e) => {
+                                                            if (e.key === 'Enter' || e.key === ' ') {
+                                                                e.preventDefault();
+                                                                handleSort(opt.value);
+                                                                setSortMenuOpen(false);
+                                                            }
+                                                        }}
+                                                        className={cn(
+                                                            "w-full flex items-center justify-between gap-2 px-3 py-2 text-xs cursor-pointer transition-colors whitespace-nowrap select-none",
+                                                            isActive
+                                                                ? "bg-blue-600/20 dark:bg-blue-600/40 text-blue-700 dark:text-white font-bold"
+                                                                : "text-foreground hover:bg-muted dark:hover:bg-slate-800 font-semibold"
+                                                        )}
+                                                    >
+                                                        <span className="inline-flex items-center gap-2">
+                                                            {opt.isMarket && <span className="size-2 rounded-full bg-emerald-500 shrink-0" />}
+                                                            <span>{opt.label}</span>
+                                                        </span>
+                                                        {isActive && <Check className="size-3.5 shrink-0 text-blue-600 dark:text-white" />}
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
+                                </div>
                                 <button
                                     onClick={() => setIsAddChoiceModalOpen(true)}
-                                    className="flex items-center justify-center gap-1 sm:gap-1.5 bg-primary text-primary-foreground px-2.5 sm:px-3.5 py-2 rounded-lg hover:bg-primary/90 transition-colors font-medium shadow-sm shrink-0 whitespace-nowrap iphone-landscape-btn iphone-action-add-btn"
+                                    className="h-9 sm:h-10 inline-flex items-center justify-center gap-1 sm:gap-1.5 bg-primary text-primary-foreground px-2.5 sm:px-3.5 py-0 leading-normal rounded-lg hover:bg-primary/90 transition-colors text-xs sm:text-sm font-medium shadow-sm shrink-0 whitespace-nowrap iphone-landscape-btn iphone-action-add-btn cursor-pointer"
                                 >
-                                    <Plus className="size-4" />
+                                    <Plus className="size-4 shrink-0" />
                                     <span>Neu</span>
                                 </button>
                             </div>
