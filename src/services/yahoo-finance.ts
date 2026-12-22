@@ -160,6 +160,7 @@ export async function fetchStockHistory(
 
         let result = data.chart?.result?.[0];
         let slicedFromMultiDay = false;
+        let hasExact1dPrevClose = false;
 
         // Fallback for 10Y if range=max returns sparse/empty weekly data on a symbol
         if (range === '10Y' && countValidCandles(result) < 20) {
@@ -180,8 +181,9 @@ export async function fetchStockHistory(
                 fbResult = fallback5d15m?.chart?.result?.[0];
             }
             if (countValidCandles(fbResult) >= 2) {
-                // Preserve 1d meta previousClose if available, otherwise keep 5d meta
+                // Preserve 1d meta previousClose if available, otherwise derive from prior trading day's last candle below
                 const prevClose1d = result?.meta?.regularMarketPreviousClose || result?.meta?.chartPreviousClose || result?.meta?.previousClose;
+                hasExact1dPrevClose = Boolean(prevClose1d && prevClose1d > 0);
                 result = {
                     ...fbResult,
                     meta: {
@@ -258,11 +260,18 @@ export async function fetchStockHistory(
             })
             .filter((p: ChartDataPoint | null): p is ChartDataPoint => p !== null);
 
-        // If 1D fell back to 5d intraday (e.g. ES=F / NQ=F on weekends), keep only the last trading day's session
+        // If 1D fell back to 5d intraday (e.g. ES=F / NQ=F on weekends or Xetra early morning),
+        // keep only the last trading day's session and derive exact previousClose from the prior trading day's last candle
+        // (never use 5d chartPreviousClose, which is 5 trading days old!).
+        let derivedPriorDayClose: number | undefined;
         if (slicedFromMultiDay && points.length > 0) {
             const lastDateObj = new Date(points[points.length - 1].date);
             const lastDayStr = lastDateObj.toDateString();
             const sameDayPoints = points.filter(p => new Date(p.date).toDateString() === lastDayStr);
+            const priorDayPoints = points.filter(p => new Date(p.date).toDateString() !== lastDayStr);
+            if (priorDayPoints.length > 0) {
+                derivedPriorDayClose = priorDayPoints[priorDayPoints.length - 1].value;
+            }
             if (sameDayPoints.length >= 6) {
                 points = sameDayPoints;
             } else {
@@ -272,7 +281,9 @@ export async function fetchStockHistory(
         }
 
         const rawPrevClose = result.meta?.regularMarketPreviousClose || result.meta?.chartPreviousClose || result.meta?.previousClose;
-        let normalizedPrevClose = rawPrevClose ? normalizeYahooPrice(rawPrevClose, resultCurrency, symbol) : undefined;
+        let normalizedPrevClose = (slicedFromMultiDay && !hasExact1dPrevClose && derivedPriorDayClose)
+            ? derivedPriorDayClose
+            : (rawPrevClose ? normalizeYahooPrice(rawPrevClose, resultCurrency, symbol) : undefined);
 
         const firstRegularPoint = points.find(p => !p.session || p.session === 'regular') || points[0];
         const firstValidOpen = opens.find((o: number | null | undefined) => o !== null && o !== undefined && o > 0);
@@ -721,19 +732,36 @@ export async function fetchStockPricePrecise(symbol: string): Promise<{
 }> {
     try {
         let history = await fetchStockHistory(symbol, '1D');
+        let usedWeeklyFallback = false;
         // Robust Fallback (Same as StockDetail): If 1D has no points (weekend, market closed, holiday), fall back to 1W
         if (history.error || !history.data || history.data.length === 0) {
             history = await fetchStockHistory(symbol, '1W');
+            usedWeeklyFallback = true;
         }
 
         if (history.error) return { price: null, previousClose: null, open: null, marketTime: null, currency: null, error: history.error };
 
         if (history.data && history.data.length > 0) {
             const lastPoint = history.data[history.data.length - 1];
+            let resolvedPrevClose = history.previousClose || null;
+            let resolvedOpen = history.open || history.data[0].value || null;
+            // CRITICAL: For a 1W (5d) fallback chart, meta.chartPreviousClose is 5 trading days ago, NOT yesterday!
+            // Derive the true previous close from the last candle of the prior trading day (same as StockDetail).
+            if (usedWeeklyFallback) {
+                const lastDayStr = new Date(lastPoint.date).toDateString();
+                const singleDayPoints = history.data.filter(p => new Date(p.date).toDateString() === lastDayStr);
+                const priorDayPoints = history.data.filter(p => new Date(p.date).toDateString() !== lastDayStr);
+                if (priorDayPoints.length > 0) {
+                    resolvedPrevClose = priorDayPoints[priorDayPoints.length - 1].value;
+                }
+                if (singleDayPoints.length > 0) {
+                    resolvedOpen = singleDayPoints[0].value;
+                }
+            }
             return {
                 price: history.regularMarketPrice ?? lastPoint.value,
-                previousClose: history.previousClose || null,
-                open: history.open || history.data[0].value || null,
+                previousClose: resolvedPrevClose,
+                open: resolvedOpen,
                 marketTime: history.regularMarketTime ?? new Date(lastPoint.date),
                 currency: history.currency || null
             };

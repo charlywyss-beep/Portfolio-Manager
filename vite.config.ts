@@ -140,12 +140,12 @@ export default defineConfig({
                        const calcDivYield = calcDivRate && chartMeta.regularMarketPrice > 0
                            ? parseFloat(((calcDivRate / chartMeta.regularMarketPrice) * 100).toFixed(2))
                            : null;
-                       const prevCloseSafe = chartMeta.previousClose
+                       let prevCloseSafe = chartMeta.previousClose
                            ?? (validCloses.length >= 2 ? validCloses[validCloses.length - 2] : chartMeta.regularMarketPrice);
                        const lastValidOpen = [...rawDailyOpens].reverse().find((v): v is number => typeof v === 'number' && isFinite(v) && v > 0);
-                       const openSafe = chartMeta.regularMarketOpen ?? lastValidOpen ?? prevCloseSafe;
+                       let openSafe = chartMeta.regularMarketOpen ?? lastValidOpen ?? prevCloseSafe;
                        
-                        // Pre-Market / After-Hours aus 5m-Chart (includePrePost) ableiten - kein Crumb noetig
+                        // Pre-Market / After-Hours & exakter Vortag (1d-Chart) - kein Crumb noetig
                         const ext: { state: string | null; prePrice: number | null; prePct: number | null; postPrice: number | null; postPct: number | null; preTime: number | null; postTime: number | null } =
                             { state: null, prePrice: null, prePct: null, postPrice: null, postPct: null, preTime: null, postTime: null };
                         try {
@@ -153,6 +153,13 @@ export default defineConfig({
                             if (exRes.ok) {
                                 const exData: any = await exRes.json();
                                 const r0 = exData.chart?.result?.[0];
+                                const prevFrom1d = r0?.meta?.regularMarketPreviousClose ?? r0?.meta?.chartPreviousClose ?? r0?.meta?.previousClose;
+                                if (typeof prevFrom1d === 'number' && isFinite(prevFrom1d) && prevFrom1d > 0) {
+                                    prevCloseSafe = prevFrom1d;
+                                }
+                                if (typeof r0?.meta?.regularMarketOpen === 'number' && isFinite(r0.meta.regularMarketOpen) && r0.meta.regularMarketOpen > 0) {
+                                    openSafe = r0.meta.regularMarketOpen;
+                                }
                                 const tp = r0?.meta?.currentTradingPeriod;
                                 const ts: number[] = r0?.timestamp || [];
                                 const closes: (number | null)[] = r0?.indicators?.quote?.[0]?.close || [];
@@ -364,7 +371,7 @@ export default defineConfig({
                 fiftyTwoWeekLow: getRawVal(quoteBasic?.fiftyTwoWeekLow) || getRawVal(summaryDetail.fiftyTwoWeekLow) || null,
 
                 regularMarketOpen: getRawVal(quoteBasic?.regularMarketOpen) || getRawVal(summaryDetail.open) || null,
-                regularMarketPreviousClose: getRawVal(quoteBasic?.regularMarketPreviousClose) || getRawVal(summaryDetail.previousClose) || getRawVal(price.regularMarketPreviousClose) || null,
+                regularMarketPreviousClose: getRawVal(quoteBasic?.regularMarketPreviousClose) || getRawVal(price.regularMarketPreviousClose) || getRawVal(summaryDetail.previousClose) || null,
                 preMarketPrice: getRawVal(quoteBasic?.preMarketPrice) ?? getRawVal(price.preMarketPrice) ?? null,
                 preMarketChangePercent: getRawVal(quoteBasic?.preMarketChangePercent) ?? getRawVal(price.preMarketChangePercent) ?? null,
                 postMarketPrice: getRawVal(quoteBasic?.postMarketPrice) ?? getRawVal(price.postMarketPrice) ?? null,

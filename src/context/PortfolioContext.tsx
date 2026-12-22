@@ -691,14 +691,17 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
     };
 
     // Helper to update multiple stocks at once (batch update)
-    const updateStockPricesBatch = (updates: Record<string, { price: number, previousClose?: number, marketTime?: Date, marketState?: string | null }>) => {
+    const updateStockPricesBatch = (
+        updates: Record<string, { price: number, previousClose?: number, marketTime?: Date, marketState?: string | null }>,
+        forceUpdate: boolean = false
+    ) => {
         // Create an uppercase mapping for case-insensitive lookup
         const upperUpdates: Record<string, any> = {};
         Object.entries(updates).forEach(([sym, val]) => {
             upperUpdates[sym.toUpperCase()] = val;
         });
 
-        console.log(`[Batch Update] Processing updates for ${Object.keys(upperUpdates).length} symbols...`);
+        console.log(`[Batch Update] Processing updates for ${Object.keys(upperUpdates).length} symbols...`, { forceUpdate });
 
         setStocks(prev => prev.map(s => {
             if (!s.symbol) return s;
@@ -708,8 +711,8 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
 
             if (update) {
                 // PROTECTION: If we already have a newer quote (e.g. from Realtime Chart), DO NOT overwrite with older batch data
-                // unless the stored quote was previously poisoned by a Pre/Post-Market price.
-                if (s.lastQuoteDate && update.marketTime) {
+                // unless forceUpdate is set (e.g. manual refresh / 1D Deep Chart Sync) or stored quote was poisoned by Pre/Post price.
+                if (!forceUpdate && s.lastQuoteDate && update.marketTime) {
                     const existingDate = new Date(s.lastQuoteDate);
                     const newDate = new Date(update.marketTime);
                     const isPoisonedByExtended = (s.postMarketPrice && Math.abs(s.currentPrice - s.postMarketPrice) < 0.01 && Math.abs(update.price - s.postMarketPrice) > 0.01)
@@ -802,19 +805,33 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
         setIsGlobalRefreshing(true);
         console.log("Global Refresh: Starting...", { force, skipThrottleUpdate });
 
-        // Snapshot current prices to detect whether Yahoo actually delivered at least one new price
+        // Snapshot current prices & previousClose to detect real updates
         const prevPriceMap = new Map<string, number>();
+        const prevCloseMap = new Map<string, number>();
         stocks.forEach(s => {
-            if (s.symbol) prevPriceMap.set(s.symbol.toUpperCase(), s.currentPrice || 0);
+            if (s.symbol) {
+                prevPriceMap.set(s.symbol.toUpperCase(), s.currentPrice || 0);
+                prevCloseMap.set(s.symbol.toUpperCase(), s.previousClose || 0);
+            }
         });
         let hasAnyPriceChange = false;
-        const detectPriceChange = (batch: Record<string, { price?: number | null }>) => {
+        let hasAnyResponse = false;
+        const detectPriceChange = (batch: Record<string, { price?: number | null; previousClose?: number | null }>) => {
             for (const [sym, val] of Object.entries(batch)) {
                 if (typeof val?.price === 'number' && val.price > 0) {
-                    const prevPrice = prevPriceMap.get(sym.toUpperCase());
+                    hasAnyResponse = true;
+                    const key = sym.toUpperCase();
+                    const prevPrice = prevPriceMap.get(key);
                     if (prevPrice !== undefined && Math.abs(val.price - prevPrice) > 0.0001) {
                         hasAnyPriceChange = true;
-                        prevPriceMap.set(sym.toUpperCase(), val.price);
+                        prevPriceMap.set(key, val.price);
+                    }
+                    if (typeof val.previousClose === 'number' && val.previousClose > 0) {
+                        const oldPrevClose = prevCloseMap.get(key);
+                        if (oldPrevClose !== undefined && Math.abs(val.previousClose - oldPrevClose) > 0.0001) {
+                            hasAnyPriceChange = true;
+                            prevCloseMap.set(key, val.previousClose);
+                        }
                     }
                 }
             }
@@ -832,7 +849,7 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
             const updates = await fetchStockQuotes(symbols);
             if (updates && Object.keys(updates).length > 0) {
                 detectPriceChange(updates);
-                updateStockPricesBatch(updates);
+                updateStockPricesBatch(updates, force);
             }
 
             // 1b. Backfill GD50 / GD200 / 52W-High-Low via 1Y chart history for any stocks still missing GD200
@@ -925,7 +942,9 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
                 }
                 if (Object.keys(results).length > 0) {
                     detectPriceChange(results);
-                    updateStockPricesBatch(results);
+                    // Deep Chart Sync (1D chart) ist dieselbe Quelle wie StockDetail -> immer mit forceUpdate=true anwenden,
+                    // damit exakter Vortag (previousClose) & Live-Kurs nicht durch minimale Zeitstempel-Differenzen blockiert werden.
+                    updateStockPricesBatch(results, true);
                 }
             }
 
@@ -934,8 +953,8 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
         } finally {
             if (!skipThrottleUpdate) {
                 lastCheckedAtRef.current = Date.now();
-                // Only reset "Vor 0 Min" when Yahoo actually delivered at least one changed price (or on very first load)
-                if (hasAnyPriceChange || !lastGlobalRefresh) {
+                // Bei manuellem Klick (force) oder tatsächlicher Kurs-/Vortags-Änderung Zeitstempel sofort auf "0 Min" setzen
+                if (hasAnyPriceChange || (force && hasAnyResponse) || !lastGlobalRefresh) {
                     setLastGlobalRefresh(new Date());
                 }
                 // Force an immediate refresh tick to update all labels simultaneously
