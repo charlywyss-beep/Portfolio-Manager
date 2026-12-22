@@ -1395,22 +1395,22 @@ export function StockDetail() {
     return (
         <div className="stock-detail-page p-2 md:px-0.5 md:py-2 space-y-4 md:space-y-6 duration-500 pb-16 landscape:pb-10 pl-[max(env(safe-area-inset-left,0px),0.5rem)] pr-[max(env(safe-area-inset-right,0px),0.5rem)] xl:pl-0 xl:pr-0">
             {/* Sticky Header on Desktop and Mobile */}
-            <div className="stock-detail-sticky-header sticky top-0 -mx-2 md:-mx-3.5 xl:mx-0 px-3 py-1.5 sm:pt-[25px] sm:pb-2.5 lg:py-2 xl:py-1.5 md:px-4 lg:min-h-[88px] xl:min-h-[92px] lg:flex lg:flex-col lg:justify-center z-50 bg-background border-b border-border shadow-md transition-all -mt-2 mb-0 pl-[max(env(safe-area-inset-left,0px),0.75rem)] pr-[max(env(safe-area-inset-right,0px),0.75rem)] md:pl-4 md:pr-4">
-                {/* Desktop & iPad Landscape: einheitlicher 38x38 Zurück-Button (auf iPad Quer exakt auf gleicher Höhe wie Hamburger, auf Desktop x=24px y=27px) */}
+            <div className="stock-detail-sticky-header sticky top-0 -mx-2 md:-mx-3.5 xl:mx-0 px-3 py-1.5 sm:pt-[20px] sm:pb-2.5 lg:py-2 xl:py-1.5 md:px-4 lg:min-h-[88px] xl:min-h-[92px] lg:flex lg:flex-col lg:justify-center z-50 bg-background border-b border-border shadow-md transition-all -mt-2 mb-0 pl-[max(env(safe-area-inset-left,0px),0.75rem)] pr-[max(env(safe-area-inset-right,0px),0.75rem)] md:pl-4 md:pr-4">
+                {/* Desktop & iPad Landscape: einheitlicher 48x48 Zurück-Button (exakt gleich gross wie Hamburger & Aktien-Logo) */}
                 <LandscapeBackButton
                     onClick={handleBackNavigation}
                     title={backButtonTitle}
-                    className="hidden lg:flex absolute lg:left-[58px] xl:left-6 lg:top-[25px] xl:top-[27px] z-10"
+                    className="hidden lg:flex absolute lg:left-[72px] xl:left-6 lg:top-[20px] xl:top-[22px] z-10"
                 />
-                <div className="stock-detail-top-actions flex lg:hidden items-center justify-between gap-1.5 sm:gap-2 mb-2 landscape:mb-1 pl-12 sm:pl-[46px] w-full overflow-hidden">
+                <div className="stock-detail-top-actions flex lg:hidden items-center justify-between gap-1.5 sm:gap-2 mb-2 landscape:mb-1 pl-12 sm:pl-[56px] w-full overflow-hidden">
                     <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                         <button
                             onClick={handleBackNavigation}
-                            className="lg:hidden h-7 w-7 sm:h-[38px] sm:w-[38px] inline-flex items-center justify-center leading-none rounded-lg sm:rounded-xl bg-secondary/90 hover:bg-secondary text-foreground border border-foreground/40 hover:border-foreground/75 shadow-sm p-0 transition-all group active:scale-95 shrink-0 cursor-pointer"
+                            className="lg:hidden h-7 w-7 sm:size-12 [@media(max-height:500px)]:size-7 inline-flex items-center justify-center leading-none rounded-lg sm:rounded-xl [@media(max-height:500px)]:rounded-lg bg-secondary/90 hover:bg-secondary text-foreground border border-foreground/40 hover:border-foreground/75 shadow-sm p-0 transition-all group active:scale-95 shrink-0 cursor-pointer"
                             title={backButtonTitle}
                             aria-label="Zurück"
                         >
-                            <ArrowLeft className="size-3.5 sm:size-5 transition-transform group-hover:-translate-x-0.5" />
+                            <ArrowLeft className="size-3.5 sm:size-6 [@media(max-height:500px)]:size-3.5 transition-transform group-hover:-translate-x-0.5" />
                         </button>
                     </div>
 
@@ -1443,7 +1443,7 @@ export function StockDetail() {
 
                 <div className="flex flex-col md:grid md:grid-cols-[1fr_auto_1fr] md:items-center gap-2 md:gap-4 pl-0">
                     {/* Left: Stock Info */}
-                    <div className="flex items-center gap-2.5 md:gap-3 min-w-0 lg:pl-[92px] xl:pl-[56px]">
+                    <div className="flex items-center gap-2.5 md:gap-3 min-w-0 lg:pl-[116px] xl:pl-[68px]">
                         <div
                             className={cn(
                                 "stock-detail-logo-wrap bg-card rounded-xl shrink-0 flex items-center justify-center",

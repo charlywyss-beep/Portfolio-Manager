@@ -891,15 +891,15 @@ export function EditDividendPage() {
     return (
         <div className="bg-background pb-20">
             {/* Header */}
-            <div className="flex items-center gap-3 sm:gap-4 pl-14 pr-4 py-3 md:py-4 md:min-h-[88px] md:pl-14 xl:pl-8 border-b border-border bg-background sticky top-0 z-50 w-full shadow-md">
+            <div className="flex items-center gap-3 sm:gap-4 pl-14 pr-4 py-3 md:py-4 md:min-h-[88px] sm:pl-[60px] md:pl-[60px] xl:pl-8 border-b border-border bg-background sticky top-0 z-50 w-full shadow-md">
                 <button
                     type="button"
                     onClick={handleBack}
-                    className="inline-flex items-center justify-center h-[38px] w-[38px] rounded-xl bg-secondary/90 hover:bg-secondary text-foreground border border-foreground/40 hover:border-foreground/75 shadow-sm shrink-0 transition-all active:scale-95 cursor-pointer"
+                    className="inline-flex items-center justify-center size-[38px] sm:size-12 [@media(max-height:500px)]:size-9 rounded-xl bg-secondary/90 hover:bg-secondary text-foreground border border-foreground/40 hover:border-foreground/75 shadow-sm shrink-0 transition-all active:scale-95 cursor-pointer"
                     title="Zurück"
                     aria-label="Zurück"
                 >
-                    <ArrowLeft className="size-5" />
+                    <ArrowLeft className="size-5 sm:size-6 [@media(max-height:500px)]:size-4" />
                 </button>
                 <div className="flex-1 flex items-center gap-3 min-w-0 mr-2">
                     {logoUrl && (
