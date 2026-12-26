@@ -220,16 +220,37 @@ export function PositionTable({
 
         // Horizontal swipe: only when touch started to the right of the "Aktie" column (> 140px)
         if (touchStartRef.current.x > 140 && Math.abs(dx) > 35 && Math.abs(dx) > Math.abs(dy) * 1.2 && dt < 700) {
+            const maxIdx = window.innerWidth >= 640 ? 7 : 8;
             if (dx < 0) {
                 // Swiped left -> next column
-                setMobileColIndex((i) => Math.min(8, i + 1));
+                setMobileColIndex((i) => Math.min(maxIdx, i + 1));
             } else {
                 // Swiped right -> prev column
-                setMobileColIndex((i) => Math.max(0, i - 1));
+                setMobileColIndex((i) => Math.max(0, Math.min(maxIdx, i) - 1));
             }
         }
         touchStartRef.current = null;
     };
+
+    // iPad Hochformat (sm..md, 640..1023px): immer 2 Datenspalten gleichzeitig sichtbar (sliding window 0..7)
+    const ipadLeftIdx = Math.min(7, mobileColIndex);
+    const ipadRightIdx = ipadLeftIdx + 1;
+    const stepIpadLeft = (e: React.MouseEvent) => {
+        e.stopPropagation();
+        setMobileColIndex((i) => Math.max(0, Math.min(7, i) - 1));
+    };
+    const stepIpadRight = (e: React.MouseEvent) => {
+        e.stopPropagation();
+        setMobileColIndex((i) => Math.min(7, Math.min(7, i) + 1));
+    };
+    const getPosColVis = (colIdx: number, desktopBreak: 'lg' | 'xl', showOnIphoneLandscape = false) => cn(
+        mobileColIndex === colIdx ? "table-cell" : "hidden",
+        (colIdx === ipadLeftIdx || colIdx === ipadRightIdx) ? "sm:table-cell" : "sm:hidden",
+        desktopBreak === 'lg' ? "lg:table-cell" : "lg:hidden xl:table-cell",
+        showOnIphoneLandscape && "[@media(orientation:landscape)_and_(max-height:500px)]:table-cell"
+    );
+    const getPosRightThPad = (colIdx: number) => colIdx === ipadRightIdx ? "sm:pr-4 lg:pr-1.5 xl:pr-1.5 2xl:pr-3.5" : "sm:pr-2 lg:pr-1.5 xl:pr-1.5 2xl:pr-3.5";
+    const getPosRightTdPad = (colIdx: number) => colIdx === ipadRightIdx ? "sm:pr-5 lg:pr-1.5 xl:pr-1.5 2xl:pr-3.5" : "sm:pr-2 lg:pr-1.5 xl:pr-1.5 2xl:pr-3.5";
 
     return (
         <div className="flex-1 min-h-0 flex flex-col space-y-3 overflow-hidden iphone-landscape-table-wrapper">
@@ -284,15 +305,15 @@ export function PositionTable({
                 <div
                     onTouchStart={handleTouchStart}
                     onTouchEnd={handleTouchEnd}
-                    className="overflow-y-auto overflow-x-hidden md:overflow-x-auto overscroll-x-none touch-pan-y flex-1 min-h-0 p-0 w-full snap-y snap-mandatory scroll-pt-[48px] md:snap-none md:scroll-pt-0 iphone-landscape-table-scroll"
+                    className="overflow-y-auto overflow-x-hidden lg:overflow-x-auto overscroll-x-none touch-pan-y flex-1 min-h-0 p-0 w-full snap-y snap-mandatory scroll-pt-[48px] sm:snap-none sm:scroll-pt-0 iphone-landscape-table-scroll"
                 >
-                    <table className="w-full max-w-full text-xs md:text-[13px] 2xl:text-sm border-collapse table-fixed md:table-auto iphone-landscape-table">
+                    <table className="w-full max-w-full text-xs md:text-[13px] 2xl:text-sm border-collapse table-fixed lg:table-auto iphone-landscape-table">
                         <thead>
                             <tr className="border-b border-border bg-muted/20 iphone-landscape-table-header-row">
                                 {/* 0. Aktie */}
                                 <th
                                     onClick={() => onSort?.('aktie_toggle')}
-                                    className="text-left px-3 md:px-2 xl:px-2.5 2xl:px-4 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-[15px] md:text-xs uppercase tracking-wider sticky top-0 left-0 z-40 bg-card shadow-[5px_0_5px_-5px_rgba(0,0,0,0.1)] w-[58%] md:w-[178px] md:min-w-[178px] md:max-w-[178px] lg:w-[205px] lg:min-w-[205px] lg:max-w-[205px] xl:w-[192px] xl:min-w-[192px] xl:max-w-[192px] 2xl:w-[270px] 2xl:min-w-[270px] 2xl:max-w-[270px] touch-pan-y align-middle iphone-landscape-col-stock cursor-pointer select-none transition-colors overflow-hidden"
+                                    className="text-left px-3 sm:px-3.5 lg:px-2 xl:px-2.5 2xl:px-4 py-0 sm:py-2 h-12 sm:h-auto font-semibold text-foreground sm:text-muted-foreground text-[15px] sm:text-xs uppercase tracking-wider sticky top-0 left-0 z-40 bg-card shadow-[5px_0_5px_-5px_rgba(0,0,0,0.1)] w-[58%] sm:w-auto lg:w-[205px] lg:min-w-[205px] lg:max-w-[205px] xl:w-[192px] xl:min-w-[192px] xl:max-w-[192px] 2xl:w-[270px] 2xl:min-w-[270px] 2xl:max-w-[270px] touch-pan-y align-middle iphone-landscape-col-stock cursor-pointer select-none transition-colors overflow-hidden"
                                     title="Klick: Wechselt zwischen Geöffnet zuerst und A - Z"
                                 >
                                     <div className="flex items-center justify-between sm:justify-start gap-2 sm:gap-3 w-full pr-1">
@@ -329,374 +350,233 @@ export function PositionTable({
                                 {/* 1. Anzahl */}
                                 <th
                                     className={cn(
-                                        "pl-1 pr-3.5 md:px-1.5 xl:px-1.5 2xl:px-3.5 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-[13px] md:text-xs uppercase tracking-wider text-right sticky top-0 z-30 bg-card align-middle lg:w-[54px] xl:w-[52px] 2xl:w-24 whitespace-nowrap",
-                                        mobileColIndex === 0 ? "table-cell md:hidden lg:table-cell" : "hidden lg:table-cell"
+                                        "pl-1 pr-3.5 sm:pl-2 py-0 sm:py-2 h-12 sm:h-auto font-semibold text-foreground sm:text-muted-foreground text-[13px] sm:text-xs uppercase tracking-wider text-right sticky top-0 z-30 bg-card align-middle sm:w-[130px] lg:w-[54px] xl:w-[52px] 2xl:w-24 whitespace-nowrap",
+                                        getPosRightThPad(0),
+                                        getPosColVis(0, 'lg')
                                     )}
                                 >
-                                    <div className="flex md:hidden items-center justify-between w-[110px] ml-auto h-12">
-                                        <button
-                                            type="button"
-                                            onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.max(0, i - 1)); }}
-                                            disabled={mobileColIndex === 0}
-                                            className="p-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"
-                                        >
-                                            <ChevronLeft className="size-4" />
-                                        </button>
-                                        <span className="whitespace-nowrap font-semibold text-center flex-1 px-0.5">
-                                            Anzahl
-                                        </span>
-                                        <button
-                                            type="button"
-                                            onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.min(8, i + 1)); }}
-                                            disabled={mobileColIndex === 8}
-                                            className="p-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"
-                                        >
-                                            <ChevronRight className="size-4" />
-                                        </button>
+                                    <div className="flex sm:hidden items-center justify-between w-[110px] ml-auto h-12">
+                                        <button type="button" onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.max(0, i - 1)); }} disabled={mobileColIndex === 0} className="p-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"><ChevronLeft className="size-4" /></button>
+                                        <span className="whitespace-nowrap font-semibold text-center flex-1 px-0.5">Anzahl</span>
+                                        <button type="button" onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.min(8, i + 1)); }} disabled={mobileColIndex === 8} className="pl-1 pr-0 py-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"><ChevronRight className="size-4" /></button>
                                     </div>
-                                    <span
-                                        onClick={() => onSort?.('shares')}
-                                        className="hidden md:inline-flex items-center justify-end gap-1 w-full cursor-pointer hover:text-foreground select-none transition-colors"
-                                        title="Nach Anzahl sortieren"
-                                    >
+                                    <div className="hidden sm:flex lg:hidden [@media(orientation:landscape)_and_(max-height:500px)]:hidden items-center justify-end gap-1 w-full">
+                                        <button type="button" onClick={stepIpadLeft} disabled={ipadLeftIdx === 0} className="pl-0 pr-1 py-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0 cursor-pointer" aria-label="Vorherige Spalte"><ChevronLeft className="size-4" /></button>
+                                        <span onClick={() => onSort?.('shares')} className="whitespace-nowrap font-semibold cursor-pointer hover:text-foreground">Anzahl{sortConfig?.key === 'shares' ? (sortConfig.direction === 'asc' ? ' ↑' : ' ↓') : ''}</span>
+                                    </div>
+                                    <span onClick={() => onSort?.('shares')} className="hidden lg:inline-flex items-center justify-end gap-1 w-full cursor-pointer hover:text-foreground select-none transition-colors" title="Nach Anzahl sortieren">
                                         <span className="2xl:hidden">Stk.</span>
                                         <span className="hidden 2xl:inline">Anzahl</span>
-                                        {sortConfig?.key === 'shares' && (
-                                            <span className="text-primary font-bold">{sortConfig.direction === 'asc' ? '↑' : '↓'}</span>
-                                        )}
+                                        {sortConfig?.key === 'shares' && <span className="text-primary font-bold">{sortConfig.direction === 'asc' ? '↑' : '↓'}</span>}
                                     </span>
                                 </th>
 
                                 {/* 2. Ø Kauf */}
                                 <th
                                     className={cn(
-                                        "pl-1 pr-3.5 md:px-1.5 xl:px-1.5 2xl:px-3.5 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-[13px] md:text-xs uppercase tracking-wider text-right sticky top-0 z-30 bg-card align-middle whitespace-nowrap",
-                                        mobileColIndex === 1 ? "table-cell md:hidden xl:table-cell" : "hidden xl:table-cell"
+                                        "pl-1 pr-3.5 sm:pl-2 py-0 sm:py-2 h-12 sm:h-auto font-semibold text-foreground sm:text-muted-foreground text-[13px] sm:text-xs uppercase tracking-wider text-right sticky top-0 z-30 bg-card align-middle sm:w-[155px] lg:w-auto whitespace-nowrap",
+                                        getPosRightThPad(1),
+                                        getPosColVis(1, 'xl')
                                     )}
                                 >
-                                    <div className="flex md:hidden items-center justify-between w-[110px] ml-auto h-12">
-                                        <button
-                                            type="button"
-                                            onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.max(0, i - 1)); }}
-                                            disabled={mobileColIndex === 0}
-                                            className="p-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"
-                                        >
-                                            <ChevronLeft className="size-4" />
-                                        </button>
-                                        <span className="whitespace-nowrap font-semibold text-center flex-1 px-0.5">
-                                            Ø Kauf
-                                        </span>
-                                        <button
-                                            type="button"
-                                            onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.min(8, i + 1)); }}
-                                            disabled={mobileColIndex === 8}
-                                            className="p-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"
-                                        >
-                                            <ChevronRight className="size-4" />
-                                        </button>
+                                    <div className="flex sm:hidden items-center justify-between w-[110px] ml-auto h-12">
+                                        <button type="button" onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.max(0, i - 1)); }} disabled={mobileColIndex === 0} className="p-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"><ChevronLeft className="size-4" /></button>
+                                        <span className="whitespace-nowrap font-semibold text-center flex-1 px-0.5">Ø Kauf</span>
+                                        <button type="button" onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.min(8, i + 1)); }} disabled={mobileColIndex === 8} className="pl-1 pr-0 py-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"><ChevronRight className="size-4" /></button>
                                     </div>
-                                    <span
-                                        onClick={() => onSort?.('buyPrice')}
-                                        className="hidden md:inline-flex items-center justify-end gap-1 w-full cursor-pointer hover:text-foreground select-none transition-colors"
-                                        title="Nach Kaufkurs sortieren"
-                                    >
+                                    <div className="hidden sm:flex lg:hidden [@media(orientation:landscape)_and_(max-height:500px)]:hidden items-center justify-end gap-1 w-full">
+                                        {ipadLeftIdx === 1 && <button type="button" onClick={stepIpadLeft} className="pl-0 pr-1 py-1 rounded hover:bg-muted shrink-0 cursor-pointer" aria-label="Vorherige Spalte"><ChevronLeft className="size-4" /></button>}
+                                        <span onClick={() => onSort?.('buyPrice')} className="whitespace-nowrap font-semibold cursor-pointer hover:text-foreground">Ø Kauf{sortConfig?.key === 'buyPrice' ? (sortConfig.direction === 'asc' ? ' ↑' : ' ↓') : ''}</span>
+                                        {ipadRightIdx === 1 && <button type="button" onClick={stepIpadRight} className="pl-1 pr-0 py-1 rounded hover:bg-muted shrink-0 cursor-pointer" aria-label="Nächste Spalte"><ChevronRight className="size-4" /></button>}
+                                    </div>
+                                    <span onClick={() => onSort?.('buyPrice')} className="hidden lg:inline-flex items-center justify-end gap-1 w-full cursor-pointer hover:text-foreground select-none transition-colors" title="Nach Kaufkurs sortieren">
                                         <span>Ø Kauf</span>
-                                        {sortConfig?.key === 'buyPrice' && (
-                                            <span className="text-primary font-bold">{sortConfig.direction === 'asc' ? '↑' : '↓'}</span>
-                                        )}
+                                        {sortConfig?.key === 'buyPrice' && <span className="text-primary font-bold">{sortConfig.direction === 'asc' ? '↑' : '↓'}</span>}
                                     </span>
                                 </th>
 
                                 {/* 3. Invest */}
                                 <th
                                     className={cn(
-                                        "pl-1 pr-3.5 md:px-1.5 xl:px-1.5 2xl:px-3.5 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-[13px] md:text-xs uppercase tracking-wider text-right sticky top-0 z-30 bg-card align-middle whitespace-nowrap",
-                                        mobileColIndex === 2 ? "table-cell md:hidden xl:table-cell" : "hidden xl:table-cell"
+                                        "pl-1 pr-3.5 sm:pl-2 py-0 sm:py-2 h-12 sm:h-auto font-semibold text-foreground sm:text-muted-foreground text-[13px] sm:text-xs uppercase tracking-wider text-right sticky top-0 z-30 bg-card align-middle sm:w-[160px] lg:w-auto whitespace-nowrap",
+                                        getPosRightThPad(2),
+                                        getPosColVis(2, 'xl')
                                     )}
                                 >
-                                    <div className="flex md:hidden items-center justify-between w-[110px] ml-auto h-12">
-                                        <button
-                                            type="button"
-                                            onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.max(0, i - 1)); }}
-                                            disabled={mobileColIndex === 0}
-                                            className="p-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"
-                                        >
-                                            <ChevronLeft className="size-4" />
-                                        </button>
-                                        <span className="whitespace-nowrap font-semibold text-center flex-1 px-0.5">
-                                            Invest
-                                        </span>
-                                        <button
-                                            type="button"
-                                            onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.min(8, i + 1)); }}
-                                            disabled={mobileColIndex === 8}
-                                            className="p-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"
-                                        >
-                                            <ChevronRight className="size-4" />
-                                        </button>
+                                    <div className="flex sm:hidden items-center justify-between w-[110px] ml-auto h-12">
+                                        <button type="button" onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.max(0, i - 1)); }} disabled={mobileColIndex === 0} className="p-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"><ChevronLeft className="size-4" /></button>
+                                        <span className="whitespace-nowrap font-semibold text-center flex-1 px-0.5">Invest</span>
+                                        <button type="button" onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.min(8, i + 1)); }} disabled={mobileColIndex === 8} className="pl-1 pr-0 py-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"><ChevronRight className="size-4" /></button>
                                     </div>
-                                    <span
-                                        onClick={() => onSort?.('invest')}
-                                        className="hidden md:inline-flex items-center justify-end gap-1 w-full cursor-pointer hover:text-foreground select-none transition-colors"
-                                        title="Nach Investitionssumme sortieren"
-                                    >
+                                    <div className="hidden sm:flex lg:hidden [@media(orientation:landscape)_and_(max-height:500px)]:hidden items-center justify-end gap-1 w-full">
+                                        {ipadLeftIdx === 2 && <button type="button" onClick={stepIpadLeft} className="pl-0 pr-1 py-1 rounded hover:bg-muted shrink-0 cursor-pointer" aria-label="Vorherige Spalte"><ChevronLeft className="size-4" /></button>}
+                                        <span onClick={() => onSort?.('invest')} className="whitespace-nowrap font-semibold cursor-pointer hover:text-foreground">Invest{sortConfig?.key === 'invest' ? (sortConfig.direction === 'asc' ? ' ↑' : ' ↓') : ''}</span>
+                                        {ipadRightIdx === 2 && <button type="button" onClick={stepIpadRight} className="pl-1 pr-0 py-1 rounded hover:bg-muted shrink-0 cursor-pointer" aria-label="Nächste Spalte"><ChevronRight className="size-4" /></button>}
+                                    </div>
+                                    <span onClick={() => onSort?.('invest')} className="hidden lg:inline-flex items-center justify-end gap-1 w-full cursor-pointer hover:text-foreground select-none transition-colors" title="Nach Investitionssumme sortieren">
                                         <span>Invest</span>
-                                        {sortConfig?.key === 'invest' && (
-                                            <span className="text-primary font-bold">{sortConfig.direction === 'asc' ? '↑' : '↓'}</span>
-                                        )}
+                                        {sortConfig?.key === 'invest' && <span className="text-primary font-bold">{sortConfig.direction === 'asc' ? '↑' : '↓'}</span>}
                                     </span>
                                 </th>
 
                                 {/* 4. Kurs */}
                                 <th
                                     className={cn(
-                                        "pl-1 pr-3.5 md:px-1.5 xl:px-1.5 2xl:px-3.5 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-[13px] md:text-xs uppercase tracking-wider text-right sticky top-0 z-30 bg-card align-middle whitespace-nowrap",
-                                        mobileColIndex === 3 ? "table-cell" : "hidden md:table-cell"
+                                        "pl-1 pr-3.5 sm:pl-2 py-0 sm:py-2 h-12 sm:h-auto font-semibold text-foreground sm:text-muted-foreground text-[13px] sm:text-xs uppercase tracking-wider text-right sticky top-0 z-30 bg-card align-middle sm:w-[155px] lg:w-auto whitespace-nowrap",
+                                        getPosRightThPad(3),
+                                        getPosColVis(3, 'lg', true)
                                     )}
                                 >
-                                    <div className="flex md:hidden items-center justify-between w-[110px] ml-auto h-12">
-                                        <button
-                                            type="button"
-                                            onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.max(0, i - 1)); }}
-                                            disabled={mobileColIndex === 0}
-                                            className="p-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"
-                                        >
-                                            <ChevronLeft className="size-4" />
-                                        </button>
-                                        <span className="whitespace-nowrap font-semibold text-center flex-1 px-0.5">
-                                            Kurs
-                                        </span>
-                                        <button
-                                            type="button"
-                                            onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.min(8, i + 1)); }}
-                                            disabled={mobileColIndex === 8}
-                                            className="p-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"
-                                        >
-                                            <ChevronRight className="size-4" />
-                                        </button>
+                                    <div className="flex sm:hidden items-center justify-between w-[110px] ml-auto h-12">
+                                        <button type="button" onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.max(0, i - 1)); }} disabled={mobileColIndex === 0} className="p-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"><ChevronLeft className="size-4" /></button>
+                                        <span className="whitespace-nowrap font-semibold text-center flex-1 px-0.5">Kurs</span>
+                                        <button type="button" onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.min(8, i + 1)); }} disabled={mobileColIndex === 8} className="pl-1 pr-0 py-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"><ChevronRight className="size-4" /></button>
                                     </div>
-                                    <span
-                                        onClick={() => onSort?.('price')}
-                                        className="hidden md:inline-flex items-center justify-end gap-1 w-full cursor-pointer hover:text-foreground select-none transition-colors"
-                                        title="Nach aktuellem Kurs sortieren"
-                                    >
+                                    <div className="hidden sm:flex lg:hidden [@media(orientation:landscape)_and_(max-height:500px)]:hidden items-center justify-end gap-1 w-full">
+                                        {ipadLeftIdx === 3 && <button type="button" onClick={stepIpadLeft} className="pl-0 pr-1 py-1 rounded hover:bg-muted shrink-0 cursor-pointer" aria-label="Vorherige Spalte"><ChevronLeft className="size-4" /></button>}
+                                        <span onClick={() => onSort?.('price')} className="whitespace-nowrap font-semibold cursor-pointer hover:text-foreground">Kurs{sortConfig?.key === 'price' ? (sortConfig.direction === 'asc' ? ' ↑' : ' ↓') : ''}</span>
+                                        {ipadRightIdx === 3 && <button type="button" onClick={stepIpadRight} className="pl-1 pr-0 py-1 rounded hover:bg-muted shrink-0 cursor-pointer" aria-label="Nächste Spalte"><ChevronRight className="size-4" /></button>}
+                                    </div>
+                                    <span onClick={() => onSort?.('price')} className="hidden lg:inline-flex [@media(orientation:landscape)_and_(max-height:500px)]:inline-flex items-center justify-end gap-1 w-full cursor-pointer hover:text-foreground select-none transition-colors" title="Nach aktuellem Kurs sortieren">
                                         <span>Kurs</span>
-                                        {sortConfig?.key === 'price' && (
-                                            <span className="text-primary font-bold">{sortConfig.direction === 'asc' ? '↑' : '↓'}</span>
-                                        )}
+                                        {sortConfig?.key === 'price' && <span className="text-primary font-bold">{sortConfig.direction === 'asc' ? '↑' : '↓'}</span>}
                                     </span>
                                 </th>
 
-                                {/* 4b. Tagesveränderung % */}
+                                {/* 4b. Tagesveränderung % (ohne "am") */}
                                 <th
                                     className={cn(
-                                        "pl-1 pr-3.5 md:px-1.5 xl:px-1.5 2xl:px-3.5 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-[13px] md:text-xs uppercase tracking-wider text-right sticky top-0 z-30 bg-card align-middle whitespace-nowrap",
-                                        mobileColIndex === 4 ? "table-cell" : "hidden md:table-cell"
+                                        "pl-1 pr-3.5 sm:pl-2 py-0 sm:py-2 h-12 sm:h-auto font-semibold text-foreground sm:text-muted-foreground text-[13px] sm:text-xs uppercase tracking-wider text-right sticky top-0 z-30 bg-card align-middle sm:w-[155px] lg:w-auto whitespace-nowrap",
+                                        getPosRightThPad(4),
+                                        getPosColVis(4, 'lg', true)
                                     )}
                                 >
-                                    <div className="flex md:hidden items-center justify-between w-[110px] ml-auto h-12">
-                                        <button
-                                            type="button"
-                                            onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.max(0, i - 1)); }}
-                                            disabled={mobileColIndex === 0}
-                                            className="p-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"
-                                        >
-                                            <ChevronLeft className="size-4" />
-                                        </button>
-                                        <span className="whitespace-nowrap font-semibold text-center flex-1 px-0.5">
-                                            Heute %
-                                        </span>
-                                        <button
-                                            type="button"
-                                            onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.min(8, i + 1)); }}
-                                            disabled={mobileColIndex === 8}
-                                            className="p-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"
-                                        >
-                                            <ChevronRight className="size-4" />
-                                        </button>
+                                    <div className="flex sm:hidden items-center justify-between w-[110px] ml-auto h-12">
+                                        <button type="button" onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.max(0, i - 1)); }} disabled={mobileColIndex === 0} className="p-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"><ChevronLeft className="size-4" /></button>
+                                        <span className="whitespace-nowrap font-semibold text-center flex-1 px-0.5">% {activeDateLabel}</span>
+                                        <button type="button" onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.min(8, i + 1)); }} disabled={mobileColIndex === 8} className="pl-1 pr-0 py-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"><ChevronRight className="size-4" /></button>
                                     </div>
-                                    <span
-                                        onClick={() => onSort?.('dailyChange')}
-                                        className="hidden md:inline-flex items-center justify-end gap-1 w-full cursor-pointer hover:text-foreground select-none transition-colors whitespace-nowrap"
-                                        title={`Nach Tagesveränderung am ${activeDateLabel} sortieren`}
-                                    >
-                                        <span>% am {activeDateLabel}</span>
-                                        {sortConfig?.key === 'dailyChange' && (
-                                            <span className="text-primary font-bold">{sortConfig.direction === 'asc' ? '↑' : '↓'}</span>
-                                        )}
+                                    <div className="hidden sm:flex lg:hidden [@media(orientation:landscape)_and_(max-height:500px)]:hidden items-center justify-end gap-1 w-full">
+                                        {ipadLeftIdx === 4 && <button type="button" onClick={stepIpadLeft} className="pl-0 pr-1 py-1 rounded hover:bg-muted shrink-0 cursor-pointer" aria-label="Vorherige Spalte"><ChevronLeft className="size-4" /></button>}
+                                        <span onClick={() => onSort?.('dailyChange')} className="whitespace-nowrap font-semibold cursor-pointer hover:text-foreground">% {activeDateLabel}{sortConfig?.key === 'dailyChange' ? (sortConfig.direction === 'asc' ? ' ↑' : ' ↓') : ''}</span>
+                                        {ipadRightIdx === 4 && <button type="button" onClick={stepIpadRight} className="pl-1 pr-0 py-1 rounded hover:bg-muted shrink-0 cursor-pointer" aria-label="Nächste Spalte"><ChevronRight className="size-4" /></button>}
+                                    </div>
+                                    <span onClick={() => onSort?.('dailyChange')} className="hidden lg:inline-flex [@media(orientation:landscape)_and_(max-height:500px)]:inline-flex items-center justify-end gap-1 w-full cursor-pointer hover:text-foreground select-none transition-colors whitespace-nowrap" title={`Nach Tagesveränderung ${activeDateLabel} sortieren`}>
+                                        <span>% {activeDateLabel}</span>
+                                        {sortConfig?.key === 'dailyChange' && <span className="text-primary font-bold">{sortConfig.direction === 'asc' ? '↑' : '↓'}</span>}
                                     </span>
                                 </th>
 
                                 {/* 5. Wert */}
                                 <th
                                     className={cn(
-                                        "pl-1 pr-3.5 md:px-1.5 xl:px-1.5 2xl:px-3.5 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-[13px] md:text-xs uppercase tracking-wider text-right sticky top-0 z-30 bg-card align-middle whitespace-nowrap iphone-landscape-col-desktop-only",
-                                        mobileColIndex === 5 ? "table-cell" : "hidden md:table-cell"
+                                        "pl-1 pr-3.5 sm:pl-2 py-0 sm:py-2 h-12 sm:h-auto font-semibold text-foreground sm:text-muted-foreground text-[13px] sm:text-xs uppercase tracking-wider text-right sticky top-0 z-30 bg-card align-middle sm:w-[160px] lg:w-auto whitespace-nowrap iphone-landscape-col-desktop-only",
+                                        getPosRightThPad(5),
+                                        getPosColVis(5, 'lg')
                                     )}
                                 >
-                                    <div className="flex md:hidden items-center justify-between w-[110px] ml-auto h-12">
-                                        <button
-                                            type="button"
-                                            onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.max(0, i - 1)); }}
-                                            disabled={mobileColIndex === 0}
-                                            className="p-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"
-                                        >
-                                            <ChevronLeft className="size-4" />
-                                        </button>
-                                        <span className="whitespace-nowrap font-semibold text-center flex-1 px-0.5">
-                                            Wert
-                                        </span>
-                                        <button
-                                            type="button"
-                                            onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.min(8, i + 1)); }}
-                                            disabled={mobileColIndex === 8}
-                                            className="p-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"
-                                        >
-                                            <ChevronRight className="size-4" />
-                                        </button>
+                                    <div className="flex sm:hidden items-center justify-between w-[110px] ml-auto h-12">
+                                        <button type="button" onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.max(0, i - 1)); }} disabled={mobileColIndex === 0} className="p-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"><ChevronLeft className="size-4" /></button>
+                                        <span className="whitespace-nowrap font-semibold text-center flex-1 px-0.5">Wert</span>
+                                        <button type="button" onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.min(8, i + 1)); }} disabled={mobileColIndex === 8} className="pl-1 pr-0 py-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"><ChevronRight className="size-4" /></button>
                                     </div>
-                                    <span
-                                        onClick={() => onSort?.('value')}
-                                        className="hidden md:inline-flex items-center justify-end gap-1 w-full cursor-pointer hover:text-foreground select-none transition-colors"
-                                        title="Nach Wert sortieren"
-                                    >
+                                    <div className="hidden sm:flex lg:hidden items-center justify-end gap-1 w-full">
+                                        {ipadLeftIdx === 5 && <button type="button" onClick={stepIpadLeft} className="pl-0 pr-1 py-1 rounded hover:bg-muted shrink-0 cursor-pointer" aria-label="Vorherige Spalte"><ChevronLeft className="size-4" /></button>}
+                                        <span onClick={() => onSort?.('value')} className="whitespace-nowrap font-semibold cursor-pointer hover:text-foreground">Wert{sortConfig?.key === 'value' ? (sortConfig.direction === 'asc' ? ' ↑' : ' ↓') : ''}</span>
+                                        {ipadRightIdx === 5 && <button type="button" onClick={stepIpadRight} className="pl-1 pr-0 py-1 rounded hover:bg-muted shrink-0 cursor-pointer" aria-label="Nächste Spalte"><ChevronRight className="size-4" /></button>}
+                                    </div>
+                                    <span onClick={() => onSort?.('value')} className="hidden lg:inline-flex items-center justify-end gap-1 w-full cursor-pointer hover:text-foreground select-none transition-colors" title="Nach Wert sortieren">
                                         <span>Wert</span>
-                                        {sortConfig?.key === 'value' && (
-                                            <span className="text-primary font-bold">{sortConfig.direction === 'asc' ? '↑' : '↓'}</span>
-                                        )}
+                                        {sortConfig?.key === 'value' && <span className="text-primary font-bold">{sortConfig.direction === 'asc' ? '↑' : '↓'}</span>}
                                     </span>
                                 </th>
 
                                 {/* 6. Performance % */}
                                 <th
                                     className={cn(
-                                        "pl-1 pr-3.5 md:px-1.5 xl:px-1.5 2xl:px-3.5 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-[13px] md:text-xs uppercase tracking-wider text-right sticky top-0 z-30 bg-card align-middle whitespace-nowrap iphone-landscape-col-desktop-only",
-                                        mobileColIndex === 6 ? "table-cell md:hidden lg:table-cell" : "hidden lg:table-cell"
+                                        "pl-1 pr-3.5 sm:pl-2 py-0 sm:py-2 h-12 sm:h-auto font-semibold text-foreground sm:text-muted-foreground text-[13px] sm:text-xs uppercase tracking-wider text-right sticky top-0 z-30 bg-card align-middle sm:w-[145px] lg:w-auto whitespace-nowrap iphone-landscape-col-desktop-only",
+                                        getPosRightThPad(6),
+                                        getPosColVis(6, 'lg')
                                     )}
                                 >
-                                    <div className="flex md:hidden items-center justify-between w-[110px] ml-auto h-12">
-                                        <button
-                                            type="button"
-                                            onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.max(0, i - 1)); }}
-                                            disabled={mobileColIndex === 0}
-                                            className="p-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"
-                                        >
-                                            <ChevronLeft className="size-4" />
-                                        </button>
-                                        <span className="whitespace-nowrap font-semibold text-center flex-1 px-0.5">
-                                            Perf. %
-                                        </span>
-                                        <button
-                                            type="button"
-                                            onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.min(8, i + 1)); }}
-                                            disabled={mobileColIndex === 8}
-                                            className="p-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"
-                                        >
-                                            <ChevronRight className="size-4" />
-                                        </button>
+                                    <div className="flex sm:hidden items-center justify-between w-[110px] ml-auto h-12">
+                                        <button type="button" onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.max(0, i - 1)); }} disabled={mobileColIndex === 0} className="p-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"><ChevronLeft className="size-4" /></button>
+                                        <span className="whitespace-nowrap font-semibold text-center flex-1 px-0.5">Perf. %</span>
+                                        <button type="button" onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.min(8, i + 1)); }} disabled={mobileColIndex === 8} className="pl-1 pr-0 py-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"><ChevronRight className="size-4" /></button>
                                     </div>
-                                    <span
-                                        onClick={() => onSort?.('performance')}
-                                        className="hidden md:inline-flex items-center justify-end gap-1 w-full cursor-pointer hover:text-foreground select-none transition-colors whitespace-nowrap"
-                                        title="Nach Performance % sortieren"
-                                    >
+                                    <div className="hidden sm:flex lg:hidden items-center justify-end gap-1 w-full">
+                                        {ipadLeftIdx === 6 && <button type="button" onClick={stepIpadLeft} className="pl-0 pr-1 py-1 rounded hover:bg-muted shrink-0 cursor-pointer" aria-label="Vorherige Spalte"><ChevronLeft className="size-4" /></button>}
+                                        <span onClick={() => onSort?.('performance')} className="whitespace-nowrap font-semibold cursor-pointer hover:text-foreground">Perf. %{sortConfig?.key === 'performance' ? (sortConfig.direction === 'asc' ? ' ↑' : ' ↓') : ''}</span>
+                                        {ipadRightIdx === 6 && <button type="button" onClick={stepIpadRight} className="pl-1 pr-0 py-1 rounded hover:bg-muted shrink-0 cursor-pointer" aria-label="Nächste Spalte"><ChevronRight className="size-4" /></button>}
+                                    </div>
+                                    <span onClick={() => onSort?.('performance')} className="hidden lg:inline-flex items-center justify-end gap-1 w-full cursor-pointer hover:text-foreground select-none transition-colors whitespace-nowrap" title="Nach Performance % sortieren">
                                         <span className="2xl:hidden">Perf. %</span>
                                         <span className="hidden 2xl:inline">Performance %</span>
-                                        {sortConfig?.key === 'performance' && (
-                                            <span className="text-primary font-bold">{sortConfig.direction === 'asc' ? '↑' : '↓'}</span>
-                                        )}
+                                        {sortConfig?.key === 'performance' && <span className="text-primary font-bold">{sortConfig.direction === 'asc' ? '↑' : '↓'}</span>}
                                     </span>
                                 </th>
 
                                 {/* 7. +/- */}
                                 <th
                                     className={cn(
-                                        "pl-1 pr-3.5 md:px-1.5 xl:px-1.5 2xl:px-3.5 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-[13px] md:text-xs uppercase tracking-wider text-right sticky top-0 z-30 bg-card align-middle whitespace-nowrap iphone-landscape-col-desktop-only",
-                                        mobileColIndex === 7 ? "table-cell" : "hidden md:table-cell"
+                                        "pl-1 pr-3.5 sm:pl-2 py-0 sm:py-2 h-12 sm:h-auto font-semibold text-foreground sm:text-muted-foreground text-[13px] sm:text-xs uppercase tracking-wider text-right sticky top-0 z-30 bg-card align-middle sm:w-[175px] lg:w-auto whitespace-nowrap iphone-landscape-col-desktop-only",
+                                        getPosRightThPad(7),
+                                        getPosColVis(7, 'lg')
                                     )}
                                 >
-                                    <div className="flex md:hidden items-center justify-between w-[132px] ml-auto h-12">
-                                        <button
-                                            type="button"
-                                            onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.max(0, i - 1)); }}
-                                            disabled={mobileColIndex === 0}
-                                            className="p-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"
-                                        >
-                                            <ChevronLeft className="size-4" />
-                                        </button>
-                                        <span className="whitespace-nowrap font-semibold text-center flex-1 px-0.5">
-                                            Brutto + / -
-                                        </span>
-                                        <button
-                                            type="button"
-                                            onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.min(8, i + 1)); }}
-                                            disabled={mobileColIndex === 8}
-                                            className="p-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"
-                                        >
-                                            <ChevronRight className="size-4" />
-                                        </button>
+                                    <div className="flex sm:hidden items-center justify-between w-[132px] ml-auto h-12">
+                                        <button type="button" onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.max(0, i - 1)); }} disabled={mobileColIndex === 0} className="p-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"><ChevronLeft className="size-4" /></button>
+                                        <span className="whitespace-nowrap font-semibold text-center flex-1 px-0.5">Brutto + / -</span>
+                                        <button type="button" onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.min(8, i + 1)); }} disabled={mobileColIndex === 8} className="pl-1 pr-0 py-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"><ChevronRight className="size-4" /></button>
                                     </div>
-                                    <span
-                                        onClick={() => onSort?.('gainLoss')}
-                                        className="hidden md:inline-flex items-center justify-end gap-1 w-full cursor-pointer hover:text-foreground select-none transition-colors whitespace-nowrap"
-                                        title="Buchgewinn / Buchverlust Brutto · Kurs & Währung ohne Gebühren und Dividenden · Klick zum Sortieren"
-                                    >
+                                    <div className="hidden sm:flex lg:hidden items-center justify-end gap-1 w-full">
+                                        {ipadLeftIdx === 7 && <button type="button" onClick={stepIpadLeft} className="pl-0 pr-1 py-1 rounded hover:bg-muted shrink-0 cursor-pointer" aria-label="Vorherige Spalte"><ChevronLeft className="size-4" /></button>}
+                                        <span onClick={() => onSort?.('gainLoss')} className="whitespace-nowrap font-semibold cursor-pointer hover:text-foreground">Brutto + / -{sortConfig?.key === 'gainLoss' ? (sortConfig.direction === 'asc' ? ' ↑' : ' ↓') : ''}</span>
+                                        {ipadRightIdx === 7 && <button type="button" onClick={stepIpadRight} className="pl-1 pr-0 py-1 rounded hover:bg-muted shrink-0 cursor-pointer" aria-label="Nächste Spalte"><ChevronRight className="size-4" /></button>}
+                                    </div>
+                                    <span onClick={() => onSort?.('gainLoss')} className="hidden lg:inline-flex items-center justify-end gap-1 w-full cursor-pointer hover:text-foreground select-none transition-colors whitespace-nowrap" title="Buchgewinn / Buchverlust Brutto · Kurs & Währung ohne Gebühren und Dividenden · Klick zum Sortieren">
                                         <span>Brutto + / -</span>
-                                        {sortConfig?.key === 'gainLoss' && (
-                                            <span className="text-primary font-bold">{sortConfig.direction === 'asc' ? '↑' : '↓'}</span>
-                                        )}
+                                        {sortConfig?.key === 'gainLoss' && <span className="text-primary font-bold">{sortConfig.direction === 'asc' ? '↑' : '↓'}</span>}
                                     </span>
                                 </th>
 
                                 {/* 8. Aktion */}
                                 <th
                                     className={cn(
-                                        "pl-1 pr-3.5 md:px-1 2xl:px-2 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-[13px] md:text-xs uppercase tracking-wider text-center sticky top-0 md:sticky md:top-0 md:-right-px bg-card z-30 md:z-40 md:w-[146px] 2xl:w-[186px] md:shadow-[-5px_0_5px_-5px_rgba(0,0,0,0.1)] align-middle",
-                                        mobileColIndex === 8 ? "table-cell" : "hidden md:table-cell"
+                                        "pl-1 pr-3.5 sm:pl-2 sm:pr-4 lg:px-1 2xl:px-2 py-0 sm:py-2 h-12 sm:h-auto font-semibold text-foreground sm:text-muted-foreground text-[13px] sm:text-xs uppercase tracking-wider text-center sticky top-0 lg:sticky lg:top-0 lg:-right-px bg-card z-30 lg:z-40 sm:w-[155px] lg:w-[146px] 2xl:w-[186px] lg:shadow-[-5px_0_5px_-5px_rgba(0,0,0,0.1)] align-middle",
+                                        getPosColVis(8, 'lg', true)
                                     )}
                                 >
-                                    <div className="flex md:hidden items-center justify-between w-[110px] ml-auto h-12">
-                                        <button
-                                            type="button"
-                                            onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.max(0, i - 1)); }}
-                                            disabled={mobileColIndex === 0}
-                                            className="p-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"
-                                        >
-                                            <ChevronLeft className="size-4" />
-                                        </button>
-                                        <span className="whitespace-nowrap font-semibold text-center flex-1 px-0.5">
-                                            Aktion
-                                        </span>
-                                        <button
-                                            type="button"
-                                            onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.min(8, i + 1)); }}
-                                            disabled={mobileColIndex === 8}
-                                            className="p-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"
-                                        >
-                                            <ChevronRight className="size-4" />
-                                        </button>
+                                    <div className="flex sm:hidden items-center justify-between w-[110px] ml-auto h-12">
+                                        <button type="button" onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.max(0, i - 1)); }} disabled={mobileColIndex === 0} className="p-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"><ChevronLeft className="size-4" /></button>
+                                        <span className="whitespace-nowrap font-semibold text-center flex-1 px-0.5">Aktion</span>
+                                        <button type="button" onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.min(8, i + 1)); }} disabled={mobileColIndex === 8} className="pl-1 pr-0 py-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0"><ChevronRight className="size-4" /></button>
                                     </div>
-                                    <span className="hidden md:inline">Aktion</span>
+                                    <div className="hidden sm:flex lg:hidden [@media(orientation:landscape)_and_(max-height:500px)]:hidden items-center justify-end gap-1 w-full">
+                                        <span className="whitespace-nowrap font-semibold">Aktion</span>
+                                        <button type="button" onClick={stepIpadRight} disabled={ipadLeftIdx >= 7} className="pl-1 pr-0 py-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0 cursor-pointer" aria-label="Nächste Spalte"><ChevronRight className="size-4" /></button>
+                                    </div>
+                                    <span className="hidden lg:inline [@media(orientation:landscape)_and_(max-height:500px)]:inline">Aktion</span>
                                 </th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-border">
                             {data.map((pos) => {
                                 return (
-                                    <tr key={pos.id} className="border-b border-border/50 hover:bg-muted/30 transition-colors group snap-start snap-always h-[60px] md:h-auto iphone-landscape-table-row">
+                                    <tr key={pos.id} className="border-b border-border/50 hover:bg-muted/30 transition-colors group snap-start snap-always iphone-landscape-table-row">
                                         {/* 0. Aktie */}
-                                        <td className="px-3 md:px-2 xl:px-2.5 2xl:px-4 py-1.5 md:py-2 h-[60px] md:h-auto sticky left-0 z-20 group-hover:bg-muted/30 transition-colors shadow-[5px_0_5px_-5px_rgba(0,0,0,0.1)] w-[58%] md:w-[178px] md:min-w-[178px] md:max-w-[178px] lg:w-[205px] lg:min-w-[205px] lg:max-w-[205px] xl:w-[192px] xl:min-w-[192px] xl:max-w-[192px] 2xl:w-[270px] 2xl:min-w-[270px] 2xl:max-w-[270px] touch-pan-y align-middle iphone-landscape-col-stock overflow-hidden">
+                                        <td className="px-3 sm:px-3.5 lg:px-2 xl:px-2.5 2xl:px-4 py-2 min-h-[58px] sticky left-0 z-20 group-hover:bg-muted/30 transition-colors shadow-[5px_0_5px_-5px_rgba(0,0,0,0.1)] w-[58%] sm:w-auto lg:w-[205px] lg:min-w-[205px] lg:max-w-[205px] xl:w-[192px] xl:min-w-[192px] xl:max-w-[192px] 2xl:w-[270px] 2xl:min-w-[270px] 2xl:max-w-[270px] touch-pan-y align-middle iphone-landscape-col-stock overflow-hidden">
                                             <div className="absolute inset-0 bg-card -z-10" />
                                             <div className="relative flex items-center gap-2.5 sm:gap-3">
                                                 <Logo
                                                     url={pos.stock.logoUrl}
                                                     alt={pos.stock.name}
                                                     fallback={pos.stock.symbol.slice(0, 2)}
-                                                    size="size-8 md:size-10 [@media(max-height:520px)]:size-8"
+                                                    size="size-8 sm:size-10 [@media(max-height:520px)]:size-8"
                                                 />
                                                 <div className="min-w-0 flex-1 flex flex-col items-start gap-0.5">
                                                     <div
-                                                        className="font-semibold text-foreground cursor-pointer hover:text-primary transition-colors text-xs sm:text-sm max-w-full iphone-landscape-stock-name"
+                                                        className="font-semibold text-foreground cursor-pointer hover:text-primary transition-colors text-xs sm:text-sm max-w-full whitespace-normal break-words leading-snug iphone-landscape-stock-name"
                                                         onClick={() => navigate(`/stock/${pos.stock.id}?from=portfolio`)}
                                                     >
                                                         <StockName name={pos.stock.name} />
@@ -714,9 +594,9 @@ export function PositionTable({
                                                             const isMarketOpen = calculatedState === 'REGULAR';
 
                                                             return isMarketOpen ? (
-                                                                <div className="size-2 rounded-full bg-green-500 animate-pulse shadow-[0_0_8px_rgba(34,197,94,0.5)] border border-background shrink-0" title={`Markt geöffnet (${calculatedState})`} />
+                                                                <div className="size-2 rounded-full bg-green-500 animate-pulse shadow-[0_0_8px_rgba(34,197,94,0.5)] border border-background shrink-0" title={`Markt geöffnet · ${calculatedState}`} />
                                                             ) : (
-                                                                <div className="size-2 rounded-full bg-red-500 border border-background shrink-0" title={`Markt geschlossen (${calculatedState})`} />
+                                                                <div className="size-2 rounded-full bg-red-500 border border-background shrink-0" title={`Markt geschlossen · ${calculatedState}`} />
                                                             );
                                                         })()}
                                                     </div>
@@ -725,12 +605,12 @@ export function PositionTable({
                                         </td>
 
                                         {/* 1. Anzahl */}
-                                        <td className={cn("pl-1 pr-3.5 md:px-1.5 xl:px-1.5 2xl:px-3.5 py-1.5 md:py-2 h-[60px] md:h-auto text-right font-medium align-middle lg:w-[54px] xl:w-[52px] 2xl:w-24 tabular-nums", mobileColIndex === 0 ? "table-cell md:hidden lg:table-cell" : "hidden lg:table-cell")}>
+                                        <td className={cn("pl-1 pr-4 sm:pl-2 py-2 text-right font-medium align-middle sm:w-[130px] lg:w-[54px] xl:w-[52px] 2xl:w-24 tabular-nums", getPosRightTdPad(0), getPosColVis(0, 'lg'))}>
                                             {pos.shares}
                                         </td>
 
                                         {/* 2. Kauf Kurs */}
-                                        <td className={cn("pl-1 pr-3.5 md:px-1.5 xl:px-1.5 2xl:px-3.5 py-1.5 md:py-2 h-[60px] md:h-auto text-right align-middle tabular-nums", mobileColIndex === 1 ? "table-cell md:hidden xl:table-cell" : "hidden xl:table-cell")}>
+                                        <td className={cn("pl-1 pr-4 sm:pl-2 py-2 text-right align-middle sm:w-[155px] lg:w-auto tabular-nums", getPosRightTdPad(1), getPosColVis(1, 'xl'))}>
                                             <div className="flex flex-col items-end">
                                                 <span className="font-medium whitespace-nowrap">{formatCurrency(pos.buyPriceAvg, pos.stock.currency, false)}</span>
                                                 {pos.stock.currency !== 'CHF' && (
@@ -742,7 +622,7 @@ export function PositionTable({
                                         </td>
 
                                         {/* 3. Invest */}
-                                        <td className={cn("pl-1 pr-3.5 md:px-1.5 xl:px-1.5 2xl:px-3.5 py-1.5 md:py-2 h-[60px] md:h-auto text-right font-medium align-middle tabular-nums", mobileColIndex === 2 ? "table-cell md:hidden xl:table-cell" : "hidden xl:table-cell")}>
+                                        <td className={cn("pl-1 pr-4 sm:pl-2 py-2 text-right font-medium align-middle sm:w-[160px] lg:w-auto tabular-nums", getPosRightTdPad(2), getPosColVis(2, 'xl'))}>
                                             <div className="flex flex-col items-end">
                                                 <span className="font-medium whitespace-nowrap">{formatCurrency(pos.buyValue, pos.stock.currency, false)}</span>
                                                 {pos.stock.currency !== 'CHF' && (
@@ -754,7 +634,7 @@ export function PositionTable({
                                         </td>
 
                                         {/* 4. Aktueller Kurs */}
-                                        <td className={cn("pl-1 pr-3.5 md:px-1.5 xl:px-1.5 2xl:px-3.5 py-1.5 md:py-2 h-[60px] md:h-auto text-right align-middle tabular-nums", mobileColIndex === 3 ? "table-cell" : "hidden md:table-cell")}>
+                                        <td className={cn("pl-1 pr-4 sm:pl-2 py-2 text-right align-middle sm:w-[155px] lg:w-auto tabular-nums", getPosRightTdPad(3), getPosColVis(3, 'lg', true))}>
                                             {(() => {
                                                 const euQuote = showTradegate && pos.stock?.symbol ? euQuotes[pos.stock.symbol] : null;
                                                 return (
@@ -787,8 +667,9 @@ export function PositionTable({
                                         {/* 4b. Tagesveränderung % */}
                                         <td
                                             className={cn(
-                                                "pl-1 pr-3.5 md:px-1.5 xl:px-1.5 2xl:px-3.5 py-1.5 md:py-2 h-[60px] md:h-auto text-right align-middle whitespace-nowrap",
-                                                mobileColIndex === 4 ? "table-cell" : "hidden md:table-cell"
+                                                "pl-1 pr-4 sm:pl-2 py-2 text-right align-middle sm:w-[155px] lg:w-auto whitespace-nowrap",
+                                                getPosRightTdPad(4),
+                                                getPosColVis(4, 'lg', true)
                                             )}
                                         >
                                             {(() => {
@@ -833,7 +714,7 @@ export function PositionTable({
                                         </td>
 
                                         {/* 5. Aktueller Wert */}
-                                        <td className={cn("pl-1 pr-3.5 md:px-1.5 xl:px-1.5 2xl:px-3.5 py-1.5 md:py-2 h-[60px] md:h-auto text-right font-bold align-middle tabular-nums iphone-landscape-col-desktop-only", mobileColIndex === 5 ? "table-cell" : "hidden md:table-cell")}>
+                                        <td className={cn("pl-1 pr-4 sm:pl-2 py-2 text-right font-bold align-middle sm:w-[160px] lg:w-auto tabular-nums iphone-landscape-col-desktop-only", getPosRightTdPad(5), getPosColVis(5, 'lg'))}>
                                             <div className="flex flex-col items-end">
                                                 <span className="font-medium whitespace-nowrap">{formatCurrency(pos.currentValue, pos.stock.currency, false)}</span>
                                                 {pos.stock.currency !== 'CHF' && (
@@ -845,7 +726,7 @@ export function PositionTable({
                                         </td>
 
                                         {/* 6. % */}
-                                        <td className={cn("pl-1 pr-3.5 md:px-1.5 xl:px-1.5 2xl:px-3.5 py-1.5 md:py-2 h-[60px] md:h-auto text-right align-middle whitespace-nowrap tabular-nums iphone-landscape-col-desktop-only", mobileColIndex === 6 ? "table-cell md:hidden lg:table-cell" : "hidden lg:table-cell")}>
+                                        <td className={cn("pl-1 pr-4 sm:pl-2 py-2 text-right align-middle sm:w-[145px] lg:w-auto whitespace-nowrap tabular-nums iphone-landscape-col-desktop-only", getPosRightTdPad(6), getPosColVis(6, 'lg'))}>
                                             <div className={cn(
                                                 "flex items-center justify-end gap-1 font-medium",
                                                 pos.gainLossTotal >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"
@@ -856,7 +737,7 @@ export function PositionTable({
                                         </td>
 
                                         {/* 7. Gesamt +/- */}
-                                        <td className={cn("pl-1 pr-3.5 md:px-1.5 xl:px-1.5 2xl:px-3.5 py-1.5 md:py-2 h-[60px] md:h-auto text-right align-middle whitespace-nowrap iphone-landscape-col-desktop-only", mobileColIndex === 7 ? "table-cell" : "hidden md:table-cell")}>
+                                        <td className={cn("pl-1 pr-4 sm:pl-2 py-2 text-right align-middle sm:w-[175px] lg:w-auto whitespace-nowrap iphone-landscape-col-desktop-only", getPosRightTdPad(7), getPosColVis(7, 'lg'))}>
                                             <div className="flex flex-col items-end gap-0.5">
                                                 {(() => {
                                                     const nativeGain = pos.gainLossTotal;
@@ -914,8 +795,8 @@ export function PositionTable({
 
                                         {/* 8. Aktion */}
                                         <td className={cn(
-                                            "text-center py-1.5 md:py-2 pl-1 pr-3.5 md:px-1 2xl:px-2 h-[60px] md:h-auto md:w-[146px] md:min-w-[146px] md:max-w-[146px] 2xl:w-[186px] 2xl:min-w-[186px] 2xl:max-w-[186px] md:sticky md:-right-px z-10 md:z-20 group-hover:bg-muted transition-colors md:shadow-[-5px_0_5px_-5px_rgba(0,0,0,0.1)] align-middle",
-                                            mobileColIndex === 8 ? "table-cell" : "hidden md:table-cell"
+                                            "text-center py-2 pl-1 pr-4 sm:pl-2 sm:pr-4 lg:px-1 2xl:px-2 sm:w-[155px] lg:w-[146px] lg:min-w-[146px] lg:max-w-[146px] 2xl:w-[186px] 2xl:min-w-[186px] 2xl:max-w-[186px] lg:sticky lg:-right-px z-10 lg:z-20 group-hover:bg-muted transition-colors lg:shadow-[-5px_0_5px_-5px_rgba(0,0,0,0.1)] align-middle",
+                                            getPosColVis(8, 'lg', true)
                                         )}>
                                             <div className="absolute inset-0 bg-card -z-10" />
                                             <div className="relative flex items-center justify-center gap-0.5 2xl:gap-1">

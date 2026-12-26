@@ -285,6 +285,8 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
         (colIdx === ipadLeftIdx || colIdx === ipadRightIdx) ? "sm:table-cell" : "sm:hidden",
         "lg:table-cell"
     );
+    const getIpadRightThPad = (colIdx: number) => colIdx === ipadRightIdx ? "sm:pr-4 lg:pr-2" : "sm:pr-2";
+    const getIpadRightTdPad = (colIdx: number) => colIdx === ipadRightIdx ? "sm:pr-5 lg:pr-2" : "sm:pr-2";
     const stepIpadLeft = (e: React.MouseEvent) => {
         e.stopPropagation();
         setMobileColIndex((i) => Math.max(0, Math.min(3, i) - 1));
@@ -549,7 +551,8 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                 {/* 2. % Datum (ohne "am") */}
                                 <th
                                     className={cn(
-                                        "px-0.5 sm:px-2 py-0 sm:py-2 h-12 sm:h-auto font-semibold text-foreground sm:text-muted-foreground text-xs uppercase tracking-normal sm:tracking-wider text-center sm:text-right sticky top-0 z-30 bg-card align-middle w-[44%] sm:w-[155px] lg:w-[115px] whitespace-nowrap overflow-hidden",
+                                        "px-0.5 sm:pl-2 py-0 sm:py-2 h-12 sm:h-auto font-semibold text-foreground sm:text-muted-foreground text-xs uppercase tracking-normal sm:tracking-wider text-center sm:text-right sticky top-0 z-30 bg-card align-middle w-[44%] sm:w-[155px] lg:w-[115px] whitespace-nowrap overflow-hidden",
+                                        getIpadRightThPad(1),
                                         getColVis(1)
                                     )}
                                 >
@@ -586,7 +589,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                             <button
                                                 type="button"
                                                 onClick={stepIpadLeft}
-                                                className="p-1 rounded hover:bg-muted transition-opacity shrink-0 cursor-pointer"
+                                                className="pl-0 pr-1 py-1 rounded hover:bg-muted transition-opacity shrink-0 cursor-pointer"
                                                 aria-label="Vorherige Spalte"
                                             >
                                                 <ChevronLeft className="size-4" />
@@ -606,7 +609,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                             <button
                                                 type="button"
                                                 onClick={stepIpadRight}
-                                                className="p-1 rounded hover:bg-muted transition-opacity shrink-0 cursor-pointer"
+                                                className="pl-1 pr-0 py-1 rounded hover:bg-muted transition-opacity shrink-0 cursor-pointer"
                                                 aria-label="Nächste Spalte"
                                             >
                                                 <ChevronRight className="size-4" />
@@ -628,7 +631,8 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                 {/* 3. CHF Datum (ohne "am") */}
                                 <th
                                     className={cn(
-                                        "px-0.5 sm:px-2 py-0 sm:py-2 h-12 sm:h-auto font-semibold text-foreground sm:text-muted-foreground text-xs uppercase tracking-normal sm:tracking-wider text-center sm:text-right sticky top-0 z-30 bg-card align-middle w-[44%] sm:w-[160px] lg:w-[130px] whitespace-nowrap overflow-hidden",
+                                        "px-0.5 sm:pl-2 py-0 sm:py-2 h-12 sm:h-auto font-semibold text-foreground sm:text-muted-foreground text-xs uppercase tracking-normal sm:tracking-wider text-center sm:text-right sticky top-0 z-30 bg-card align-middle w-[44%] sm:w-[165px] lg:w-[130px] whitespace-nowrap overflow-hidden",
+                                        getIpadRightThPad(2),
                                         getColVis(2)
                                     )}
                                 >
@@ -665,7 +669,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                             <button
                                                 type="button"
                                                 onClick={stepIpadLeft}
-                                                className="p-1 rounded hover:bg-muted transition-opacity shrink-0 cursor-pointer"
+                                                className="pl-0 pr-1 py-1 rounded hover:bg-muted transition-opacity shrink-0 cursor-pointer"
                                                 aria-label="Vorherige Spalte"
                                             >
                                                 <ChevronLeft className="size-4" />
@@ -685,7 +689,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                             <button
                                                 type="button"
                                                 onClick={stepIpadRight}
-                                                className="p-1 rounded hover:bg-muted transition-opacity shrink-0 cursor-pointer"
+                                                className="pl-1 pr-0 py-1 rounded hover:bg-muted transition-opacity shrink-0 cursor-pointer"
                                                 aria-label="Nächste Spalte"
                                             >
                                                 <ChevronRight className="size-4" />
@@ -710,7 +714,8 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                 {/* 4. Performance % */}
                                 <th
                                     className={cn(
-                                        "px-0.5 sm:px-2 py-0 sm:py-2 h-12 sm:h-auto font-semibold text-foreground sm:text-muted-foreground text-xs uppercase tracking-normal sm:tracking-wider text-center sm:text-right sticky top-0 z-30 bg-card align-middle w-[44%] sm:w-[155px] lg:w-[125px] whitespace-nowrap overflow-hidden",
+                                        "px-0.5 sm:pl-2 py-0 sm:py-2 h-12 sm:h-auto font-semibold text-foreground sm:text-muted-foreground text-xs uppercase tracking-normal sm:tracking-wider text-center sm:text-right sticky top-0 z-30 bg-card align-middle w-[44%] sm:w-[178px] lg:w-[125px] whitespace-nowrap overflow-hidden",
+                                        getIpadRightThPad(3),
                                         getColVis(3)
                                     )}
                                 >
@@ -747,7 +752,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                             <button
                                                 type="button"
                                                 onClick={stepIpadLeft}
-                                                className="p-1 rounded hover:bg-muted transition-opacity shrink-0 cursor-pointer"
+                                                className="pl-0 pr-1 py-1 rounded hover:bg-muted transition-opacity shrink-0 cursor-pointer"
                                                 aria-label="Vorherige Spalte"
                                             >
                                                 <ChevronLeft className="size-4" />
@@ -767,7 +772,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                             <button
                                                 type="button"
                                                 onClick={stepIpadRight}
-                                                className="p-1 rounded hover:bg-muted transition-opacity shrink-0 cursor-pointer"
+                                                className="pl-1 pr-0 py-1 rounded hover:bg-muted transition-opacity shrink-0 cursor-pointer"
                                                 aria-label="Nächste Spalte"
                                             >
                                                 <ChevronRight className="size-4" />
@@ -789,7 +794,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                 {/* 5. Performance CHF */}
                                 <th
                                     className={cn(
-                                        "px-0.5 sm:pr-3 sm:pl-2 lg:pr-4 py-0 sm:py-2 h-12 sm:h-auto font-semibold text-foreground sm:text-muted-foreground text-xs uppercase tracking-normal sm:tracking-wider text-center sm:text-right sticky top-0 z-30 bg-card align-middle w-[44%] sm:w-[170px] lg:w-[155px] whitespace-nowrap overflow-hidden",
+                                        "px-0.5 sm:pl-2 sm:pr-4 py-0 sm:py-2 h-12 sm:h-auto font-semibold text-foreground sm:text-muted-foreground text-xs uppercase tracking-normal sm:tracking-wider text-center sm:text-right sticky top-0 z-30 bg-card align-middle w-[44%] sm:w-[190px] lg:w-[155px] whitespace-nowrap overflow-hidden",
                                         getColVis(4)
                                     )}
                                 >
@@ -836,7 +841,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                             type="button"
                                             onClick={stepIpadRight}
                                             disabled={ipadLeftIdx >= 3}
-                                            className="p-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0 cursor-pointer"
+                                            className="pl-1 pr-0 py-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0 cursor-pointer"
                                             aria-label="Nächste Spalte"
                                         >
                                             <ChevronRight className="size-4" />
@@ -923,7 +928,8 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                         {/* 2. Daily Performance % */}
                                         <td
                                             className={cn(
-                                                "px-1 py-2 sm:px-2 sm:py-1.5 text-center sm:text-right font-bold text-sm whitespace-nowrap align-middle w-[44%] sm:w-[155px] lg:w-[115px] overflow-hidden",
+                                                "px-1 py-2 sm:pl-2 sm:py-1.5 text-center sm:text-right font-bold text-sm whitespace-nowrap align-middle w-[44%] sm:w-[155px] lg:w-[115px] overflow-hidden",
+                                                getIpadRightTdPad(1),
                                                 getColVis(1),
                                                 isWaitingForOpen
                                                     ? "text-muted-foreground/60 dark:text-slate-500"
@@ -941,7 +947,8 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                         {/* 3. Daily Performance CHF */}
                                         <td
                                             className={cn(
-                                                "px-1 py-2 sm:px-2 sm:py-1.5 text-center sm:text-right font-bold text-sm whitespace-nowrap align-middle w-[44%] sm:w-[160px] lg:w-[130px] overflow-hidden",
+                                                "px-1 py-2 sm:pl-2 sm:py-1.5 text-center sm:text-right font-bold text-sm whitespace-nowrap align-middle w-[44%] sm:w-[165px] lg:w-[130px] overflow-hidden",
+                                                getIpadRightTdPad(2),
                                                 getColVis(2),
                                                 isWaitingForOpen
                                                     ? "text-muted-foreground/60 dark:text-slate-500"
@@ -962,7 +969,8 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                         {/* 4. Total Performance % */}
                                         <td
                                             className={cn(
-                                                "px-1 py-2 sm:px-2 sm:py-1.5 text-center sm:text-right font-bold text-sm whitespace-nowrap align-middle w-[44%] sm:w-[155px] lg:w-[125px] overflow-hidden",
+                                                "px-1 py-2 sm:pl-2 sm:py-1.5 text-center sm:text-right font-bold text-sm whitespace-nowrap align-middle w-[44%] sm:w-[178px] lg:w-[125px] overflow-hidden",
+                                                getIpadRightTdPad(3),
                                                 getColVis(3),
                                                 isTotalPositive ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-[#ff3b30]"
                                             )}
@@ -973,7 +981,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                         {/* 5. Total Performance CHF */}
                                         <td
                                             className={cn(
-                                                "px-1 py-2 sm:pr-3 sm:pl-2 lg:pr-4 sm:py-1.5 text-center sm:text-right font-bold text-sm whitespace-nowrap align-middle w-[44%] sm:w-[170px] lg:w-[155px] overflow-hidden",
+                                                "px-1 py-2 sm:pl-2 sm:pr-5 lg:pr-4 sm:py-1.5 text-center sm:text-right font-bold text-sm whitespace-nowrap align-middle w-[44%] sm:w-[190px] lg:w-[155px] overflow-hidden",
                                                 getColVis(4),
                                                 isTotalPositive ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-[#ff3b30]"
                                             )}

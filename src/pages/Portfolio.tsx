@@ -346,26 +346,26 @@ export function Portfolio() {
     return (
         <div className="h-full flex flex-col p-4 md:p-6 space-y-3 bg-gradient-to-br from-background via-background to-muted/20 overflow-hidden iphone-landscape-portfolio-page">
             {/* Header - Fixed Height */}
-            <div className="shrink-0 relative z-40 bg-background pb-4 -mt-4 -mx-4 px-4 md:-mt-6 md:-mx-6 md:px-6 iphone-landscape-portfolio-header-wrap">
+            <div className="shrink-0 relative z-50 bg-background pb-4 -mt-4 -mx-4 px-4 md:-mt-6 md:-mx-6 md:px-6 iphone-landscape-portfolio-header-wrap">
                 <div className="border-b bg-card rounded-t-xl -mx-4 md:-mx-6">
                     <div className="w-full pl-14 pr-4 py-4 md:px-6 md:pl-14 xl:pl-6 iphone-landscape-portfolio-header-content">
-                        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 lg:gap-3 iphone-landscape-portfolio-header-row">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3 iphone-landscape-portfolio-header-row">
                             <div className="flex items-center gap-3 min-h-[48px] sm:min-h-[56px] min-w-0 iphone-landscape-portfolio-title-group">
                                 <LandscapeBackButton />
                                 <div className="p-3 rounded-xl bg-gradient-to-br from-emerald-500/20 to-green-500/20 text-emerald-600 dark:text-emerald-400 shrink-0 iphone-landscape-portfolio-icon">
                                     <BarChart3 className="size-6" />
                                 </div>
                                 <div className="min-w-0">
-                                    <h1 className="text-3xl font-bold tracking-tight whitespace-nowrap iphone-landscape-portfolio-title">Positionen</h1>
-                                    <p className="text-muted-foreground hidden md:block truncate iphone-landscape-portfolio-subtitle">Aktien, ETFs, Krypto und Bankguthaben verwalten</p>
+                                    <h1 className="text-2xl sm:text-3xl font-bold tracking-tight whitespace-nowrap iphone-landscape-portfolio-title">Positionen</h1>
+                                    <p className="text-muted-foreground hidden lg:block truncate iphone-landscape-portfolio-subtitle">Aktien, ETFs, Krypto und Bankguthaben verwalten</p>
                                 </div>
                             </div>
 
-                            <div className="flex items-center justify-between lg:justify-end gap-1.5 sm:gap-2 w-full lg:w-auto lg:ml-auto min-w-0 shrink-0 iphone-landscape-portfolio-actions">
+                            <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2 w-full sm:w-auto sm:ml-auto min-w-0 shrink-0 iphone-landscape-portfolio-actions">
                                 <button
                                     type="button"
                                     onClick={() => setShowPerformanceDetails(true)}
-                                    className="group h-9 sm:h-10 inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-0 leading-normal rounded-lg border border-blue-200 dark:border-blue-800 bg-white dark:bg-card text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/30 text-xs sm:text-sm font-medium transition-all shadow-sm shrink-0 whitespace-nowrap active:scale-95 cursor-pointer iphone-landscape-btn"
+                                    className="group h-9 sm:h-10 inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-0 leading-normal rounded-lg border border-blue-200 dark:border-blue-800 bg-white dark:bg-card text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/30 text-xs sm:text-sm font-medium transition-all shadow-sm shrink-0 whitespace-nowrap active:scale-95 cursor-pointer iphone-landscape-btn"
                                     title="Performance Details aller Positionen öffnen"
                                 >
                                     <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5 shrink-0" />
@@ -383,7 +383,7 @@ export function Portfolio() {
                                     title="Alle Aktienpreise aktualisieren"
                                 >
                                     <RefreshCw className={cn("size-4 shrink-0", isGlobalRefreshing && "animate-spin")} />
-                                    <span className="hidden md:inline tabular-nums">
+                                    <span className="hidden lg:inline tabular-nums">
                                         {isGlobalRefreshing
                                             ? 'Lädt...'
                                             : lastGlobalRefresh
@@ -391,13 +391,13 @@ export function Portfolio() {
                                                 : 'Update'}
                                     </span>
                                 </button>
-                                <div className="relative flex-1 lg:flex-none min-w-0" ref={sortDropdownRef}>
+                                <div className="relative flex-1 sm:flex-none min-w-0" ref={sortDropdownRef}>
                                     <button
                                         type="button"
                                         onClick={() => setSortMenuOpen(prev => !prev)}
                                         aria-haspopup="listbox"
                                         aria-expanded={sortMenuOpen}
-                                        className="w-full lg:w-auto h-9 sm:h-10 inline-flex items-center justify-center gap-1.5 px-3 py-0 leading-normal rounded-lg text-xs sm:text-sm font-bold bg-blue-600/40 hover:bg-blue-600/60 text-white border border-blue-400/50 transition-colors shadow-sm cursor-pointer focus:outline-none whitespace-nowrap"
+                                        className="w-full sm:w-auto h-9 sm:h-10 inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-0 leading-normal rounded-lg text-xs sm:text-sm font-bold bg-blue-600/40 hover:bg-blue-600/60 text-white border border-blue-400/50 transition-colors shadow-sm cursor-pointer focus:outline-none whitespace-nowrap"
                                         title="Positionen sortieren"
                                     >
                                         <ArrowUpDown className="size-3.5 shrink-0 text-white" />
