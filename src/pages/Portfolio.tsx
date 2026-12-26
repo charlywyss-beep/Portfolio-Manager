@@ -356,19 +356,19 @@ export function Portfolio() {
                                     <BarChart3 className="size-6" />
                                 </div>
                                 <div className="min-w-0">
-                                    <h1 className="text-2xl sm:text-3xl font-bold tracking-tight whitespace-nowrap iphone-landscape-portfolio-title">Positionen</h1>
+                                    <h1 className="text-2xl lg:text-3xl font-bold tracking-tight whitespace-nowrap iphone-landscape-portfolio-title">Positionen</h1>
                                     <p className="text-muted-foreground hidden lg:block truncate iphone-landscape-portfolio-subtitle">Aktien, ETFs, Krypto und Bankguthaben verwalten</p>
                                 </div>
                             </div>
 
-                            <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2 w-full sm:w-auto sm:ml-auto min-w-0 shrink-0 iphone-landscape-portfolio-actions">
+                            <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-1.5 lg:gap-2 w-full sm:w-auto sm:ml-auto min-w-0 shrink-0 iphone-landscape-portfolio-actions">
                                 <button
                                     type="button"
                                     onClick={() => setShowPerformanceDetails(true)}
-                                    className="group h-9 sm:h-10 inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-0 leading-normal rounded-lg border border-blue-200 dark:border-blue-800 bg-white dark:bg-card text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/30 text-xs sm:text-sm font-medium transition-all shadow-sm shrink-0 whitespace-nowrap active:scale-95 cursor-pointer iphone-landscape-btn"
+                                    className="group h-9 sm:h-10 inline-flex items-center justify-center gap-1.5 px-2.5 lg:px-3 py-0 leading-normal rounded-lg border border-blue-200 dark:border-blue-800 bg-white dark:bg-card text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/30 text-xs sm:text-sm font-medium transition-all shadow-sm shrink-0 whitespace-nowrap active:scale-95 cursor-pointer iphone-landscape-btn"
                                     title="Performance Details aller Positionen öffnen"
                                 >
-                                    <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5 shrink-0" />
+                                    <ArrowRight className="hidden xl:inline-block size-4 transition-transform group-hover:translate-x-0.5 shrink-0" />
                                     <span className="hidden xl:inline">Performance Details</span>
                                     <span className="xl:hidden">Details</span>
                                 </button>
@@ -376,7 +376,7 @@ export function Portfolio() {
                                     onClick={() => refreshAllPrices(true)}
                                     disabled={isGlobalRefreshing}
                                     className={cn(
-                                        "h-9 sm:h-10 inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-0 leading-normal rounded-lg border text-xs sm:text-sm font-medium transition-all shadow-sm shrink-0 whitespace-nowrap iphone-landscape-btn iphone-action-refresh-btn cursor-pointer",
+                                        "h-9 sm:h-10 inline-flex items-center justify-center gap-1.5 px-2.5 lg:px-3 py-0 leading-normal rounded-lg border text-xs sm:text-sm font-medium transition-all shadow-sm shrink-0 whitespace-nowrap iphone-landscape-btn iphone-action-refresh-btn cursor-pointer",
                                         "bg-blue-600 text-white border-blue-700 hover:bg-blue-700 hover:border-blue-800",
                                         "active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                                     )}
@@ -397,10 +397,10 @@ export function Portfolio() {
                                         onClick={() => setSortMenuOpen(prev => !prev)}
                                         aria-haspopup="listbox"
                                         aria-expanded={sortMenuOpen}
-                                        className="w-full sm:w-auto h-9 sm:h-10 inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-0 leading-normal rounded-lg text-xs sm:text-sm font-bold bg-blue-600/40 hover:bg-blue-600/60 text-white border border-blue-400/50 transition-colors shadow-sm cursor-pointer focus:outline-none whitespace-nowrap"
+                                        className="w-full sm:w-auto h-9 sm:h-10 inline-flex items-center justify-center gap-1.5 px-2.5 lg:px-3 py-0 leading-normal rounded-lg text-xs sm:text-sm font-bold bg-blue-600/40 hover:bg-blue-600/60 text-white border border-blue-400/50 transition-colors shadow-sm cursor-pointer focus:outline-none whitespace-nowrap"
                                         title="Positionen sortieren"
                                     >
-                                        <ArrowUpDown className="size-3.5 shrink-0 text-white" />
+                                        <ArrowUpDown className="hidden lg:inline-block size-3.5 shrink-0 text-white" />
                                         <span className="truncate text-center">
                                             {portfolioSortOptions.find(opt => opt.value === sortConfig.key)?.shortLabel || 'Sortierung'}
                                         </span>
@@ -449,7 +449,7 @@ export function Portfolio() {
                                 </div>
                                 <button
                                     onClick={() => setIsAddChoiceModalOpen(true)}
-                                    className="h-9 sm:h-10 inline-flex items-center justify-center gap-1 sm:gap-1.5 bg-primary text-primary-foreground px-2.5 sm:px-3.5 py-0 leading-normal rounded-lg hover:bg-primary/90 transition-colors text-xs sm:text-sm font-medium shadow-sm shrink-0 whitespace-nowrap iphone-landscape-btn iphone-action-add-btn cursor-pointer"
+                                    className="h-9 sm:h-10 inline-flex items-center justify-center gap-1 bg-primary text-primary-foreground px-2 sm:px-2.5 lg:px-3.5 py-0 leading-normal rounded-lg hover:bg-primary/90 transition-colors text-xs sm:text-sm font-medium shadow-sm shrink-0 whitespace-nowrap iphone-landscape-btn iphone-action-add-btn cursor-pointer"
                                 >
                                     <Plus className="size-4 shrink-0" />
                                     <span>Neu</span>
