@@ -3112,40 +3112,33 @@ export function PriceHistoryChart({
                 <div className="flex flex-1 min-w-0 flex-col gap-1">
                     {/* Normalansicht: Kurs + H/T/CHF + US Vor-/Nachbörse (immer fest dahinter, 0 px Sprung!) + Bestand auf sauberer Einzelzeile */}
                     <div className="relative flex flex-col lg:flex-row lg:flex-wrap lg:items-center gap-y-1 lg:gap-x-2 xl:gap-x-3 w-full min-w-0">
-                        {/* Kurs, Datum, Performance & zum Vortag (+ Info-Icon rechts auf < lg) */}
-                        <div className="flex items-center justify-between gap-2 w-full lg:w-auto shrink-0">
-                            <div className="flex flex-wrap items-baseline gap-x-1.5 xl:gap-x-2 gap-y-0.5 min-w-0">
-                                {(effectiveCurrentPrice > 0 || endPrice > 0) && (
-                                    <span className="font-black tabular-nums text-foreground tracking-tight leading-none text-base sm:text-lg xl:text-xl">
-                                        {formatCurrency(effectiveCurrentPrice > 0 ? effectiveCurrentPrice : endPrice, displayCurrency, false)}
-                                    </span>
-                                )}
-                                {effectiveDateStr && (
-                                    <span className="text-xs xl:text-sm font-semibold text-muted-foreground tabular-nums whitespace-nowrap">
-                                        {effectiveDateStr}
-                                    </span>
-                                )}
-                                <div className={cn(
-                                    "font-bold flex items-baseline gap-1 tabular-nums leading-none text-sm xl:text-base",
-                                    isPositive ? "text-green-600 dark:text-green-400" : "text-red-500"
-                                )}>
-                                    <span>{performance > 0 ? '+' : ''}{performance.toFixed(2)} %</span>
-                                    <span className="ml-0.5 opacity-90 text-sm xl:text-base">{diffNativeFormatted}</span>
-                                    {(selectedRange === '1D' || (selectedRange === 'BUY' && Boolean(positionShares && positionShares > 0))) && (
-                                        <span
-                                            className="ml-0.5 xl:ml-1 text-xs font-semibold text-muted-foreground whitespace-nowrap"
-                                            title={selectedRange === '1D' ? 'Veränderung gegenüber dem Schlusskurs des Vortags' : 'Veränderung seit deinem Kaufkurs'}
-                                        >
-                                            {selectedRange === '1D' ? 'zum Vortag' : 'seit Kauf'}
-                                        </span>
-                                    )}
-                                </div>
-                            </div>
-                            {chartInfoSlot && (
-                                <div className="inline-flex lg:hidden items-center shrink-0">
-                                    {chartInfoSlot}
-                                </div>
+                        {/* Kurs, Datum, Performance & zum Vortag */}
+                        <div className="flex flex-wrap items-baseline gap-x-1.5 xl:gap-x-2 gap-y-0.5 shrink-0">
+                            {(effectiveCurrentPrice > 0 || endPrice > 0) && (
+                                <span className="font-black tabular-nums text-foreground tracking-tight leading-none text-base sm:text-lg xl:text-xl">
+                                    {formatCurrency(effectiveCurrentPrice > 0 ? effectiveCurrentPrice : endPrice, displayCurrency, false)}
+                                </span>
                             )}
+                            {effectiveDateStr && (
+                                <span className="text-xs xl:text-sm font-semibold text-muted-foreground tabular-nums whitespace-nowrap">
+                                    {effectiveDateStr}
+                                </span>
+                            )}
+                            <div className={cn(
+                                "font-bold flex items-baseline gap-1 tabular-nums leading-none text-sm xl:text-base",
+                                isPositive ? "text-green-600 dark:text-green-400" : "text-red-500"
+                            )}>
+                                <span>{performance > 0 ? '+' : ''}{performance.toFixed(2)} %</span>
+                                <span className="ml-0.5 opacity-90 text-sm xl:text-base">{diffNativeFormatted}</span>
+                                {(selectedRange === '1D' || (selectedRange === 'BUY' && Boolean(positionShares && positionShares > 0))) && (
+                                    <span
+                                        className="ml-0.5 xl:ml-1 text-xs font-semibold text-muted-foreground whitespace-nowrap"
+                                        title={selectedRange === '1D' ? 'Veränderung gegenüber dem Schlusskurs des Vortags' : 'Veränderung seit deinem Kaufkurs'}
+                                    >
+                                        {selectedRange === '1D' ? 'zum Vortag' : 'seit Kauf'}
+                                    </span>
+                                )}
+                            </div>
                         </div>
 
                         {/* Hoch / Tief (H: und T:), CHF-Umschalter & US Vor-/Nachbörse immer fest dahinter */}
@@ -3299,13 +3292,6 @@ export function PriceHistoryChart({
                             {/* US Vor- / Nachbörse immer direkt hinter Hoch, Tief & CHF */}
                             {extendedHoursBadgeElement}
                         </div>
-
-                        {/* Info-Icon rechts auf Zeile 1 ab lg: (auf 2xl: ganz rechts hinter Bestand) */}
-                        {chartInfoSlot && (
-                            <div className="hidden lg:inline-flex items-center lg:ml-auto 2xl:order-last shrink-0">
-                                {chartInfoSlot}
-                            </div>
-                        )}
 
                         {/* Bestand & Gewinn/Verlust Seit Kauf: feste eigene Zeile unterhalb 2xl (kein Verschieben bei Vor-/Nachbörse!) */}
                         {!isMeasureMode && positionMetricsElement && (
@@ -3477,8 +3463,8 @@ export function PriceHistoryChart({
                             </div>
                             {/* Messfeld im Vollbild direkt rechts neben der Zeitraum-Leiste */}
                             {isFullscreen && measureBannerElement}
-                            {/* Saisonalität & Vor-/Nachbörse rechts auf der 1D-Zeile */}
-                            {(onOpenSeasonality || (selectedRange === '1D' && onTogglePrePost)) && (
+                            {/* Saisonalität, Vor-/Nachbörse & Info-Icon rechts auf der 1D-Zeile (Normal & Vollbild einheitlich) */}
+                            {(onOpenSeasonality || (selectedRange === '1D' && onTogglePrePost) || chartInfoSlot) && (
                                 <div className="flex items-center gap-1 2xl:gap-1.5 sm:ml-auto shrink-0">
                                     {onOpenSeasonality && (
                                         <button
@@ -3511,6 +3497,11 @@ export function PriceHistoryChart({
                                                 <span className="sm:hidden">Vor / Nach</span>
                                             </span>
                                         </button>
+                                    )}
+                                    {chartInfoSlot && (
+                                        <div className="inline-flex items-center ml-0.5 shrink-0">
+                                            {chartInfoSlot}
+                                        </div>
                                     )}
                                 </div>
                             )}
