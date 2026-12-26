@@ -1393,16 +1393,16 @@ export function StockDetail() {
                                                 : 'Zurück';
 
     return (
-        <div className="stock-detail-page p-2 md:px-0.5 md:py-2 space-y-4 md:space-y-6 duration-500 pb-16 landscape:pb-10 pl-[max(env(safe-area-inset-left,0px),0.5rem)] pr-[max(env(safe-area-inset-right,0px),0.5rem)] xl:pl-0 xl:pr-0">
+        <div className="stock-detail-page px-0 py-2 space-y-4 md:space-y-6 duration-500 pb-16 landscape:pb-10">
             {/* Sticky Header on Desktop and Mobile */}
-            <div className="stock-detail-sticky-header sticky top-0 -mx-2 md:-mx-3.5 xl:mx-0 px-3 py-1.5 sm:pt-[20px] sm:pb-2.5 lg:py-2 xl:py-1.5 md:px-4 lg:min-h-[88px] xl:min-h-[92px] lg:flex lg:flex-col lg:justify-center z-50 bg-background border-b border-border shadow-md transition-all -mt-2 mb-0 pl-[max(env(safe-area-inset-left,0px),0.75rem)] pr-[max(env(safe-area-inset-right,0px),0.75rem)] md:pl-4 md:pr-4">
+            <div className="stock-detail-sticky-header sticky top-0 -mx-3 xl:mx-0 px-3 xl:px-4 py-1.5 sm:pt-[20px] sm:pb-2.5 lg:py-2 xl:py-1.5 lg:min-h-[88px] xl:min-h-[92px] lg:flex lg:flex-col lg:justify-center z-50 bg-background border-b border-border shadow-md transition-all -mt-2 mb-0">
                 {/* Desktop & iPad Landscape: einheitlicher 48x48 Zurück-Button (exakt gleich gross wie Hamburger & Aktien-Logo) */}
                 <LandscapeBackButton
                     onClick={handleBackNavigation}
                     title={backButtonTitle}
                     className="hidden lg:flex absolute lg:left-[72px] xl:left-6 lg:top-[20px] xl:top-[22px] z-10"
                 />
-                <div className="stock-detail-top-actions flex lg:hidden items-center justify-between gap-1.5 sm:gap-2 mb-2 landscape:mb-1 pl-12 sm:pl-[56px] w-full overflow-hidden">
+                <div className="stock-detail-top-actions flex lg:hidden items-center justify-between gap-1.5 sm:gap-2 mb-2 landscape:mb-1 pl-10 sm:pl-[60px] w-full overflow-hidden">
                     <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                         <button
                             onClick={handleBackNavigation}
@@ -1443,7 +1443,7 @@ export function StockDetail() {
 
                 <div className="flex flex-col md:grid md:grid-cols-[1fr_auto_1fr] md:items-center gap-2 md:gap-4 pl-0">
                     {/* Left: Stock Info */}
-                    <div className="flex items-center gap-2.5 md:gap-3 min-w-0 lg:pl-[116px] xl:pl-[68px]">
+                    <div className="flex items-center gap-2.5 md:gap-3 min-w-0 lg:pl-[120px] xl:pl-[68px]">
                         <div
                             className={cn(
                                 "stock-detail-logo-wrap bg-card rounded-xl shrink-0 flex items-center justify-center",
@@ -1653,7 +1653,7 @@ export function StockDetail() {
             </div>
 
             {/* Price Chart (Kursverlauf) - Über ganze Breite */}
-            <div className="stock-detail-chart-card !mt-2 bg-card dark:bg-[#080d1a] border border-border dark:border-slate-800/90 rounded-xl px-1.5 md:px-2.5 pt-2 pb-1.5 landscape:py-1.5 shadow-sm min-h-[340px] landscape:min-h-0 h-auto flex flex-col w-full mb-4 overflow-hidden isolate relative z-0">
+            <div className="stock-detail-chart-card !mt-2 bg-card dark:bg-[#080d1a] border border-border dark:border-slate-800/90 rounded-xl px-2 md:px-2.5 pt-2 pb-1.5 landscape:py-1.5 shadow-sm min-h-[340px] landscape:min-h-0 h-auto flex flex-col w-full mb-4 overflow-hidden isolate relative z-0">
                 <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 mb-1.5 shrink-0">
                     {/* Left: Title + inline Performance & Data Source */}
                     <div className="flex items-center gap-2 min-w-0">
@@ -1693,8 +1693,8 @@ export function StockDetail() {
                                     title="Performance Details aller Positionen öffnen"
                                 >
                                     <ArrowRight className="size-3.5 shrink-0 transition-transform group-hover:translate-x-0.5" />
-                                    <span className="hidden sm:inline">Performance Details</span>
-                                    <span className="sm:hidden">Details</span>
+                                    <span className="hidden lg:inline">Performance Details</span>
+                                    <span className="lg:hidden">Details</span>
                                 </button>
                                 <button
                                     type="button"
@@ -1795,7 +1795,7 @@ export function StockDetail() {
                                 )}
                                 {europeanQuote.impliedDeltaPercent !== undefined && (
                                     <span className={cn("font-bold", europeanQuote.impliedDeltaPercent >= 0 ? "text-green-500" : "text-red-500")}>
-                                        {europeanQuote.impliedDeltaPercent >= 0 ? '+' : ''}{europeanQuote.impliedDeltaPercent.toFixed(2)}%
+                                        {europeanQuote.impliedDeltaPercent >= 0 ? '+' : ''}{europeanQuote.impliedDeltaPercent.toFixed(2)} %
                                     </span>
                                 )}
                                 <InfoHelp

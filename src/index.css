@@ -1307,11 +1307,11 @@
 
   /* StockDetail: Exakte vertikale Ausrichtung von Hamburger-Button und Aktien-Icon im iPhone-Hochformat */
   .stock-detail-sticky-header {
-    margin-left: -1rem !important;
-    margin-right: -1rem !important;
+    margin-left: -0.5rem !important;
+    margin-right: -0.5rem !important;
     padding-left: 0.75rem !important;
     padding-right: 0.75rem !important;
-    width: calc(100% + 2rem) !important;
+    width: calc(100% + 1rem) !important;
   }
 
   .stock-detail-top-actions {
