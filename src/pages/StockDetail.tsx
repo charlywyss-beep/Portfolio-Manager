@@ -118,6 +118,35 @@ export function StockDetail() {
     const { rates } = useExchangeRates();
     const [isWatchlistModalOpen, setIsWatchlistModalOpen] = useState(false); // Modal State
     const [isEditPositionModalOpen, setIsEditPositionModalOpen] = useState(false);
+
+    // Beim Drehen von Hoch- auf Querformat automatisch ganz nach oben scrollen,
+    // damit der gesamte Chart inkl. X-Achse sofort vollständig sichtbar steht.
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        let prevLandscape = window.innerWidth > window.innerHeight;
+        let settleTimer: number | null = null;
+        const handleOrientationResize = () => {
+            const nowLandscape = window.innerWidth > window.innerHeight;
+            if (!prevLandscape && nowLandscape) {
+                const resetScroll = () => {
+                    const mainEl = document.querySelector('main.app-main-landscape-safe');
+                    if (mainEl) mainEl.scrollTop = 0;
+                    window.scrollTo(0, 0);
+                };
+                requestAnimationFrame(resetScroll);
+                if (settleTimer !== null) window.clearTimeout(settleTimer);
+                settleTimer = window.setTimeout(resetScroll, 150);
+            }
+            prevLandscape = nowLandscape;
+        };
+        window.addEventListener('resize', handleOrientationResize);
+        window.addEventListener('orientationchange', handleOrientationResize);
+        return () => {
+            window.removeEventListener('resize', handleOrientationResize);
+            window.removeEventListener('orientationchange', handleOrientationResize);
+            if (settleTimer !== null) window.clearTimeout(settleTimer);
+        };
+    }, []);
     const [isPriceAlertModalOpen, setIsPriceAlertModalOpen] = useState(false);
     const [isTradeRadarOpen, setIsTradeRadarOpen] = useState(() => searchParams.get('radar') === 'true');
     const [radarReturnOverride, setRadarReturnOverride] = useState<RadarViewSnapshot | null>(() => parseRadarReturnParams(searchParams));
@@ -1593,7 +1622,7 @@ export function StockDetail() {
             </div>
 
             {/* Price Chart (Kursverlauf) - Über ganze Breite */}
-            <div className="stock-detail-chart-card !mt-2 bg-card dark:bg-[#080d1a] border border-border dark:border-slate-800/90 rounded-xl px-2 md:px-2.5 pt-2 pb-1.5 landscape:py-1.5 shadow-sm min-h-[340px] landscape:min-h-0 h-auto flex flex-col w-full mb-4 overflow-hidden isolate relative z-0">
+            <div className="stock-detail-chart-card !mt-1.5 bg-card dark:bg-[#080d1a] border border-border dark:border-slate-800/90 rounded-xl px-2 md:px-2.5 pt-1.5 pb-1 landscape:py-1 shadow-sm min-h-[340px] landscape:min-h-0 h-auto flex flex-col w-full mb-4 overflow-hidden isolate relative z-0">
                 {/* Price History Chart */}
                 <div className="flex-1 w-full min-h-0">
                     <PriceHistoryChart

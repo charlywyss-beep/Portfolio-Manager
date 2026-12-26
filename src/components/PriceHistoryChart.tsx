@@ -2689,7 +2689,7 @@ export function PriceHistoryChart({
     const extendedHoursBadgeElement = (effectiveExtendedHours && effectiveExtendedHours.price && effectiveExtendedHours.price > 0) ? (
         <div
             className={cn(
-                "h-7 inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-0 rounded-lg border text-xs font-bold tabular-nums shrink-0 transition-all select-none shadow-2xs leading-none whitespace-nowrap",
+                "h-7 inline-flex items-center gap-1.5 px-2 xl:px-2.5 py-0 rounded-lg border text-xs font-bold tabular-nums shrink-0 transition-all select-none shadow-2xs leading-none whitespace-nowrap",
                 effectiveExtendedHours.isPre
                     ? "bg-amber-500/15 border-amber-500/40 text-amber-500 dark:text-amber-300"
                     : "bg-indigo-500/15 border-indigo-500/40 text-indigo-400 dark:text-indigo-300"
@@ -2719,7 +2719,7 @@ export function PriceHistoryChart({
                 </span>
             )}
             {effectiveExtendedHours.timeText && (
-                <span className="text-xs text-muted-foreground opacity-75 hidden md:inline ml-0.5 font-normal">
+                <span className="text-xs text-muted-foreground opacity-75 hidden xl:inline ml-0.5 font-normal">
                     · {effectiveExtendedHours.timeText}
                 </span>
             )}
@@ -3111,29 +3111,29 @@ export function PriceHistoryChart({
                 ) : (
                 <div className="flex flex-1 min-w-0 flex-col gap-1">
                     {/* Normalansicht: Kurs + H/T/CHF + US Vor-/Nachbörse (immer fest dahinter, 0 px Sprung!) + Bestand auf sauberer Einzelzeile */}
-                    <div className="relative flex flex-col lg:flex-row lg:flex-wrap lg:items-center gap-y-1 lg:gap-x-3 w-full min-w-0">
+                    <div className="relative flex flex-col lg:flex-row lg:flex-wrap lg:items-center gap-y-1 lg:gap-x-2 xl:gap-x-3 w-full min-w-0">
                         {/* Kurs, Datum, Performance & zum Vortag (+ Info-Icon rechts auf < lg) */}
                         <div className="flex items-center justify-between gap-2 w-full lg:w-auto shrink-0">
-                            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
+                            <div className="flex flex-wrap items-baseline gap-x-1.5 xl:gap-x-2 gap-y-0.5 min-w-0">
                                 {(effectiveCurrentPrice > 0 || endPrice > 0) && (
-                                    <span className="font-black tabular-nums text-foreground tracking-tight leading-none text-lg sm:text-xl">
+                                    <span className="font-black tabular-nums text-foreground tracking-tight leading-none text-base sm:text-lg xl:text-xl">
                                         {formatCurrency(effectiveCurrentPrice > 0 ? effectiveCurrentPrice : endPrice, displayCurrency, false)}
                                     </span>
                                 )}
                                 {effectiveDateStr && (
-                                    <span className="text-xs sm:text-sm font-semibold text-muted-foreground tabular-nums whitespace-nowrap">
+                                    <span className="text-xs xl:text-sm font-semibold text-muted-foreground tabular-nums whitespace-nowrap">
                                         {effectiveDateStr}
                                     </span>
                                 )}
                                 <div className={cn(
-                                    "font-bold flex items-baseline gap-1 tabular-nums leading-none text-sm sm:text-base",
+                                    "font-bold flex items-baseline gap-1 tabular-nums leading-none text-sm xl:text-base",
                                     isPositive ? "text-green-600 dark:text-green-400" : "text-red-500"
                                 )}>
                                     <span>{performance > 0 ? '+' : ''}{performance.toFixed(2)} %</span>
-                                    <span className="ml-0.5 opacity-90 text-sm sm:text-base">{diffNativeFormatted}</span>
+                                    <span className="ml-0.5 opacity-90 text-sm xl:text-base">{diffNativeFormatted}</span>
                                     {(selectedRange === '1D' || (selectedRange === 'BUY' && Boolean(positionShares && positionShares > 0))) && (
                                         <span
-                                            className="ml-1 text-xs font-semibold text-muted-foreground whitespace-nowrap"
+                                            className="ml-0.5 xl:ml-1 text-xs font-semibold text-muted-foreground whitespace-nowrap"
                                             title={selectedRange === '1D' ? 'Veränderung gegenüber dem Schlusskurs des Vortags' : 'Veränderung seit deinem Kaufkurs'}
                                         >
                                             {selectedRange === '1D' ? 'zum Vortag' : 'seit Kauf'}
@@ -3150,7 +3150,7 @@ export function PriceHistoryChart({
 
                         {/* Hoch / Tief (H: und T:), CHF-Umschalter & US Vor-/Nachbörse immer fest dahinter */}
                         <div className={cn(
-                            "flex flex-wrap items-center gap-x-1.5 lg:gap-x-2 gap-y-1 min-h-[28px] lg:border-l lg:border-border/60 lg:pl-3 min-w-0 max-w-full font-bold text-foreground transition-opacity duration-150 select-none text-xs lg:text-[13px] xl:text-sm",
+                            "flex flex-wrap items-center gap-x-1.5 lg:gap-x-1.5 xl:gap-x-2 gap-y-1 min-h-[28px] lg:border-l lg:border-border/60 lg:pl-2 xl:pl-3 min-w-0 max-w-full font-bold text-foreground transition-opacity duration-150 select-none text-xs lg:text-[13px] xl:text-sm",
                             hoveredData && "opacity-0 sm:opacity-100"
                         )}>
                             {headerActions && (
@@ -3441,7 +3441,7 @@ export function PriceHistoryChart({
                 )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5 mb-1.5 min-h-[32px]">
+            <div className="flex flex-wrap items-center gap-1.5 mb-1 min-h-[30px]">
                 {(() => {
                     const toolbarToggleClass = "h-7 inline-flex items-center justify-center py-0 rounded-lg border text-xs font-bold leading-none transition-all shadow-sm whitespace-nowrap cursor-pointer gap-1 px-1.5 2xl:px-2.5";
                     const infoHelpBtnClass = "h-7 w-6 2xl:w-7";
@@ -4367,8 +4367,8 @@ export function PriceHistoryChart({
                     isFullscreen
                         ? "flex-1 w-full min-h-0 min-w-0"
                         : ((isCompareActive && compareTarget) || isDivFairValueActive || (showDivFairValue && divFvLoading) || divFvError)
-                            ? "h-[310px] sm:h-[460px] md:h-[520px] lg:h-[clamp(290px,calc(100dvh_-_332px),720px)] xl:h-[clamp(305px,calc(100dvh_-_302px),850px)] 2xl:h-[clamp(305px,calc(100dvh_-_274px),850px)] [@media(max-height:520px)]:h-[185px] min-h-[175px]"
-                            : "h-[350px] sm:h-[520px] md:h-[580px] lg:h-[clamp(340px,calc(100dvh_-_282px),760px)] xl:h-[clamp(340px,calc(100dvh_-_250px),880px)] 2xl:h-[clamp(360px,calc(100dvh_-_225px),900px)] [@media(max-height:520px)]:h-[205px] min-h-[185px]"
+                            ? "h-[310px] sm:h-[460px] md:h-[520px] lg:h-[clamp(290px,calc(100dvh_-_328px),720px)] xl:h-[clamp(305px,calc(100dvh_-_300px),850px)] 2xl:h-[clamp(305px,calc(100dvh_-_272px),850px)] [@media(max-height:520px)]:h-[185px] min-h-[175px]"
+                            : "h-[350px] sm:h-[520px] md:h-[580px] lg:h-[clamp(300px,calc(100dvh_-_276px),760px)] xl:h-[clamp(340px,calc(100dvh_-_248px),880px)] 2xl:h-[clamp(360px,calc(100dvh_-_224px),900px)] [@media(max-height:520px)]:h-[205px] min-h-[185px]"
                 )}
             >
                 {/* Desktop Dynamic Hover Overlay (Fixed position inside chart - zero layout shift / zero flicker) */}
@@ -4589,8 +4589,8 @@ export function PriceHistoryChart({
                             margin={{
                                 top: (selectedRange === '1D' && showPrePost && hasPrePostData)
                                     || (isCompareActive && Boolean(compareOverlay.summary?.primaryCloseDate || compareOverlay.summary?.comparePostStartDate))
-                                    ? 26
-                                    : 14,
+                                    ? 22
+                                    : 12,
                                 right: 0,
                                 left: 0,
                                 bottom: 4
