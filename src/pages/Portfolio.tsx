@@ -356,7 +356,7 @@ export function Portfolio() {
                                     <BarChart3 className="size-6" />
                                 </div>
                                 <div className="min-w-0">
-                                    <h1 className="text-2xl lg:text-3xl font-bold tracking-tight whitespace-nowrap iphone-landscape-portfolio-title">Positionen</h1>
+                                    <h1 className="text-3xl font-bold tracking-tight whitespace-nowrap iphone-landscape-portfolio-title">Positionen</h1>
                                     <p className="text-muted-foreground hidden lg:block truncate iphone-landscape-portfolio-subtitle">Aktien, ETFs, Krypto und Bankguthaben verwalten</p>
                                 </div>
                             </div>
