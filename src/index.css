@@ -198,6 +198,23 @@
     padding-top: calc(max(env(safe-area-inset-top, 0px), 2.35rem) + 0.5rem) !important;
   }
 
+  /* Modals (z. B. Performance Details) auf dem iPad (Hoch- & Querformat):
+     Vollständig unterhalb der iPadOS-26-Status-/Milchglas-Leiste beginnen, damit der Kopf immer glasklar sichtbar ist */
+  .iphone-modal-overlay {
+    align-items: stretch !important;
+    justify-content: flex-start !important;
+    padding-top: calc(max(env(safe-area-inset-top, 0px), 2.35rem) + 1rem) !important;
+    padding-bottom: max(env(safe-area-inset-bottom, 0px), 0.75rem) !important;
+    padding-left: max(env(safe-area-inset-left, 0px), 0.75rem) !important;
+    padding-right: max(env(safe-area-inset-right, 0px), 0.75rem) !important;
+  }
+
+  .iphone-modal-shell {
+    height: 100% !important;
+    max-height: 100% !important;
+    max-width: 100% !important;
+  }
+
   /* Marktuebersicht auf dem iPad: immer exakt ganze Kacheln ohne Anschnitt oben oder unten */
   .market-overview-page {
     height: calc(100dvh - max(env(safe-area-inset-top, 0px), 2.35rem)) !important;

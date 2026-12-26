@@ -54,7 +54,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
     const touchStartRef = useRef<{ x: number; y: number; time: number; isStockCol: boolean } | null>(null);
 
     const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-        if (window.innerWidth >= 768) return;
+        if (window.innerWidth >= 1024) return;
         const touch = e.touches[0];
         const isStockCol = !!(e.target as HTMLElement)?.closest('th:first-child, td:first-child');
         touchStartRef.current = {
@@ -77,10 +77,11 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
 
         // Horizontal swipe: only when touch started to the right of the "Aktie" column (> 140px) and is horizontal
         if (touchStartRef.current.x > 140 && Math.abs(dx) > 35 && Math.abs(dx) > Math.abs(dy) * 1.2 && dt < 700) {
+            const maxIdx = window.innerWidth >= 640 ? 3 : 4;
             if (dx < 0) {
-                setMobileColIndex((i) => Math.min(4, i + 1));
+                setMobileColIndex((i) => Math.min(maxIdx, i + 1));
             } else {
-                setMobileColIndex((i) => Math.max(0, i - 1));
+                setMobileColIndex((i) => Math.max(0, Math.min(maxIdx, i) - 1));
             }
         }
         touchStartRef.current = null;
@@ -276,6 +277,23 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
         ? (yesterdaySnapshot ? yesterdaySnapshot.totalDailyGainPercent : 0)
         : totalDailyGainPercent;
 
+    // iPad Hochformat (sm..md, 640..1023px): immer 2 Datenspalten gleichzeitig sichtbar (sliding window 0..3)
+    const ipadLeftIdx = Math.min(3, mobileColIndex);
+    const ipadRightIdx = ipadLeftIdx + 1;
+    const getColVis = (colIdx: number) => cn(
+        mobileColIndex === colIdx ? "table-cell" : "hidden",
+        (colIdx === ipadLeftIdx || colIdx === ipadRightIdx) ? "sm:table-cell" : "sm:hidden",
+        "lg:table-cell"
+    );
+    const stepIpadLeft = (e: React.MouseEvent) => {
+        e.stopPropagation();
+        setMobileColIndex((i) => Math.max(0, Math.min(3, i) - 1));
+    };
+    const stepIpadRight = (e: React.MouseEvent) => {
+        e.stopPropagation();
+        setMobileColIndex((i) => Math.min(3, Math.min(3, i) + 1));
+    };
+
     return createPortal(
         <div
             className="fixed inset-0 bg-black/70 backdrop-blur-sm z-[9999] flex items-center md:items-start justify-center p-2 sm:p-4 md:pt-2.5 lg:pt-3 md:pb-2 iphone-modal-overlay"
@@ -301,7 +319,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                         </div>
                         <h2 className="text-base sm:text-lg font-bold truncate iphone-landscape-portfolio-title">
                             <span className="hidden sm:inline">Performance Details</span>
-                            <span className="sm:hidden">Performance</span>
+                            <span className="sm:hidden">Details</span>
                         </h2>
                     </div>
                     <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -469,7 +487,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                 <div
                     onTouchStart={handleTouchStart}
                     onTouchEnd={handleTouchEnd}
-                    className="overflow-y-auto overflow-x-hidden overscroll-x-none touch-pan-y xl:overflow-x-auto p-0 flex-1 w-full snap-y snap-mandatory scroll-pt-[48px] md:snap-none md:scroll-pt-0"
+                    className="overflow-y-auto overflow-x-hidden overscroll-x-none touch-pan-y xl:overflow-x-auto p-0 flex-1 w-full snap-y snap-mandatory scroll-pt-[48px] sm:snap-none sm:scroll-pt-0"
                 >
                     <table className="w-full max-w-full text-xs md:text-sm border-collapse table-fixed lg:table-auto">
                         <thead>
@@ -477,7 +495,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                 {/* 0. Aktie / ETF */}
                                 <th
                                     onClick={() => setSortConfig({ key: 'default', direction: 'desc' })}
-                                    className="text-left pl-2.5 pr-1.5 md:px-4 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-sm md:text-xs uppercase tracking-wider sticky top-0 left-0 z-40 bg-card shadow-[5px_0_5px_-5px_rgba(0,0,0,0.1)] w-[56%] md:w-[215px] md:min-w-[200px] lg:w-[320px] lg:min-w-[280px] md:max-w-none touch-pan-y align-middle cursor-pointer select-none overflow-hidden"
+                                    className="text-left pl-2.5 pr-1.5 sm:px-3 md:px-4 py-0 sm:py-2 h-12 sm:h-auto font-semibold text-foreground sm:text-muted-foreground text-sm sm:text-xs uppercase tracking-wider sticky top-0 left-0 z-40 bg-card shadow-[5px_0_5px_-5px_rgba(0,0,0,0.1)] w-[56%] sm:w-auto lg:w-[300px] lg:min-w-[260px] touch-pan-y align-middle cursor-pointer select-none overflow-hidden"
                                     title="Standard-Sortierung · Offene Börsen zuerst, A bis Z"
                                 >
                                     Aktie / ETF
@@ -486,11 +504,12 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                 {/* 1. Kurs */}
                                 <th
                                     className={cn(
-                                        "px-0.5 md:px-2 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-xs uppercase tracking-normal md:tracking-wider text-center md:text-right sticky top-0 z-30 bg-card align-middle w-[44%] md:w-[90px] lg:w-[100px] whitespace-nowrap overflow-hidden",
-                                        mobileColIndex === 0 ? "table-cell" : "hidden md:table-cell"
+                                        "px-0.5 sm:px-2 py-0 sm:py-2 h-12 sm:h-auto font-semibold text-foreground sm:text-muted-foreground text-xs uppercase tracking-normal sm:tracking-wider text-center sm:text-right sticky top-0 z-30 bg-card align-middle w-[44%] sm:w-[155px] lg:w-[105px] whitespace-nowrap overflow-hidden",
+                                        getColVis(0)
                                     )}
                                 >
-                                    <div className="flex md:hidden items-center justify-between w-full h-12">
+                                    {/* iPhone (< sm): 1 Spalte mit < > */}
+                                    <div className="flex sm:hidden items-center justify-between w-full h-12">
                                         <button
                                             type="button"
                                             onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.max(0, i - 1)); }}
@@ -511,17 +530,30 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                             <ChevronRight className="size-4" />
                                         </button>
                                     </div>
-                                    <span className="hidden md:inline whitespace-nowrap">Kurs</span>
+                                    {/* iPad Hochformat (sm..md): 2 Spalten, < eng direkt links neben dem Spaltentitel */}
+                                    <div className="hidden sm:flex lg:hidden items-center justify-end gap-1 w-full">
+                                        <button
+                                            type="button"
+                                            onClick={stepIpadLeft}
+                                            disabled={ipadLeftIdx === 0}
+                                            className="p-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0 cursor-pointer"
+                                            aria-label="Vorherige Spalte"
+                                        >
+                                            <ChevronLeft className="size-4" />
+                                        </button>
+                                        <span className="whitespace-nowrap font-semibold">Kurs</span>
+                                    </div>
+                                    <span className="hidden lg:inline whitespace-nowrap">Kurs</span>
                                 </th>
 
-                                {/* 2. % am Datum */}
+                                {/* 2. % Datum (ohne "am") */}
                                 <th
                                     className={cn(
-                                        "px-0.5 md:px-2 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-xs uppercase tracking-normal md:tracking-wider text-center md:text-right sticky top-0 z-30 bg-card align-middle w-[44%] md:w-[105px] lg:w-[115px] whitespace-nowrap overflow-hidden",
-                                        mobileColIndex === 1 ? "table-cell" : "hidden md:table-cell"
+                                        "px-0.5 sm:px-2 py-0 sm:py-2 h-12 sm:h-auto font-semibold text-foreground sm:text-muted-foreground text-xs uppercase tracking-normal sm:tracking-wider text-center sm:text-right sticky top-0 z-30 bg-card align-middle w-[44%] sm:w-[155px] lg:w-[115px] whitespace-nowrap overflow-hidden",
+                                        getColVis(1)
                                     )}
                                 >
-                                    <div className="flex md:hidden items-center justify-between w-full h-12">
+                                    <div className="flex sm:hidden items-center justify-between w-full h-12">
                                         <button
                                             type="button"
                                             onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.max(0, i - 1)); }}
@@ -538,7 +570,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                                 sortConfig.key === 'dailyPct' && "text-blue-400"
                                             )}
                                         >
-                                            % am {activeDateLabel}{sortConfig.key === 'dailyPct' ? (sortConfig.direction === 'desc' ? ' ↓' : ' ↑') : ''}
+                                            % {activeDateLabel}{sortConfig.key === 'dailyPct' ? (sortConfig.direction === 'desc' ? ' ↓' : ' ↑') : ''}
                                         </button>
                                         <button
                                             type="button"
@@ -549,26 +581,58 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                             <ChevronRight className="size-4" />
                                         </button>
                                     </div>
+                                    <div className="hidden sm:flex lg:hidden items-center justify-end gap-1 w-full">
+                                        {ipadLeftIdx === 1 && (
+                                            <button
+                                                type="button"
+                                                onClick={stepIpadLeft}
+                                                className="p-1 rounded hover:bg-muted transition-opacity shrink-0 cursor-pointer"
+                                                aria-label="Vorherige Spalte"
+                                            >
+                                                <ChevronLeft className="size-4" />
+                                            </button>
+                                        )}
+                                        <button
+                                            type="button"
+                                            onClick={(e) => { e.stopPropagation(); toggleSort('dailyPct'); }}
+                                            className={cn(
+                                                "whitespace-nowrap py-1 rounded hover:text-foreground transition-colors uppercase font-semibold cursor-pointer",
+                                                sortConfig.key === 'dailyPct' && "text-blue-400"
+                                            )}
+                                        >
+                                            % {activeDateLabel}{sortConfig.key === 'dailyPct' ? (sortConfig.direction === 'desc' ? ' ↓' : ' ↑') : ''}
+                                        </button>
+                                        {ipadRightIdx === 1 && (
+                                            <button
+                                                type="button"
+                                                onClick={stepIpadRight}
+                                                className="p-1 rounded hover:bg-muted transition-opacity shrink-0 cursor-pointer"
+                                                aria-label="Nächste Spalte"
+                                            >
+                                                <ChevronRight className="size-4" />
+                                            </button>
+                                        )}
+                                    </div>
                                     <button
                                         type="button"
                                         onClick={() => toggleSort('dailyPct')}
                                         className={cn(
-                                            "hidden md:inline-flex items-center justify-end gap-1 whitespace-nowrap uppercase font-semibold hover:text-foreground transition-colors",
+                                            "hidden lg:inline-flex items-center justify-end gap-1 whitespace-nowrap uppercase font-semibold hover:text-foreground transition-colors cursor-pointer",
                                             sortConfig.key === 'dailyPct' && "text-blue-400"
                                         )}
                                     >
-                                        % am {activeDateLabel}{sortConfig.key === 'dailyPct' ? (sortConfig.direction === 'desc' ? ' ↓' : ' ↑') : ''}
+                                        % {activeDateLabel}{sortConfig.key === 'dailyPct' ? (sortConfig.direction === 'desc' ? ' ↓' : ' ↑') : ''}
                                     </button>
                                 </th>
 
-                                {/* 3. CHF am Datum */}
+                                {/* 3. CHF Datum (ohne "am") */}
                                 <th
                                     className={cn(
-                                        "px-0.5 md:px-2 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-xs uppercase tracking-normal md:tracking-wider text-center md:text-right sticky top-0 z-30 bg-card align-middle w-[44%] lg:w-[130px] whitespace-nowrap overflow-hidden",
-                                        mobileColIndex === 2 ? "table-cell md:hidden lg:table-cell" : "hidden lg:table-cell"
+                                        "px-0.5 sm:px-2 py-0 sm:py-2 h-12 sm:h-auto font-semibold text-foreground sm:text-muted-foreground text-xs uppercase tracking-normal sm:tracking-wider text-center sm:text-right sticky top-0 z-30 bg-card align-middle w-[44%] sm:w-[160px] lg:w-[130px] whitespace-nowrap overflow-hidden",
+                                        getColVis(2)
                                     )}
                                 >
-                                    <div className="flex md:hidden items-center justify-between w-full h-12">
+                                    <div className="flex sm:hidden items-center justify-between w-full h-12">
                                         <button
                                             type="button"
                                             onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.max(0, i - 1)); }}
@@ -585,7 +649,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                                 sortConfig.key === 'dailyChf' && "text-blue-400"
                                             )}
                                         >
-                                            CHF am {activeDateLabel}{sortConfig.key === 'dailyChf' ? (sortConfig.direction === 'desc' ? ' ↓' : ' ↑') : ''}
+                                            CHF {activeDateLabel}{sortConfig.key === 'dailyChf' ? (sortConfig.direction === 'desc' ? ' ↓' : ' ↑') : ''}
                                         </button>
                                         <button
                                             type="button"
@@ -596,29 +660,61 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                             <ChevronRight className="size-4" />
                                         </button>
                                     </div>
+                                    <div className="hidden sm:flex lg:hidden items-center justify-end gap-1 w-full">
+                                        {ipadLeftIdx === 2 && (
+                                            <button
+                                                type="button"
+                                                onClick={stepIpadLeft}
+                                                className="p-1 rounded hover:bg-muted transition-opacity shrink-0 cursor-pointer"
+                                                aria-label="Vorherige Spalte"
+                                            >
+                                                <ChevronLeft className="size-4" />
+                                            </button>
+                                        )}
+                                        <button
+                                            type="button"
+                                            onClick={(e) => { e.stopPropagation(); toggleSort('dailyChf'); }}
+                                            className={cn(
+                                                "whitespace-nowrap py-1 rounded hover:text-foreground transition-colors uppercase font-semibold cursor-pointer",
+                                                sortConfig.key === 'dailyChf' && "text-blue-400"
+                                            )}
+                                        >
+                                            CHF {activeDateLabel}{sortConfig.key === 'dailyChf' ? (sortConfig.direction === 'desc' ? ' ↓' : ' ↑') : ''}
+                                        </button>
+                                        {ipadRightIdx === 2 && (
+                                            <button
+                                                type="button"
+                                                onClick={stepIpadRight}
+                                                className="p-1 rounded hover:bg-muted transition-opacity shrink-0 cursor-pointer"
+                                                aria-label="Nächste Spalte"
+                                            >
+                                                <ChevronRight className="size-4" />
+                                            </button>
+                                        )}
+                                    </div>
                                     <button
                                         type="button"
                                         onClick={() => toggleSort('dailyChf')}
                                         className={cn(
-                                            "hidden md:inline-flex items-center justify-end gap-1 whitespace-nowrap uppercase font-semibold hover:text-foreground transition-colors",
+                                            "hidden lg:inline-flex items-center justify-end gap-1 whitespace-nowrap uppercase font-semibold hover:text-foreground transition-colors cursor-pointer",
                                             sortConfig.key === 'dailyChf' && "text-blue-400"
                                         )}
                                     >
-                                        CHF am {activeDateLabel}{sortConfig.key === 'dailyChf' ? (sortConfig.direction === 'desc' ? ' ↓' : ' ↑') : ''}
+                                        CHF {activeDateLabel}{sortConfig.key === 'dailyChf' ? (sortConfig.direction === 'desc' ? ' ↓' : ' ↑') : ''}
                                     </button>
                                 </th>
 
-                                {/* Spacer (Desktop only) */}
+                                {/* Spacer (Desktop / iPad Landscape only) */}
                                 <th className="hidden lg:table-cell lg:w-[16px] sticky top-0 z-30 bg-card"></th>
 
                                 {/* 4. Performance % */}
                                 <th
                                     className={cn(
-                                        "px-0.5 md:px-2 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-xs uppercase tracking-normal md:tracking-wider text-center md:text-right sticky top-0 z-30 bg-card align-middle w-[44%] md:w-[110px] lg:w-[120px] whitespace-nowrap overflow-hidden",
-                                        mobileColIndex === 3 ? "table-cell" : "hidden md:table-cell"
+                                        "px-0.5 sm:px-2 py-0 sm:py-2 h-12 sm:h-auto font-semibold text-foreground sm:text-muted-foreground text-xs uppercase tracking-normal sm:tracking-wider text-center sm:text-right sticky top-0 z-30 bg-card align-middle w-[44%] sm:w-[155px] lg:w-[125px] whitespace-nowrap overflow-hidden",
+                                        getColVis(3)
                                     )}
                                 >
-                                    <div className="flex md:hidden items-center justify-between w-full h-12">
+                                    <div className="flex sm:hidden items-center justify-between w-full h-12">
                                         <button
                                             type="button"
                                             onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.max(0, i - 1)); }}
@@ -646,11 +742,43 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                             <ChevronRight className="size-4" />
                                         </button>
                                     </div>
+                                    <div className="hidden sm:flex lg:hidden items-center justify-end gap-1 w-full">
+                                        {ipadLeftIdx === 3 && (
+                                            <button
+                                                type="button"
+                                                onClick={stepIpadLeft}
+                                                className="p-1 rounded hover:bg-muted transition-opacity shrink-0 cursor-pointer"
+                                                aria-label="Vorherige Spalte"
+                                            >
+                                                <ChevronLeft className="size-4" />
+                                            </button>
+                                        )}
+                                        <button
+                                            type="button"
+                                            onClick={(e) => { e.stopPropagation(); toggleSort('totalPct'); }}
+                                            className={cn(
+                                                "whitespace-nowrap py-1 rounded hover:text-foreground transition-colors uppercase font-semibold cursor-pointer",
+                                                sortConfig.key === 'totalPct' && "text-blue-400"
+                                            )}
+                                        >
+                                            Performance %{sortConfig.key === 'totalPct' ? (sortConfig.direction === 'desc' ? ' ↓' : ' ↑') : ''}
+                                        </button>
+                                        {ipadRightIdx === 3 && (
+                                            <button
+                                                type="button"
+                                                onClick={stepIpadRight}
+                                                className="p-1 rounded hover:bg-muted transition-opacity shrink-0 cursor-pointer"
+                                                aria-label="Nächste Spalte"
+                                            >
+                                                <ChevronRight className="size-4" />
+                                            </button>
+                                        )}
+                                    </div>
                                     <button
                                         type="button"
                                         onClick={() => toggleSort('totalPct')}
                                         className={cn(
-                                            "hidden md:inline-flex items-center justify-end gap-1 whitespace-nowrap uppercase font-semibold hover:text-foreground transition-colors",
+                                            "hidden lg:inline-flex items-center justify-end gap-1 whitespace-nowrap uppercase font-semibold hover:text-foreground transition-colors cursor-pointer",
                                             sortConfig.key === 'totalPct' && "text-blue-400"
                                         )}
                                     >
@@ -661,11 +789,11 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                 {/* 5. Performance CHF */}
                                 <th
                                     className={cn(
-                                        "px-0.5 md:pr-4 md:pl-2 py-0 md:py-2 h-12 md:h-auto font-semibold text-foreground md:text-muted-foreground text-xs uppercase tracking-normal md:tracking-wider text-center md:text-right sticky top-0 z-30 bg-card align-middle w-[44%] md:w-[140px] lg:w-[155px] whitespace-nowrap overflow-hidden",
-                                        mobileColIndex === 4 ? "table-cell" : "hidden md:table-cell"
+                                        "px-0.5 sm:pr-3 sm:pl-2 lg:pr-4 py-0 sm:py-2 h-12 sm:h-auto font-semibold text-foreground sm:text-muted-foreground text-xs uppercase tracking-normal sm:tracking-wider text-center sm:text-right sticky top-0 z-30 bg-card align-middle w-[44%] sm:w-[170px] lg:w-[155px] whitespace-nowrap overflow-hidden",
+                                        getColVis(4)
                                     )}
                                 >
-                                    <div className="flex md:hidden items-center justify-between w-full h-12">
+                                    <div className="flex sm:hidden items-center justify-between w-full h-12">
                                         <button
                                             type="button"
                                             onClick={(e) => { e.stopPropagation(); setMobileColIndex((i) => Math.max(0, i - 1)); }}
@@ -693,11 +821,32 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                             <ChevronRight className="size-4" />
                                         </button>
                                     </div>
+                                    <div className="hidden sm:flex lg:hidden items-center justify-end gap-1 w-full">
+                                        <button
+                                            type="button"
+                                            onClick={(e) => { e.stopPropagation(); toggleSort('totalChf'); }}
+                                            className={cn(
+                                                "whitespace-nowrap py-1 rounded hover:text-foreground transition-colors uppercase font-semibold cursor-pointer",
+                                                sortConfig.key === 'totalChf' && "text-blue-400"
+                                            )}
+                                        >
+                                            Performance CHF{sortConfig.key === 'totalChf' ? (sortConfig.direction === 'desc' ? ' ↓' : ' ↑') : ''}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={stepIpadRight}
+                                            disabled={ipadLeftIdx >= 3}
+                                            className="p-1 rounded hover:bg-muted disabled:opacity-20 transition-opacity shrink-0 cursor-pointer"
+                                            aria-label="Nächste Spalte"
+                                        >
+                                            <ChevronRight className="size-4" />
+                                        </button>
+                                    </div>
                                     <button
                                         type="button"
                                         onClick={() => toggleSort('totalChf')}
                                         className={cn(
-                                            "hidden md:inline-flex items-center justify-end gap-1 whitespace-nowrap uppercase font-semibold hover:text-foreground transition-colors",
+                                            "hidden lg:inline-flex items-center justify-end gap-1 whitespace-nowrap uppercase font-semibold hover:text-foreground transition-colors cursor-pointer",
                                             sortConfig.key === 'totalChf' && "text-blue-400"
                                         )}
                                     >
@@ -728,21 +877,21 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                     <tr
                                         key={p.id}
                                         onClick={() => handleRowClick(p.stock.id)}
-                                        className="hover:bg-muted/30 transition-colors cursor-pointer group border-b border-border/50 snap-start snap-always h-[60px] md:h-auto"
+                                        className="hover:bg-muted/30 transition-colors cursor-pointer group border-b border-border/50 snap-start snap-always"
                                     >
                                         {/* 0. Aktie / ETF */}
-                                        <td className="pl-2.5 pr-1.5 py-1.5 md:py-1.5 md:px-4 h-[60px] md:h-auto font-medium sticky left-0 z-10 group-hover:bg-muted/30 transition-colors shadow-[5px_0_5px_-5px_rgba(0,0,0,0.1)] w-[56%] md:w-[215px] md:min-w-[200px] lg:w-[320px] lg:min-w-[280px] md:max-w-none overflow-hidden touch-pan-y align-middle">
+                                        <td className="pl-2.5 pr-1.5 py-2 sm:px-3 md:px-4 md:py-1.5 min-h-[58px] font-medium sticky left-0 z-10 group-hover:bg-muted/30 transition-colors shadow-[5px_0_5px_-5px_rgba(0,0,0,0.1)] w-[56%] sm:w-auto lg:w-[300px] lg:min-w-[260px] overflow-hidden touch-pan-y align-middle">
                                             <div className="absolute inset-0 bg-card -z-10" />
-                                            <div className="flex items-center gap-2 md:gap-3 relative">
+                                            <div className="flex items-center gap-2 sm:gap-3 relative">
                                                 <Logo
                                                     url={p.stock.logoUrl}
                                                     alt={p.stock.name}
                                                     fallback={p.stock.symbol.slice(0, 2)}
-                                                    size="size-8 md:size-10 [@media(max-height:520px)]:size-8"
+                                                    size="size-8 sm:size-10 [@media(max-height:520px)]:size-8"
                                                 />
                                                 <div className="flex flex-col min-w-0 flex-1 justify-center">
                                                     <span
-                                                        className="font-bold text-[13px] md:text-sm truncate md:whitespace-normal md:line-clamp-2 block group-hover:text-primary transition-colors cursor-pointer leading-tight"
+                                                        className="font-bold text-[13px] sm:text-sm whitespace-normal line-clamp-2 break-words block group-hover:text-primary transition-colors cursor-pointer leading-snug"
                                                         title={p.stock.name}
                                                     >
                                                         {p.stock.name}
@@ -750,9 +899,9 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                                     <div className="flex items-center gap-1.5 mt-0.5">
                                                         <span className="text-xs text-muted-foreground uppercase truncate">{p.stock.symbol}</span>
                                                         {isMarketOpen ? (
-                                                            <div className="size-2 flex-shrink-0 rounded-full bg-green-500 animate-pulse shadow-[0_0_8px_rgba(34,197,94,0.5)] border border-background" title={`Markt geöffnet (${calcState})`} />
+                                                            <div className="size-2 flex-shrink-0 rounded-full bg-green-500 animate-pulse shadow-[0_0_8px_rgba(34,197,94,0.5)] border border-background" title={`Markt geöffnet · ${calcState}`} />
                                                         ) : (
-                                                            <div className="size-2 flex-shrink-0 rounded-full bg-red-500 border border-background" title={isViewingYesterday ? `Schlusskurs vom ${yesterdayDateLabel}` : isWaitingForOpen ? `${openingHint} (${calcState})` : `Markt geschlossen (${calcState})`} />
+                                                            <div className="size-2 flex-shrink-0 rounded-full bg-red-500 border border-background" title={isViewingYesterday ? `Schlusskurs vom ${yesterdayDateLabel}` : isWaitingForOpen ? `${openingHint} · ${calcState}` : `Markt geschlossen · ${calcState}`} />
                                                         )}
                                                     </div>
                                                 </div>
@@ -762,11 +911,11 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                         {/* 1. Current Price (Original currency only) */}
                                         <td
                                             className={cn(
-                                                "px-1 py-1.5 md:py-1.5 md:px-2 h-[60px] md:h-auto text-center md:text-right font-medium whitespace-nowrap align-middle w-[44%] md:w-[90px] lg:w-[100px] overflow-hidden",
-                                                mobileColIndex === 0 ? "table-cell" : "hidden md:table-cell"
+                                                "px-1 py-2 sm:px-2 sm:py-1.5 text-center sm:text-right font-medium whitespace-nowrap align-middle w-[44%] sm:w-[155px] lg:w-[105px] overflow-hidden",
+                                                getColVis(0)
                                             )}
                                         >
-                                            <span className="font-bold text-[15px] md:text-sm text-foreground tabular-nums">
+                                            <span className="font-bold text-[14px] sm:text-sm text-foreground tabular-nums">
                                                 {formatCurrency(displayPrice, p.stock.currency, false)}
                                             </span>
                                         </td>
@@ -774,8 +923,8 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                         {/* 2. Daily Performance % */}
                                         <td
                                             className={cn(
-                                                "px-1 py-1.5 md:py-1.5 md:px-2 h-[60px] md:h-auto text-center md:text-right font-bold text-sm whitespace-nowrap align-middle w-[44%] md:w-[105px] lg:w-[115px] overflow-hidden",
-                                                mobileColIndex === 1 ? "table-cell" : "hidden md:table-cell",
+                                                "px-1 py-2 sm:px-2 sm:py-1.5 text-center sm:text-right font-bold text-sm whitespace-nowrap align-middle w-[44%] sm:w-[155px] lg:w-[115px] overflow-hidden",
+                                                getColVis(1),
                                                 isWaitingForOpen
                                                     ? "text-muted-foreground/60 dark:text-slate-500"
                                                     : isDailyZero
@@ -792,8 +941,8 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                         {/* 3. Daily Performance CHF */}
                                         <td
                                             className={cn(
-                                                "px-1 py-1.5 md:py-1.5 md:px-2 h-[60px] md:h-auto text-center md:text-right font-bold text-sm whitespace-nowrap align-middle w-[44%] lg:w-[130px] overflow-hidden",
-                                                mobileColIndex === 2 ? "table-cell md:hidden lg:table-cell" : "hidden lg:table-cell",
+                                                "px-1 py-2 sm:px-2 sm:py-1.5 text-center sm:text-right font-bold text-sm whitespace-nowrap align-middle w-[44%] sm:w-[160px] lg:w-[130px] overflow-hidden",
+                                                getColVis(2),
                                                 isWaitingForOpen
                                                     ? "text-muted-foreground/60 dark:text-slate-500"
                                                     : isDailyZero
@@ -807,14 +956,14 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                             <span className="tabular-nums">{isWaitingForOpen || isDailyZero ? '0.00 CHF' : `${isDailyPositive ? '+' : ''}${formatCurrency(dailyGainCHF, 'CHF').replace('CHF', '').trim()} CHF`}</span>
                                         </td>
 
-                                        {/* Spacer (Desktop only) */}
+                                        {/* Spacer (Desktop / iPad Landscape only) */}
                                         <td className="hidden lg:table-cell lg:w-[16px]"></td>
 
                                         {/* 4. Total Performance % */}
                                         <td
                                             className={cn(
-                                                "px-1 py-1.5 md:py-1.5 md:px-2 h-[60px] md:h-auto text-center md:text-right font-bold text-sm whitespace-nowrap align-middle w-[44%] md:w-[110px] lg:w-[120px] overflow-hidden",
-                                                mobileColIndex === 3 ? "table-cell" : "hidden md:table-cell",
+                                                "px-1 py-2 sm:px-2 sm:py-1.5 text-center sm:text-right font-bold text-sm whitespace-nowrap align-middle w-[44%] sm:w-[155px] lg:w-[125px] overflow-hidden",
+                                                getColVis(3),
                                                 isTotalPositive ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-[#ff3b30]"
                                             )}
                                         >
@@ -824,8 +973,8 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                         {/* 5. Total Performance CHF */}
                                         <td
                                             className={cn(
-                                                "px-1 py-1.5 md:py-1.5 md:pr-4 md:pl-2 h-[60px] md:h-auto text-center md:text-right font-bold text-sm whitespace-nowrap align-middle w-[44%] md:w-[140px] lg:w-[155px] overflow-hidden",
-                                                mobileColIndex === 4 ? "table-cell" : "hidden md:table-cell",
+                                                "px-1 py-2 sm:pr-3 sm:pl-2 lg:pr-4 sm:py-1.5 text-center sm:text-right font-bold text-sm whitespace-nowrap align-middle w-[44%] sm:w-[170px] lg:w-[155px] overflow-hidden",
+                                                getColVis(4),
                                                 isTotalPositive ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-[#ff3b30]"
                                             )}
                                         >
