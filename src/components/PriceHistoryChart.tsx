@@ -3004,8 +3004,8 @@ export function PriceHistoryChart({
                             >
                                 <span className={cn("font-extrabold", isMeasureMode && highMeasureIdx >= 0 ? "text-white" : "text-emerald-500 dark:text-emerald-400")}>H:</span>
                                 <span className={cn("font-bold tabular-nums", isMeasureMode && highMeasureIdx >= 0 ? "text-white" : "text-foreground")}>
-                                    <span className="hidden lg:inline">{formatCurrency(maxPrice, displayCurrency, false)}</span>
-                                    <span className="lg:hidden">{new Intl.NumberFormat('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(maxPrice)}</span>
+                                    <span className="hidden xl:inline">{formatCurrency(maxPrice, displayCurrency, false)}</span>
+                                    <span className="xl:hidden">{new Intl.NumberFormat('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(maxPrice)}</span>
                                 </span>
                                 {isMeasureMode && (
                                     <span className={cn(
@@ -3048,8 +3048,8 @@ export function PriceHistoryChart({
                             >
                                 <span className={cn("font-extrabold", isMeasureMode && lowMeasureIdx >= 0 ? "text-white" : "text-rose-500 dark:text-rose-400")}>T:</span>
                                 <span className={cn("font-bold tabular-nums", isMeasureMode && lowMeasureIdx >= 0 ? "text-white" : "text-foreground")}>
-                                    <span className="hidden lg:inline">{formatCurrency(minPrice, displayCurrency, false)}</span>
-                                    <span className="lg:hidden">{new Intl.NumberFormat('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(minPrice)}</span>
+                                    <span className="hidden xl:inline">{formatCurrency(minPrice, displayCurrency, false)}</span>
+                                    <span className="xl:hidden">{new Intl.NumberFormat('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(minPrice)}</span>
                                 </span>
                                 {isMeasureMode && (
                                     <span className={cn(
@@ -3193,8 +3193,8 @@ export function PriceHistoryChart({
                                     isMeasureMode && highMeasureIdx >= 0 ? "text-white" : "text-emerald-500 dark:text-emerald-400"
                                 )}>H:</span>
                                 <span className={cn("font-bold tabular-nums", isMeasureMode && highMeasureIdx >= 0 ? "text-white" : "text-foreground")}>
-                                    <span className="hidden lg:inline">{formatCurrency(maxPrice, displayCurrency, false)}</span>
-                                    <span className="lg:hidden">{new Intl.NumberFormat('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(maxPrice)}</span>
+                                    <span className="hidden xl:inline">{formatCurrency(maxPrice, displayCurrency, false)}</span>
+                                    <span className="xl:hidden">{new Intl.NumberFormat('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(maxPrice)}</span>
                                 </span>
                                 {isMeasureMode && (
                                     <span className={cn(
@@ -3242,8 +3242,8 @@ export function PriceHistoryChart({
                                     isMeasureMode && lowMeasureIdx >= 0 ? "text-white" : "text-rose-500 dark:text-rose-400"
                                 )}>T:</span>
                                 <span className={cn("font-bold tabular-nums", isMeasureMode && lowMeasureIdx >= 0 ? "text-white" : "text-foreground")}>
-                                    <span className="hidden lg:inline">{formatCurrency(minPrice, displayCurrency, false)}</span>
-                                    <span className="lg:hidden">{new Intl.NumberFormat('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(minPrice)}</span>
+                                    <span className="hidden xl:inline">{formatCurrency(minPrice, displayCurrency, false)}</span>
+                                    <span className="xl:hidden">{new Intl.NumberFormat('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(minPrice)}</span>
                                 </span>
                                 {isMeasureMode && (
                                     <span className={cn(
@@ -3447,8 +3447,8 @@ export function PriceHistoryChart({
                     const infoHelpBtnClass = "h-7 w-6 2xl:w-7";
                     return (
                         <div className="flex flex-wrap items-center w-full gap-1.5 gap-y-1.5">
-                            {/* Group 1: Time range segmented bar ('Seit Kauf' als Platzhalter sichtbar, aber nur bei Bestands-Titeln anklickbar) */}
-                            <div className={cn("flex items-center gap-1.5", isFullscreen ? "w-full flex-wrap" : "w-full sm:w-auto shrink-0")}>
+                            {/* Group 1: Zeitraum-Leiste links + Saisonalität & Vor-/Nachbörse rechts auf derselben Zeile */}
+                            <div className="flex flex-wrap items-center gap-1.5 w-full">
                             <div className="flex w-full sm:w-auto bg-muted/50 p-0.5 rounded-lg items-center gap-0.5 overflow-x-auto scroller-none shrink-0">
                                 {(['1D', '1W', '1M', '3M', '6M', '1Y', '3Y', '5Y', '10Y', 'BUY'] as TimeRange[]).map((range) => {
                                     const isBuyDisabled = range === 'BUY' && !(positionShares && positionShares > 0);
@@ -3475,8 +3475,45 @@ export function PriceHistoryChart({
                                     );
                                 })}
                             </div>
-                            {/* Messfeld im Vollbild direkt rechts neben der Zeitraum-Leiste (nutzt den freien Platz rechts neben Seit Kauf!) */}
+                            {/* Messfeld im Vollbild direkt rechts neben der Zeitraum-Leiste */}
                             {isFullscreen && measureBannerElement}
+                            {/* Saisonalität & Vor-/Nachbörse rechts auf der 1D-Zeile */}
+                            {(onOpenSeasonality || (selectedRange === '1D' && onTogglePrePost)) && (
+                                <div className="flex items-center gap-1 2xl:gap-1.5 sm:ml-auto shrink-0">
+                                    {onOpenSeasonality && (
+                                        <button
+                                            type="button"
+                                            onClick={onOpenSeasonality}
+                                            className={cn(
+                                                toolbarToggleClass,
+                                                "text-xs bg-violet-50 dark:bg-violet-500/15 hover:bg-violet-100 dark:hover:bg-violet-500/25 text-violet-700 dark:text-violet-400 border-violet-300 dark:border-violet-500/45"
+                                            )}
+                                            title="Saisonalitätsanalyse öffnen"
+                                        >
+                                            <BarChart2 className="size-3.5 shrink-0" />
+                                            <span className="text-xs font-bold leading-normal">Saisonalität</span>
+                                        </button>
+                                    )}
+                                    {selectedRange === '1D' && onTogglePrePost && (
+                                        <button
+                                            type="button"
+                                            onClick={onTogglePrePost}
+                                            className={cn(
+                                                toolbarToggleClass,
+                                                showPrePost
+                                                    ? "bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border-indigo-400 dark:border-indigo-400/60 hover:bg-indigo-100 dark:hover:bg-indigo-500/25"
+                                                    : "bg-transparent text-muted-foreground border-slate-300/80 dark:border-slate-600/60 hover:bg-indigo-500/10 hover:text-indigo-600 dark:hover:text-indigo-300 hover:border-indigo-500/40"
+                                            )}
+                                            title="Vor- und nachbörsliche Kurse im 1D-Chart ein- / ausblenden"
+                                        >
+                                            <span className="text-xs font-bold leading-none">
+                                                <span className="hidden sm:inline">Vor- / Nachbörse</span>
+                                                <span className="sm:hidden">Vor / Nach</span>
+                                            </span>
+                                        </button>
+                                    )}
+                                </div>
+                            )}
                             </div>
 
                             {/* Group 2: Analysis Tools, Valuation Mode, Märkte & Vor-/Nachbörse */}
@@ -3771,38 +3808,6 @@ export function PriceHistoryChart({
                                     >
                                         <Calculator className="size-3.5 shrink-0" />
                                         <span className="text-xs font-bold leading-normal">Kauf-Auftrag</span>
-                                    </button>
-                                )}
-                                {onOpenSeasonality && (
-                                    <button
-                                        type="button"
-                                        onClick={onOpenSeasonality}
-                                        className={cn(
-                                            toolbarToggleClass,
-                                            "text-xs bg-violet-50 dark:bg-violet-500/15 hover:bg-violet-100 dark:hover:bg-violet-500/25 text-violet-700 dark:text-violet-400 border-violet-300 dark:border-violet-500/45"
-                                        )}
-                                        title="Saisonalitätsanalyse öffnen"
-                                    >
-                                        <BarChart2 className="size-3.5 shrink-0" />
-                                        <span className="text-xs font-bold leading-normal">Saisonalität</span>
-                                    </button>
-                                )}
-                                {selectedRange === '1D' && onTogglePrePost && (
-                                    <button
-                                        type="button"
-                                        onClick={onTogglePrePost}
-                                        className={cn(
-                                            toolbarToggleClass,
-                                            showPrePost
-                                                ? "bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border-indigo-400 dark:border-indigo-400/60 hover:bg-indigo-100 dark:hover:bg-indigo-500/25"
-                                                : "bg-transparent text-muted-foreground border-slate-300/80 dark:border-slate-600/60 hover:bg-indigo-500/10 hover:text-indigo-600 dark:hover:text-indigo-300 hover:border-indigo-500/40"
-                                        )}
-                                        title="Vor- und nachbörsliche Kurse im 1D-Chart ein- / ausblenden"
-                                    >
-                                        <span className="text-xs font-bold leading-none">
-                                            <span className="hidden sm:inline">Vor- / Nachbörse</span>
-                                            <span className="sm:hidden">Vor / Nach</span>
-                                        </span>
                                     </button>
                                 )}
                             </div>
