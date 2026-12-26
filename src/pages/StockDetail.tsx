@@ -1441,9 +1441,9 @@ export function StockDetail() {
                     </div>
                 </div>
 
-                <div className="flex flex-col md:grid md:grid-cols-[1fr_auto_1fr] md:items-center gap-2 md:gap-4 pl-0">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 md:gap-4 pl-0">
                     {/* Left: Stock Info */}
-                    <div className="flex items-center gap-2.5 md:gap-3 min-w-0 lg:pl-[120px] xl:pl-[68px]">
+                    <div className="flex items-center gap-2.5 md:gap-3 min-w-0 flex-1 lg:pl-[120px] xl:pl-[68px]">
                         <div
                             className={cn(
                                 "stock-detail-logo-wrap bg-card rounded-xl shrink-0 flex items-center justify-center",
@@ -1529,102 +1529,8 @@ export function StockDetail() {
                         </div>
                     </div>
 
-                    {/* Center: Prominenter Kurs (Mittig) + kompakte Performance-Zeile exakt zentriert darunter */}
-                    <div className="flex flex-col items-center justify-center text-center py-0.5 sm:py-0 px-2 sm:px-4 shrink-0">
-                        {(() => {
-                            const position = positions.find(p => p.stockId === stock.id);
-
-                            let referencePrice = stock.previousClose;
-                            if (timeRange === 'BUY' && position?.buyPriceAvg && position.buyPriceAvg > 0) {
-                                referencePrice = position.buyPriceAvg;
-                            } else if (timeRange !== '1D' && chartData && chartData.length > 0) {
-                                referencePrice = chartData[0].value;
-                            } else if (timeRange === '1D') {
-                                referencePrice = stock.previousClose || (chartData && chartData.length > 0 ? chartData[0].value : stock.currentPrice);
-                            } else if (chartData && chartData.length > 0) {
-                                referencePrice = chartData[0].value;
-                            }
-
-                            // Determine if we have performance data
-                            const hasPerf = (timeRange === '1D' && referencePrice && referencePrice > 0) ||
-                                            (timeRange === 'BUY' && position?.buyPriceAvg && position.buyPriceAvg > 0) ||
-                                            (chartData && chartData.length > 0 && referencePrice && referencePrice > 0);
-
-                            // Für Mehrtages-Zeiträume (1W..10J) exakt denselben Endkurs wie im Chart verwenden,
-                            // damit Header-Performance, Chart-Performance und Vergleichs-Legende immer 100 % übereinstimmen.
-                            const effectiveEndPrice = (timeRange !== '1D' && timeRange !== 'BUY' && chartData && chartData.length > 0)
-                                ? chartData[chartData.length - 1].value
-                                : stock.currentPrice;
-
-                            const diffPerShare = (hasPerf && referencePrice) ? (effectiveEndPrice - referencePrice) : 0;
-                            const percentChange = (hasPerf && referencePrice && referencePrice > 0) ? (diffPerShare / referencePrice) * 100 : 0;
-
-                            const isBuyView = timeRange === 'BUY' && position && position.shares > 0;
-
-                            let origDiffStr = '';
-                            let isPositive = diffPerShare >= 0;
-
-                            if (hasPerf) {
-                                if (isBuyView) {
-                                    // Seit Kauf: Calculated strictly on total portfolio holding (matches Positionen table)
-                                    const totalDiff = diffPerShare * position.shares;
-                                    isPositive = totalDiff >= 0;
-                                    origDiffStr = (totalDiff > 0 ? '+' : '') + formatCurrency(totalDiff, stock.currency, false);
-                                } else {
-                                    // Standard timeframes (1D, 1W, 1M, 3M, 6M, 1Y, 5Y):
-                                    // Per-share price performance of the stock (NOT multiplied by shares, native currency only)
-                                    isPositive = diffPerShare >= 0;
-                                    origDiffStr = (diffPerShare > 0 ? '+' : '') + formatCurrency(diffPerShare, stock.currency, false);
-                                }
-                            }
-
-                            const isStockMarketOpen = estimateMarketState(stock.symbol, stock.currency) === 'REGULAR';
-                            const quoteTimestamp = stock.lastQuoteDate ? new Date(stock.lastQuoteDate).getTime() : 0;
-                            const effectiveStockDate = (!isStockMarketOpen && quoteTimestamp > 0) ? new Date(quoteTimestamp) : new Date();
-                            const stockDateStr = effectiveStockDate.toLocaleDateString('de-CH', { day: '2-digit', month: '2-digit', year: '2-digit' });
-
-                            const effectiveRange = (timeRange === 'BUY' && !hasOwnedPosition) ? '1Y' : timeRange;
-                            const rangeFormatted = effectiveRange === '1Y' ? '1J' : effectiveRange === '3Y' ? '3J' : effectiveRange === '5Y' ? '5J' : effectiveRange === '10Y' ? '10J' : effectiveRange;
-                            const perfLabel = effectiveRange === 'BUY'
-                                ? 'Performance Seit Kauf'
-                                : effectiveRange === '1D'
-                                    ? 'Tages Performance'
-                                    : `Performance ${rangeFormatted}`;
-
-                            return (
-                                <div className="flex flex-col items-center justify-center text-center max-w-full">
-                                    {/* Row 1: Kurs & Datum gemeinsam im normalen Fluss zentriert (exakte Grundlinie) */}
-                                    <div className="inline-flex items-baseline justify-center gap-2 sm:gap-2.5">
-                                        <span className="stock-detail-price-main text-xl sm:text-2xl lg:text-[28px] xl:text-[32px] font-black tracking-tight tabular-nums leading-none text-foreground whitespace-nowrap drop-shadow-sm">
-                                            {formatCurrency(stock.currentPrice, stock.currency, false)}
-                                        </span>
-                                        <span className="text-xs sm:text-sm font-semibold text-muted-foreground tabular-nums whitespace-nowrap leading-none">
-                                            {stockDateStr}
-                                        </span>
-                                    </div>
-
-                                    {/* Row 2: Performance Label & Werte exakt auf derselben Mittelachse darunter */}
-                                    {hasPerf && (
-                                        <div className="inline-flex flex-wrap items-baseline justify-center gap-x-2 gap-y-0.5 mt-1">
-                                            <span className="stock-detail-perf-meta text-xs text-muted-foreground font-medium whitespace-nowrap leading-none">
-                                                {perfLabel}
-                                            </span>
-                                            <div className={cn(
-                                                "stock-detail-perf-values text-sm sm:text-base font-bold inline-flex items-baseline justify-center gap-2 tabular-nums whitespace-nowrap leading-none",
-                                                isPositive ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"
-                                            )}>
-                                                <span>{isPositive ? '+' : ''}{percentChange.toFixed(2)} %</span>
-                                                <span>{origDiffStr}</span>
-                                            </div>
-                                        </div>
-                                    )}
-                                </div>
-                            );
-                        })()}
-                    </div>
-
-                    {/* Right slot on desktop & iPad landscape: hält den Kurs exakt zentriert und zeigt Live-Kurs / Aktualisieren */}
-                    <div className="hidden md:flex flex-col items-end justify-center gap-1.5 min-w-0">
+                    {/* Right: Status & Aktualisieren (ab lg:) + Details, Position & Vollbild rechts auf Zeile Aktienname */}
+                    <div className="flex flex-col items-end justify-center gap-1.5 shrink-0">
                         <div className="hidden lg:flex items-center justify-end gap-1.5 sm:gap-2 shrink-0">
                             <DelayedDataBadge
                                 quoteDate={quoteDate || (stock.lastQuoteDate ? new Date(stock.lastQuoteDate) : null)}
@@ -1648,79 +1554,61 @@ export function StockDetail() {
                                 </span>
                             </button>
                         </div>
+                        <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2 shrink-0">
+                            {position && (
+                                <>
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowPerformanceDetails(true)}
+                                        className="h-7 inline-flex items-center justify-center gap-1 bg-white dark:bg-card text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/30 transition-all font-semibold rounded-lg shadow-2xs border border-blue-200 dark:border-blue-800 py-0 px-2.5 text-xs group active:scale-95 whitespace-nowrap leading-none cursor-pointer shrink-0"
+                                        title="Performance Details aller Positionen öffnen"
+                                    >
+                                        <ArrowRight className="size-3.5 shrink-0 transition-transform group-hover:translate-x-0.5" />
+                                        <span className="hidden lg:inline">Performance Details</span>
+                                        <span className="lg:hidden">Details</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsEditPositionModalOpen(true)}
+                                        className="h-7 inline-flex items-center justify-center gap-1 bg-white dark:bg-card text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/30 transition-all font-semibold rounded-lg shadow-2xs border border-blue-200 dark:border-blue-800 py-0 px-2.5 text-xs group active:scale-95 whitespace-nowrap leading-none cursor-pointer shrink-0"
+                                        title="Position bearbeiten – Käufe, Stückzahl und Kaufpreise"
+                                    >
+                                        <ArrowRight className="size-3.5 shrink-0 transition-transform group-hover:translate-x-0.5" />
+                                        <span>Position</span>
+                                    </button>
+                                </>
+                            )}
+                            <button
+                                type="button"
+                                onClick={() => setIsChartFullscreen(true)}
+                                className="h-7 inline-flex items-center justify-center gap-1.5 px-2.5 rounded-lg border text-xs font-semibold leading-none py-0 transition-all shadow-2xs bg-amber-500/15 dark:bg-amber-500/20 text-amber-600 dark:text-amber-400 border-amber-500/40 dark:border-amber-400/50 hover:bg-amber-500 hover:text-white dark:hover:bg-amber-500 dark:hover:text-white hover:border-amber-400 active:scale-95 cursor-pointer shrink-0"
+                                title="Vollbild / Großansicht öffnen"
+                            >
+                                <Maximize2 className="size-3.5 shrink-0" />
+                                <span>Vollbild</span>
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>
 
             {/* Price Chart (Kursverlauf) - Über ganze Breite */}
             <div className="stock-detail-chart-card !mt-2 bg-card dark:bg-[#080d1a] border border-border dark:border-slate-800/90 rounded-xl px-2 md:px-2.5 pt-2 pb-1.5 landscape:py-1.5 shadow-sm min-h-[340px] landscape:min-h-0 h-auto flex flex-col w-full mb-4 overflow-hidden isolate relative z-0">
-                <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 mb-1.5 shrink-0">
-                    {/* Left: Title + inline Performance & Data Source */}
-                    <div className="flex items-center gap-2 min-w-0">
-                        <TrendingUp className="size-4 sm:size-5 text-blue-500 shrink-0" />
-                        <h3 className="font-bold text-base sm:text-lg leading-none whitespace-nowrap"><span className="md:hidden">Kurs</span><span className="hidden md:inline">Kursverlauf</span></h3>
-                        <InfoHelp title="Kursverlauf & Live-Daten Spickzettel" items={[
-                            { term: "Spickzettel • Wann kommen welche Live-Daten rein?", text: "1. Ab 00:00 Uhr: US-Futures (Nasdaq, S&P 500), Rohstoffe (Gold, Öl), Währungen & Asien (sofort).\n2. Ab 08:15 Uhr: Erste Früh-Indikation aus Frankfurt / Tradegate (*.F, da Handel ab 08:00 Uhr + 15 Min. Verzögerung).\n3. Ab 09:15 / 09:16 Uhr • Schweiz (SIX), Xetra (*.DE), London (*.L) & Paris (*.PA) (09:00 Uhr + 15 Min. Verzögerung).\n4. Ab 10:00 Uhr: Offizielle US Vorbörse (Pre-Market) ohne Verzögerung in Echtzeit!\n5. Ab 15:30 Uhr: Wall Street (New York) ohne Verzögerung in Echtzeit!" },
-                            { term: "Faustregel ab 10:00 Uhr • Gelbe US Vorbörse vs. Blaue Europa-Pille", text: "**• Gelbe Pille (US Vorbörse) ist BESSER als Blaue Pille (Europa):** Die Amerikaner kaufen den Rücksetzer auf ➔ Der Euro-Kurs zieht ab ca. 10:20 Uhr nach oben!\n\n**• Gelbe Pille (US Vorbörse) ist SCHLECHTER als Blaue Pille (Europa):** Die Amerikaner drücken den Kurs weiter runter ➔ Vorsicht, mit Nachkäufen geduldig bis 15:30 / 16:00 Uhr warten!" },
-                            { term: "Tradegate für US-Aktien nutzen • Die 3 konkreten Vorteile", text: "Europa handelt von 08:00 bis 15:30 Uhr MEZ – während Amerika noch schläft. Du hast 7,5 Stunden Zeitvorsprung:\n\n**• Vorteil 1 – Kauflimits vor 15:30 Uhr anpassen (Fehlkäufe verhindern):**\nFällt der Kurs morgens an Tradegate oder in der US Vorbörse (z. B. NVIDIA -1.77%), kannst du ein bestehendes US-Kauflimit (z. B. 162 USD) vor US-Start in aller Ruhe stornieren oder tiefer setzen (z. B. 159 USD). Du kaufst um 15:30 Uhr nicht ins fallende Messer, sondern sparst bares Geld.\n\n**• Vorteil 2 – Verkaufslimits anheben (Höhere Gewinne mitnehmen):**\nSteigt die Aktie morgens an Tradegate kräftig (z. B. General Mills +1.22% auf 34.74 USD statt Schlusskurs 34.32 USD), eröffnet die Wall Street um 15:30 Uhr mit hoher Wahrscheinlichkeit ebenfalls höher (Gap Up). Du kannst dein Verkaufslimit vor 15:30 Uhr rechtzeitig heraufsetzen, statt zu früh und zu billig abgefischt zu werden.\n\n**• Vorteil 3 – Den 15:30-Uhr-Dip gezielt abfischen (Günstig einsteigen):**\nIn den ersten 15–30 Minuten nach US-Eröffnung (15:30 bis 16:00 Uhr) kommt es durch riesige computergesteuerte Orders oft zu extremen Übertreibungen. Da du den fairen Preis aus Europa und der US Vorbörse bereits kennst, kannst du Abfisch-Limits knapp unter das Vormittagsniveau platzieren und kurze Panik-Dips günstig einsammeln." },
-                            { term: "Börsenkette vor 09:00 Uhr (Asien & Rohstoffe)", text: "• Asien (Tokio, Hongkong, Taiwan): Fällt dort Taiwan (Chip-Hersteller TSMC) stark, ist das ein klares Frühwarnsignal für Tech-Werte (NVIDIA, Alphabet).\n• Rohstoffe: Öl grün = Rückenwind für Energie-Aktien (TotalEnergies). Kupfer/Silber rot = Druck auf Minenwerte (Rio Tinto)." },
-                            { term: "Warum 15 Minuten Verzögerung in Europa?", text: "Europäische Börsen (Zürich, Xetra, London, Paris) öffnen um 09:00 Uhr MEZ, liefern kostenlose Kurse an Yahoo Finance aber gesetzlich/lizenzrechtlich mit 15 Minuten Verzögerung aus. Deshalb springt der erste 09:00-Uhr-Kurs immer um 09:15 / 09:16 Uhr auf Live um." },
-                            { term: "Zeiträume (1D bis 5J)", text: "Wählt die Zeitspanne des Charts. 1D ist der heutige Handelstag, 1W eine Woche, 1M ein Monat, 3M und 6M drei und sechs Monate, 1J, 3J und 5J ein, drei und fünf Jahre." },
-                            { term: "Seit Kauf", text: "Zeigt den Verlauf ab etwa deinem Kaufdatum (mit kurzem Vorlauf). Nur bei Titeln im eigenen Bestand anklickbar." },
-                            { term: "Performance", text: "Veränderung im gewählten Zeitraum in Prozent und als Betrag. Bei 1D wird gegen den Schlusskurs des Vortages gerechnet." },
-                            { term: "H und T", text: "Höchster (H) und tiefster (T) Kurs im gewählten Zeitraum." },
-                            { term: "CHF", text: "Rechnet die Kurse in Schweizer Franken um. Der Schalter erscheint nur bei Aktien in Fremdwährung." },
-                            { term: "Messen", text: "Messmodus: Klicke zwei Punkte im Chart an oder wähle Hoch (H) oder Tief (T). Die App zeigt dann die Veränderung dazwischen. Mit dem Pfeil kannst du Start und Ziel vertauschen." },
-                            { term: "Hinweis zur Datenaktualität", text: "Das Schild oben rechts im Chart zeigt, wie aktuell die Daten sind: Live-Kurs, Verzögerte Daten (die Börse liefert den Kurs mit Verspätung) oder Schlusskurs mit Datum und Uhrzeit, wenn die Börse geschlossen ist." }
-                        ]} />
-                        <span className="hidden lg:inline text-xs text-muted-foreground whitespace-nowrap truncate ml-1">
-                            · Performance {(() => {
-                                const r = (timeRange === 'BUY' && !hasOwnedPosition) ? '1Y' : timeRange;
-                                return r === '1Y' ? '1J' : r === '3Y' ? '3J' : r === '5Y' ? '5J' : r === '10Y' ? '10J' : r === 'BUY' ? 'Seit Kauf' : r;
-                            })()}
-                            <span className="italic"> · {chartData && chartData.length > 0 ? 'Marktdaten Yahoo Finance' : 'Demo-Modus'}</span>
-                        </span>
-                    </div>
-
-                    {/* Right: Action Buttons (Performance Details, Position & Vollbild auf gleicher Höhe h-7) */}
-                    <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
-                        {position && (
-                            <>
-                                <button
-                                    type="button"
-                                    onClick={() => setShowPerformanceDetails(true)}
-                                    className="h-7 inline-flex items-center justify-center gap-1 bg-white dark:bg-card text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/30 transition-all font-semibold rounded-lg shadow-2xs border border-blue-200 dark:border-blue-800 py-0 px-2.5 text-xs group active:scale-95 whitespace-nowrap leading-none cursor-pointer shrink-0"
-                                    title="Performance Details aller Positionen öffnen"
-                                >
-                                    <ArrowRight className="size-3.5 shrink-0 transition-transform group-hover:translate-x-0.5" />
-                                    <span className="hidden lg:inline">Performance Details</span>
-                                    <span className="lg:hidden">Details</span>
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setIsEditPositionModalOpen(true)}
-                                    className="h-7 inline-flex items-center justify-center gap-1 bg-white dark:bg-card text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/30 transition-all font-semibold rounded-lg shadow-2xs border border-blue-200 dark:border-blue-800 py-0 px-2.5 text-xs group active:scale-95 whitespace-nowrap leading-none cursor-pointer shrink-0"
-                                    title="Position bearbeiten (Käufe, Stückzahl, Kaufpreise)"
-                                >
-                                    <ArrowRight className="size-3.5 shrink-0 transition-transform group-hover:translate-x-0.5" />
-                                    <span>Position</span>
-                                </button>
-                            </>
-                        )}
-                        <button
-                            type="button"
-                            onClick={() => setIsChartFullscreen(true)}
-                            className="h-7 inline-flex items-center justify-center gap-1.5 px-2.5 rounded-lg border text-xs font-semibold leading-none py-0 transition-all shadow-2xs bg-amber-500/15 dark:bg-amber-500/20 text-amber-600 dark:text-amber-400 border-amber-500/40 dark:border-amber-400/50 hover:bg-amber-500 hover:text-white dark:hover:bg-amber-500 dark:hover:text-white hover:border-amber-400 active:scale-95 cursor-pointer shrink-0"
-                            title="Vollbild / Großansicht öffnen"
-                        >
-                            <Maximize2 className="size-3.5 shrink-0" />
-                            <span>Vollbild</span>
-                        </button>
-                    </div>
-                </div>
                 {/* Price History Chart */}
                 <div className="flex-1 w-full min-h-0">
                     <PriceHistoryChart
+                        chartInfoSlot={
+                            <InfoHelp title="Kursverlauf & Live-Daten Spickzettel" items={[
+                                { term: "Spickzettel · Wann kommen welche Live-Daten rein?", text: "1. Ab 00:00 Uhr: US-Futures – Nasdaq, S&P 500 –, Rohstoffe – Gold, Öl –, Währungen & Asien sofort.\n2. Ab 08:15 Uhr: Erste Früh-Indikation aus Frankfurt / Tradegate – Handel ab 08:00 Uhr + 15 Min. Verzögerung.\n3. Ab 09:15 / 09:16 Uhr · Schweiz SIX, Xetra, London & Paris – 09:00 Uhr + 15 Min. Verzögerung.\n4. Ab 10:00 Uhr: Offizielle US Vorbörse ohne Verzögerung in Echtzeit.\n5. Ab 15:30 Uhr: Wall Street New York ohne Verzögerung in Echtzeit." },
+                                { term: "Faustregel ab 10:00 Uhr · Gelbe US Vorbörse vs. Blaue Europa-Pille", text: "**• Gelbe Pille – US Vorbörse – ist BESSER als Blaue Pille – Europa:** Die Amerikaner kaufen den Rücksetzer auf → Der Euro-Kurs zieht ab ca. 10:20 Uhr nach oben.\n\n**• Gelbe Pille – US Vorbörse – ist SCHLECHTER als Blaue Pille – Europa:** Die Amerikaner drücken den Kurs weiter runter → Vorsicht, mit Nachkäufen geduldig bis 15:30 / 16:00 Uhr warten." },
+                                { term: "Tradegate für US-Aktien nutzen · Die 3 konkreten Vorteile", text: "Europa handelt von 08:00 bis 15:30 Uhr MEZ – während Amerika noch schläft. Du hast 7,5 Stunden Zeitvorsprung:\n\n**• Vorteil 1 – Kauflimits vor 15:30 Uhr anpassen:**\nFällt der Kurs morgens an Tradegate oder in der US Vorbörse, kannst du ein bestehendes US-Kauflimit vor US-Start in aller Ruhe stornieren oder tiefer setzen. Du kaufst um 15:30 Uhr nicht ins fallende Messer, sondern sparst bares Geld.\n\n**• Vorteil 2 – Verkaufslimits anheben:**\nSteigt die Aktie morgens an Tradegate kräftig, eröffnet die Wall Street um 15:30 Uhr mit hoher Wahrscheinlichkeit ebenfalls höher. Du kannst dein Verkaufslimit vor 15:30 Uhr rechtzeitig heraufsetzen.\n\n**• Vorteil 3 – Den 15:30-Uhr-Dip gezielt abfischen:**\nIn den ersten 15–30 Minuten nach US-Eröffnung kommt es oft zu kurzen Übertreibungen. Da du den fairen Preis aus Europa und der US Vorbörse kennst, kannst du Abfisch-Limits knapp unter das Vormittagsniveau platzieren." },
+                                { term: "Börsenkette vor 09:00 Uhr · Asien & Rohstoffe", text: "• Asien – Tokio, Hongkong, Taiwan: Fällt dort Taiwan stark, ist das ein Frühwarnsignal für Tech-Werte.\n• Rohstoffe: Öl grün = Rückenwind für Energie-Aktien. Kupfer / Silber rot = Druck auf Minenwerte." },
+                                { term: "Warum 15 Minuten Verzögerung in Europa?", text: "Europäische Börsen öffnen um 09:00 Uhr MEZ, liefern kostenlose Kurse an Yahoo Finance aber mit 15 Minuten Verzögerung aus. Deshalb springt der erste 09:00-Uhr-Kurs um 09:15 / 09:16 Uhr auf Live um." },
+                                { term: "Zeiträume · 1D bis 10J & Seit Kauf", text: "Wählt die Zeitspanne des Charts. 1D ist der heutige Handelstag, 1W eine Woche, 1M ein Monat, 3M und 6M drei und sechs Monate, 1J, 3J, 5J und 10J ein bis zehn Jahre. Seit Kauf zeigt den Verlauf ab deinem Kaufdatum – nur bei Bestands-Titeln anklickbar." },
+                                { term: "H, T, CHF & Messen", text: "H und T zeigen höchsten und tiefsten Kurs im gewählten Zeitraum. CHF rechnet Fremdwährungen in Schweizer Franken um. Im Messmodus kannst du zwei Punkte im Chart oder H / T anklicken, um die Veränderung dazwischen zu messen." },
+                                { term: "Hinweis zur Datenaktualität", text: "Das Schild oben rechts zeigt, wie aktuell die Daten sind: Live-Kurs, Verzögerte Daten oder Schlusskurs mit Datum und Uhrzeit, wenn die Börse geschlossen ist." }
+                            ]} />
+                        }
                         currentPrice={stock.currentPrice}
                         currency={stock.currency}
                         trend={stock.dividendYield && stock.dividendYield > 2 ? 'up' : 'neutral'}
