@@ -2705,7 +2705,7 @@ export function PriceHistoryChart({
                     "font-bold text-xs",
                     effectiveExtendedHours.pct >= 0 ? "text-emerald-500 dark:text-emerald-400" : "text-rose-500"
                 )}>
-                    {effectiveExtendedHours.pct >= 0 ? '+' : ''}{effectiveExtendedHours.pct.toFixed(2)}%
+                    {effectiveExtendedHours.pct >= 0 ? '+' : ''}{effectiveExtendedHours.pct.toFixed(2)} %
                 </span>
             )}
             {effectiveExtendedHours.diff !== undefined && effectiveExtendedHours.diff !== null && (
@@ -2886,9 +2886,6 @@ export function PriceHistoryChart({
                                             </span>
                                         )}
                                     </div>
-                                    <div className="hidden xl:inline-flex items-center shrink-0">
-                                        {extendedHoursBadgeElement}
-                                    </div>
                                 </div>
                             </div>
 
@@ -2935,9 +2932,9 @@ export function PriceHistoryChart({
                             </div>
                         </div>
 
-                        {/* Vollbild Zeile 1b (nur Hochformat / < lg): Kurs + Performance + Schlusskurs-Badge kompakt auf 1 Zeile */}
-                        <div className="flex lg:hidden flex-wrap items-center justify-between gap-x-2 gap-y-1 w-full min-w-0">
-                            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
+                        {/* Vollbild Zeile 1b (nur Hochformat / < lg): Kurs + Performance + zum Vortag + Schlusskurs IMMER auf 1 Zeile (auch mit Vor-/Nachbörse) */}
+                        <div className="flex lg:hidden flex-wrap sm:flex-nowrap items-center justify-between gap-x-2 gap-y-1 w-full min-w-0">
+                            <div className="flex flex-wrap items-baseline gap-x-1.5 sm:gap-x-2 gap-y-0.5 min-w-0">
                                 {(effectiveCurrentPrice > 0 || endPrice > 0) && (
                                     <span className="text-lg sm:text-xl font-black tabular-nums text-foreground tracking-tight leading-none whitespace-nowrap">
                                         {formatCurrency(effectiveCurrentPrice > 0 ? effectiveCurrentPrice : endPrice, displayCurrency, false)}
@@ -2960,7 +2957,6 @@ export function PriceHistoryChart({
                                         </span>
                                     )}
                                 </div>
-                                {extendedHoursBadgeElement}
                             </div>
                             {!isMeasureMode && (
                                 <div className="shrink-0">
@@ -2973,11 +2969,12 @@ export function PriceHistoryChart({
                             )}
                         </div>
 
-                        {/* Vollbild Zeile 2: H / T / CHF + Bestand & Gewinn/Verlust kompakt auf 1 Zeile */}
+                        {/* Vollbild Zeile 2: H / T / CHF + US Vor-/Nachbörse immer fest dahinter (kein Springen beim Ein-/Ausschalten!) */}
                         <div className={cn(
-                            "flex flex-wrap items-center gap-x-1.5 lg:gap-x-2 gap-y-1 w-full min-w-0 font-bold text-foreground transition-opacity duration-150 select-none text-xs lg:text-[13px] xl:text-sm",
+                            "flex flex-col lg:flex-row lg:items-center gap-y-1 lg:gap-x-2 w-full min-w-0 font-bold text-foreground transition-opacity duration-150 select-none text-xs lg:text-[13px] xl:text-sm",
                             hoveredData && "opacity-0 sm:opacity-100"
                         )}>
+                            <div className="flex flex-wrap items-center gap-x-1.5 lg:gap-x-2 gap-y-1 min-h-[28px] shrink-0">
                             <button
                                 type="button"
                                 data-extremum-btn="true"
@@ -3091,7 +3088,7 @@ export function PriceHistoryChart({
                                     type="button"
                                     onClick={() => setShowInCHF(!showInCHF)}
                                     className={cn(
-                                        "h-6 inline-flex items-center justify-center px-2 py-0 rounded-md border text-xs font-bold leading-none transition-all shadow-sm whitespace-nowrap cursor-pointer active:scale-95 shrink-0",
+                                        "h-7 inline-flex items-center justify-center px-2 py-0 rounded-md border text-xs font-bold leading-none transition-all shadow-sm whitespace-nowrap cursor-pointer active:scale-95 shrink-0",
                                         showInCHF
                                             ? "bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-700 shadow-sm"
                                             : "bg-emerald-50 dark:bg-emerald-950/25 text-emerald-600 dark:text-emerald-400 border-emerald-400/60 dark:border-emerald-500/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/35 shadow-2xs"
@@ -3103,16 +3100,15 @@ export function PriceHistoryChart({
                                     </span>
                                 </button>
                             )}
-                            {!isMeasureMode && positionMetricsElement && (
-                                <>
-                                    <span className="hidden md:inline-block h-4 w-px bg-border shrink-0" />
-                                    {positionMetricsElement}
-                                </>
-                            )}
-                            {/* Extended Hours Badge auf iPad Querformat (lg bis < xl) sauber in Zeile 2 */}
-                            <div className="hidden lg:inline-flex xl:hidden items-center ml-auto shrink-0">
-                                {extendedHoursBadgeElement}
+                            {/* US Vor- / Nachbörse immer direkt hinter Hoch, Tief & CHF */}
+                            {extendedHoursBadgeElement}
                             </div>
+                            {!isMeasureMode && positionMetricsElement && (
+                                <div className="flex flex-wrap items-center gap-x-2 min-w-0">
+                                    <span className="hidden lg:inline-block h-4 w-px bg-border shrink-0" />
+                                    {positionMetricsElement}
+                                </div>
+                            )}
                         </div>
                     </>
                 ) : (
