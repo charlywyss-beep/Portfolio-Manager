@@ -450,6 +450,8 @@ export function PriceHistoryChart({
     const [hoveredData, setHoveredData] = useState<{
         date: string;
         value: number;
+        high?: number;
+        low?: number;
         sma200?: number | null;
         sma50?: number | null;
         session?: 'pre' | 'regular' | 'post';
@@ -888,6 +890,8 @@ export function PriceHistoryChart({
         return rawData.map(d => ({
             ...d,
             value: d.value * conversionRate,
+            high: (d.high !== undefined && d.high !== null) ? d.high * conversionRate : d.high,
+            low: (d.low !== undefined && d.low !== null) ? d.low * conversionRate : d.low,
             sma200: (d.sma200 !== undefined && d.sma200 !== null) ? d.sma200 * conversionRate : d.sma200,
             sma50: (d.sma50 !== undefined && d.sma50 !== null) ? d.sma50 * conversionRate : d.sma50
         }));
@@ -1094,10 +1098,11 @@ export function PriceHistoryChart({
         });
     }, [isDivFairValueActive, divFairValueModel, data, conversionRate]);
 
-    // Calculate Min/Max for the current range
-    const prices = data.map(d => d.value);
-    const minPrice = prices.length > 0 ? Math.min(...prices) : 0;
-    const maxPrice = prices.length > 0 ? Math.max(...prices) : 0;
+    // Calculate true Min/Max for the current range (uses candle low/high when provided by Yahoo so 3M/6M/1J match 1M intraday extremes)
+    const lowPrices = data.map(d => (typeof d.low === 'number' && Number.isFinite(d.low) && d.low > 0) ? Math.min(d.value, d.low) : d.value);
+    const highPrices = data.map(d => (typeof d.high === 'number' && Number.isFinite(d.high) && d.high > 0) ? Math.max(d.value, d.high) : d.value);
+    const minPrice = lowPrices.length > 0 ? Math.min(...lowPrices) : 0;
+    const maxPrice = highPrices.length > 0 ? Math.max(...highPrices) : 0;
 
     // Calculate Domain
     let calcMin = minPrice;
@@ -2234,23 +2239,41 @@ export function PriceHistoryChart({
         if (!displayData || displayData.length === 0) {
             return { minPoint: null, maxPoint: null };
         }
+        const getLow = (p: (typeof displayData)[number]) =>
+            (typeof p.low === 'number' && Number.isFinite(p.low) && p.low > 0) ? Math.min(p.value, p.low) : p.value;
+        const getHigh = (p: (typeof displayData)[number]) =>
+            (typeof p.high === 'number' && Number.isFinite(p.high) && p.high > 0) ? Math.max(p.value, p.high) : p.value;
+
         let minP = displayData[0];
+        let minVal = getLow(minP);
         let maxP = displayData[0];
+        let maxVal = getHigh(maxP);
         displayData.forEach((p) => {
-            if (p.value < minP.value) minP = p;
-            if (p.value > maxP.value) maxP = p;
+            const lo = getLow(p);
+            const hi = getHigh(p);
+            if (lo < minVal) {
+                minVal = lo;
+                minP = p;
+            }
+            if (hi > maxVal) {
+                maxVal = hi;
+                maxP = p;
+            }
         });
-        return { minPoint: minP, maxPoint: maxP };
+        return {
+            minPoint: { ...minP, extremumValue: minVal },
+            maxPoint: { ...maxP, extremumValue: maxVal }
+        };
     }, [displayData]);
 
     const highMeasureIdx = useMemo(() => {
         if (!maxPoint) return -1;
-        return measurePoints.findIndex(p => p.extremumType === 'high' || (p.date === maxPoint.date && Math.abs(p.value - maxPoint.value) < 0.0001));
+        return measurePoints.findIndex(p => p.extremumType === 'high' || (p.date === maxPoint.date && Math.abs(p.value - maxPoint.extremumValue) < 0.0001));
     }, [measurePoints, maxPoint]);
 
     const lowMeasureIdx = useMemo(() => {
         if (!minPoint) return -1;
-        return measurePoints.findIndex(p => p.extremumType === 'low' || (p.date === minPoint.date && Math.abs(p.value - minPoint.value) < 0.0001));
+        return measurePoints.findIndex(p => p.extremumType === 'low' || (p.date === minPoint.date && Math.abs(p.value - minPoint.extremumValue) < 0.0001));
     }, [measurePoints, minPoint]);
 
     const handleExtremumMeasure = (type: 'high' | 'low') => {
@@ -2261,8 +2284,8 @@ export function PriceHistoryChart({
 
         const newPt: MeasurePoint = {
             date: pt.date,
-            value: pt.value,
-            label: type === 'high' ? 'Hoch (H)' : 'Tief (T)',
+            value: pt.extremumValue,
+            label: type === 'high' ? 'Hoch · H' : 'Tief · T',
             extremumType: type
         };
 
@@ -2332,9 +2355,9 @@ export function PriceHistoryChart({
         if (measurement) {
             highVal = Math.max(measurement.p1.value, measurement.p2.value);
             lowVal = Math.min(measurement.p1.value, measurement.p2.value);
-        } else if (maxPoint && minPoint && maxPoint.value > minPoint.value) {
-            highVal = maxPoint.value;
-            lowVal = minPoint.value;
+        } else if (maxPoint && minPoint && maxPoint.extremumValue > minPoint.extremumValue) {
+            highVal = maxPoint.extremumValue;
+            lowVal = minPoint.extremumValue;
         }
 
         if (highVal === null || lowVal === null || highVal <= lowVal) {
@@ -3065,7 +3088,7 @@ export function PriceHistoryChart({
                                 const d = new Date(pt.date);
                                 const dateTimeStr = selectedRange === '1D'
                                     ? `${d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })} • ${d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`
-                                    : ['1W', '1M', '3M', '6M'].includes(selectedRange)
+                                    : ['1W', '1M'].includes(selectedRange)
                                         ? `${d.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' })} • ${d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`
                                         : d.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
                                 return (
@@ -3254,7 +3277,7 @@ export function PriceHistoryChart({
                                 const d = new Date(pt.date);
                                 const dateTimeStr = selectedRange === '1D'
                                     ? `${d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })} • ${d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`
-                                    : ['1W', '1M', '3M', '6M'].includes(selectedRange)
+                                    : ['1W', '1M'].includes(selectedRange)
                                         ? `${d.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' })} • ${d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`
                                         : d.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
                                 return (
@@ -4485,6 +4508,24 @@ export function PriceHistoryChart({
                                                 : 'Kurs'}
                                     </span>
                                 </div>
+                                {!['1D', '1W', '1M'].includes(selectedRange) &&
+                                    typeof hoveredData.high === 'number' &&
+                                    typeof hoveredData.low === 'number' &&
+                                    (Math.abs(hoveredData.high - hoveredData.value) > 0.001 || Math.abs(hoveredData.low - hoveredData.value) > 0.001) && (
+                                    <>
+                                        <div className="h-7 w-px bg-border" />
+                                        <div className="flex flex-col items-start leading-tight tabular-nums text-xs">
+                                            <span className="font-bold text-foreground whitespace-nowrap">
+                                                <span className="text-emerald-500 dark:text-emerald-400 mr-1">H:</span>
+                                                {formatCurrency(hoveredData.high, displayCurrency, false)}
+                                            </span>
+                                            <span className="font-bold text-foreground whitespace-nowrap">
+                                                <span className="text-rose-500 dark:text-rose-400 mr-1">T:</span>
+                                                {formatCurrency(hoveredData.low, displayCurrency, false)}
+                                            </span>
+                                        </div>
+                                    </>
+                                )}
                                 {isDivFairValueActive && hoveredData.divFairValue && hoveredData.divFairValue > 0 && (
                                     <>
                                         <div className="h-7 w-px bg-border" />
@@ -4615,13 +4656,13 @@ export function PriceHistoryChart({
                                 }
 
                                 if (point && typeof point.value === 'number' && !Number.isNaN(point.value)) {
-                                    const isHigh = maxPoint && point.date === maxPoint.date && Math.abs(point.value - maxPoint.value) < 0.0001;
-                                    const isLow = minPoint && point.date === minPoint.date && Math.abs(point.value - minPoint.value) < 0.0001;
+                                    const isHigh = maxPoint && point.date === maxPoint.date && Math.abs(point.value - maxPoint.extremumValue) < 0.0001;
+                                    const isLow = minPoint && point.date === minPoint.date && Math.abs(point.value - minPoint.extremumValue) < 0.0001;
                                     const newPoint: MeasurePoint = {
                                         date: point.date,
                                         value: point.value,
                                         extremumType: isHigh ? 'high' : isLow ? 'low' : undefined,
-                                        label: isHigh ? 'Hoch (H)' : isLow ? 'Tief (T)' : undefined
+                                        label: isHigh ? 'Hoch · H' : isLow ? 'Tief · T' : undefined
                                     };
                                     setMeasurePoints(prev => {
                                         if (prev.length >= 2) return [newPoint];
@@ -5498,11 +5539,13 @@ export function PriceHistoryChart({
                                 const pt = selectedExtremum === 'high' ? maxPoint : minPoint;
                                 if (!pt) return null;
                                 const color = selectedExtremum === 'high' ? '#10b981' : '#f43f5e';
+                                const yVal = pt.extremumValue;
+                                const hasIntradayWick = Math.abs(yVal - pt.value) > 0.001;
 
                                 return (
                                     <>
                                         <ReferenceLine
-                                            y={pt.value}
+                                            y={yVal}
                                             stroke={color}
                                             strokeWidth={1.5}
                                             strokeDasharray="4 4"
@@ -5515,9 +5558,17 @@ export function PriceHistoryChart({
                                             strokeDasharray="4 4"
                                             strokeOpacity={0.85}
                                         />
+                                        {hasIntradayWick && (
+                                            <ReferenceLine
+                                                segment={[{ x: pt.date, y: pt.value }, { x: pt.date, y: yVal }]}
+                                                stroke={color}
+                                                strokeWidth={2.5}
+                                                strokeOpacity={0.95}
+                                            />
+                                        )}
                                         <ReferenceDot
                                             x={pt.date}
-                                            y={pt.value}
+                                            y={yVal}
                                             r={6}
                                             shape={(props: any) => {
                                                 const { cx, cy } = props;

@@ -8,6 +8,8 @@ import { fetchDivvyDiaryDividends, getDivvyDiaryApiKey } from './divvydiary';
 export interface ChartDataPoint {
     date: string;
     value: number;
+    high?: number;
+    low?: number;
     session?: 'pre' | 'regular' | 'post';
     sma200?: number | null;
     sma50?: number | null;
@@ -95,6 +97,8 @@ export async function fetchStockHistory(
             data: usdHist.data.map(pt => ({
                 ...pt,
                 value: pt.value * fx,
+                ...(typeof pt.high === 'number' ? { high: pt.high * fx } : {}),
+                ...(typeof pt.low === 'number' ? { low: pt.low * fx } : {}),
                 sma200: pt.sma200 !== null && pt.sma200 !== undefined ? pt.sma200 * fx : pt.sma200,
                 sma50: pt.sma50 !== null && pt.sma50 !== undefined ? pt.sma50 * fx : pt.sma50
             })),
@@ -234,6 +238,8 @@ export async function fetchStockHistory(
 
         const timestamps: number[] = result.timestamp;
         const closes = result.indicators.quote[0].close;
+        const highs = result.indicators.quote[0].high || [];
+        const lows = result.indicators.quote[0].low || [];
         const opens = result.indicators.quote[0].open || [];
         const resultCurrency = result.meta?.currency || null;
         const tp = result.meta?.currentTradingPeriod;
@@ -246,6 +252,21 @@ export async function fetchStockHistory(
             .map((timestamp: number, index: number) => {
                 const close = closes[index];
                 if (close === null || close === undefined) return null;
+                const normVal = normalizeYahooPrice(close, resultCurrency, symbol);
+                const rawHigh = highs[index];
+                const rawLow = lows[index];
+                const normHighRaw = (typeof rawHigh === 'number' && Number.isFinite(rawHigh) && rawHigh > 0)
+                    ? normalizeYahooPrice(rawHigh, resultCurrency, symbol)
+                    : undefined;
+                const normLowRaw = (typeof rawLow === 'number' && Number.isFinite(rawLow) && rawLow > 0)
+                    ? normalizeYahooPrice(rawLow, resultCurrency, symbol)
+                    : undefined;
+                const validHigh = (normHighRaw !== undefined && normHighRaw <= normVal * 3)
+                    ? Math.max(normVal, normHighRaw)
+                    : undefined;
+                const validLow = (normLowRaw !== undefined && normLowRaw >= normVal * 0.25)
+                    ? Math.min(normVal, normLowRaw)
+                    : undefined;
                 let session: 'pre' | 'regular' | 'post' | undefined;
                 if (range === '1D' && options?.includePrePost && tp?.regular && !slicedFromMultiDay) {
                     const regStart = tp.regular.start - dayShift;
@@ -254,7 +275,9 @@ export async function fetchStockHistory(
                 }
                 return {
                     date: new Date(timestamp * 1000).toISOString(),
-                    value: normalizeYahooPrice(close, resultCurrency, symbol),
+                    value: normVal,
+                    ...(validHigh !== undefined ? { high: validHigh } : {}),
+                    ...(validLow !== undefined ? { low: validLow } : {}),
                     ...(session ? { session } : {})
                 };
             })
