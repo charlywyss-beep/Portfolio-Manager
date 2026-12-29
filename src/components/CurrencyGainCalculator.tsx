@@ -2252,14 +2252,14 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
     const hasLoadedTargetStock = Boolean(selectedEntry || selectedWatchStock || targetCustomMeta);
 
     return (
-        <div className={cn("bg-card rounded-xl border border-slate-300 dark:border-slate-700/80 p-5 shadow-sm flex flex-col", className)}>
-            <div className="flex items-center justify-between gap-2 min-h-[42px] mb-3 shrink-0">
-                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+        <div className={cn("bg-card rounded-xl border border-slate-300 dark:border-slate-700/80 p-5 min-[1840px]:max-[1919px]:px-4 shadow-sm flex flex-col", className)}>
+            <div className="flex flex-wrap items-center justify-between gap-x-1.5 gap-y-2 min-h-[42px] mb-3 shrink-0">
+                <div className="flex items-center gap-2 min-w-0">
                     <div className="p-2 rounded-lg bg-primary/10 text-primary shrink-0">
                         <Calculator className="size-4" />
                     </div>
                     <div className="min-w-0">
-                        <h3 className="text-base font-semibold leading-tight truncate">Gewinn Rechner</h3>
+                        <h3 className="text-base font-semibold leading-tight whitespace-nowrap">Gewinn Rechner</h3>
                         <p className="text-xs text-foreground/90 truncate">
                             {mode === 'rate'
                                 ? 'Kurs & Rendite'
@@ -2277,14 +2277,14 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                 </div>
 
                 {/* Mode Switcher & Clear */}
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex items-center gap-1 shrink-0">
                     <div className="inline-flex bg-muted/50 rounded-lg p-0.5 gap-0.5">
                         <button
                             type="button"
                             onClick={() => handleSwitchMode('rate')}
                             title="Rendite in % und Gewinn zwischen Kauf- und Verkaufskurs berechnen"
                             className={cn(
-                                "h-7 inline-flex items-center justify-center leading-normal px-2 py-0 text-xs font-medium rounded-md transition-all whitespace-nowrap cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
+                                "h-7 inline-flex items-center justify-center leading-normal px-1.5 py-0 text-xs font-medium rounded-md transition-all whitespace-nowrap cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
                                 mode === 'rate'
                                     ? "bg-background text-foreground shadow-sm border border-border/70"
                                     : "text-foreground/90 hover:text-foreground border border-transparent"
@@ -2297,7 +2297,7 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                             onClick={() => handleSwitchMode('value')}
                             title="Neuen Gesamtwert aus Betrag und Prozentsteigerung berechnen"
                             className={cn(
-                                "h-7 inline-flex items-center justify-center leading-normal px-2 py-0 text-xs font-medium rounded-md transition-all whitespace-nowrap cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
+                                "h-7 inline-flex items-center justify-center leading-normal px-1.5 py-0 text-xs font-medium rounded-md transition-all whitespace-nowrap cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
                                 mode === 'value'
                                     ? "bg-background text-foreground shadow-sm border border-border/70"
                                     : "text-foreground/90 hover:text-foreground border border-transparent"
@@ -2310,7 +2310,7 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                             onClick={() => handleSwitchMode('target')}
                             title="Zielkurs, Gebühren und Netto-Rendite planen"
                             className={cn(
-                                "h-7 inline-flex items-center justify-center leading-normal px-2 py-0 text-xs font-medium rounded-md transition-all whitespace-nowrap cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
+                                "h-7 inline-flex items-center justify-center leading-normal px-1.5 py-0 text-xs font-medium rounded-md transition-all whitespace-nowrap cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
                                 mode === 'target'
                                     ? "bg-background text-foreground shadow-sm border border-border/70"
                                     : "text-foreground/90 hover:text-foreground border border-transparent"
@@ -3055,11 +3055,11 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                                         </span>
                                     </div>
                                     <div
-                                        className="flex items-center justify-between gap-2"
+                                        className="flex items-center justify-between gap-1.5 min-w-0"
                                         title={`${effectiveTargetBrokerLabel ? `${effectiveTargetBrokerLabel} · ` : ''}Courtage ${effectiveTargetFees.courtagePercent} % · Min. ${effectiveTargetFees.courtageMin} ${effectiveTargetFees.feeCurrency === 'NATIVE' ? activeTargetCurrency : 'CHF'} · Stempel ${effectiveTargetFees.stampDutyPercent} % · Börse ${effectiveTargetFees.exchangeFee} · FX-Marge ${effectiveTargetFees.fxMarkupPercent || 0} %`}
                                     >
-                                        <span className="text-foreground/90 whitespace-nowrap">Gebühren</span>
-                                        <span className="font-mono text-foreground/90 whitespace-nowrap">
+                                        <span className="text-foreground/90 whitespace-nowrap shrink-0">Gebühren</span>
+                                        <span className="font-sans tabular-nums text-foreground/90 truncate min-w-0 text-right">
                                             {formatFeeSummaryShort(effectiveTargetFees, effectiveTargetBrokerLabel, activeTargetCurrency)}
                                         </span>
                                     </div>
@@ -3121,7 +3121,7 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                         </div>
                     )}
                     {activeDividendMode && (
-                        <div className="inline-flex flex-wrap items-center justify-center bg-muted/60 rounded-lg p-0.5 gap-0.5 mb-1.5 max-w-full">
+                        <div className="inline-flex flex-nowrap items-center justify-center bg-muted/60 rounded-lg p-0.5 gap-px mb-1.5 max-w-full">
                             {horizonOptions.map(opt => (
                                 <button
                                     key={opt.id}
@@ -3129,7 +3129,8 @@ export function CurrencyGainCalculator({ className, transferredTargetBuy, syncFr
                                     onClick={() => handleSelectHorizon(opt.id)}
                                     title={opt.title}
                                     className={cn(
-                                        "h-6 inline-flex items-center justify-center leading-normal px-2 py-0 text-xs font-semibold rounded-md transition-all whitespace-nowrap cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
+                                        "h-6 inline-flex items-center justify-center leading-normal py-0 text-xs font-semibold rounded-md transition-all whitespace-nowrap cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
+                                        opt.id === 'sinceBuy' ? "px-1.5" : "px-1",
                                         effectiveHorizon === opt.id
                                             ? "bg-background text-emerald-600 dark:text-emerald-400 shadow-xs border border-emerald-500/40"
                                             : "text-foreground/90 hover:text-foreground border border-transparent"

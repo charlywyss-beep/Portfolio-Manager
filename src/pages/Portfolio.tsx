@@ -99,12 +99,13 @@ export function Portfolio() {
     }, [searchParams, setSearchParams]);
 
     const dailyMetricsByPositionId = useMemo(() => {
-        const map = new Map<string, { dailyGain: number; dailyGainPercent: number; hasMarketOpenedToday: boolean }>();
+        const map = new Map<string, { dailyGain: number; dailyGainPercent: number; hasMarketOpenedToday: boolean; isAwaitingTodayQuote: boolean }>();
         for (const p of dataPositions) {
             map.set(p.id, {
                 dailyGain: p.dailyGain || 0,
                 dailyGainPercent: p.dailyGainPercent || 0,
-                hasMarketOpenedToday: Boolean(p.hasMarketOpenedToday)
+                hasMarketOpenedToday: Boolean(p.hasMarketOpenedToday),
+                isAwaitingTodayQuote: Boolean(p.isAwaitingTodayQuote)
             });
         }
         return map;
@@ -208,6 +209,7 @@ export function Portfolio() {
             dailyValueChange,
             dailyGainCHF,
             hasMarketOpenedToday: dailyMetrics ? dailyMetrics.hasMarketOpenedToday : true,
+            isAwaitingTodayQuote: dailyMetrics ? dailyMetrics.isAwaitingTodayQuote : false,
             buyValueCHF,
             gainLossTotalCHF,
             forexImpactCHF

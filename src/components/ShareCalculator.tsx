@@ -1062,7 +1062,7 @@ export function ShareCalculator({ className, transferredBudget, onTransferToTarg
                         <PieChart className="size-4" />
                     </div>
                     <div className="min-w-0">
-                        <h3 className="text-base font-semibold leading-tight truncate">Aktien Rechner</h3>
+                        <h3 className="text-base font-semibold leading-tight whitespace-nowrap">Aktien Rechner</h3>
                         <p className="text-xs text-foreground/90 truncate">
                             {effectiveAction === 'buyMore'
                                 ? 'Zukauf zum Bestand'
@@ -1076,7 +1076,7 @@ export function ShareCalculator({ className, transferredBudget, onTransferToTarg
                 </div>
 
                 {/* Währung kommt aus dem Titel; Auswahl nur ohne geladenen Titel */}
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex items-center gap-1 shrink-0">
                     {!hasSelectedTitle && (
                         <div className="inline-flex bg-muted/50 rounded-lg p-0.5 gap-0.5">
                             {(['CHF', 'USD', 'EUR', 'GBP'] as Currency[]).map((c) => (
@@ -1085,7 +1085,7 @@ export function ShareCalculator({ className, transferredBudget, onTransferToTarg
                                     type="button"
                                     onClick={() => handleSelectCurrency(c)}
                                     className={cn(
-                                        "h-7 inline-flex items-center justify-center leading-normal px-2 py-0 text-xs font-bold rounded-md transition-all whitespace-nowrap cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
+                                        "h-7 inline-flex items-center justify-center leading-normal px-1.5 py-0 text-xs font-bold rounded-md transition-all whitespace-nowrap cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
                                         currency === c
                                             ? "bg-background text-foreground shadow-sm border border-border/70"
                                             : "text-foreground/90 hover:text-foreground border border-transparent"
@@ -1102,7 +1102,8 @@ export function ShareCalculator({ className, transferredBudget, onTransferToTarg
                             aria-pressed={isLinked}
                             onClick={onToggleLinked}
                             className={cn(
-                                "h-7 px-2 py-0 inline-flex items-center justify-center leading-normal gap-1 rounded-lg border text-xs font-semibold transition-colors cursor-pointer shrink-0 whitespace-nowrap",
+                                "h-7 py-0 inline-flex items-center justify-center leading-normal gap-1 rounded-lg border text-xs font-semibold transition-colors cursor-pointer shrink-0 whitespace-nowrap",
+                                hasSelectedTitle ? "px-2" : "w-7",
                                 isLinked
                                     ? "bg-blue-100 dark:bg-blue-500/20 border-blue-500/60 dark:border-blue-400/70 text-blue-800 dark:text-blue-300"
                                     : "border-slate-300 dark:border-slate-700/80 bg-card hover:bg-muted text-foreground/80 hover:text-foreground"
@@ -1111,7 +1112,7 @@ export function ShareCalculator({ className, transferredBudget, onTransferToTarg
                             aria-label={isLinked ? 'Rechner gekoppelt' : 'Rechner getrennt'}
                         >
                             {isLinked ? <Link2 className="size-3.5 shrink-0" /> : <Unlink2 className="size-3.5 shrink-0" />}
-                            <span className="hidden sm:inline">{isLinked ? 'Gekoppelt' : 'Getrennt'}</span>
+                            {hasSelectedTitle && <span className="hidden sm:inline">{isLinked ? 'Gekoppelt' : 'Getrennt'}</span>}
                         </button>
                     )}
                     <button

@@ -7,7 +7,7 @@ import { ShareCalculator } from '../components/ShareCalculator';
 import { InterestRateCalculator } from '../components/InterestRateCalculator';
 import { CompoundInterestProjection } from '../components/CompoundInterestProjection';
 import { FinanceCalculatorGuide } from '../components/FinanceCalculatorGuide';
-import type { TargetSellTransferPayload } from '../utils/targetSellCalculator';
+import { TARGET_SELL_TRANSFER_KEY, type TargetSellTransferPayload } from '../utils/targetSellCalculator';
 import { ArrowLeftRight, Link2, Unlink2 } from 'lucide-react';
 
 export type CalcTradeAction = 'buy' | 'buyMore' | 'sell' | 'partialSell';
@@ -90,6 +90,31 @@ export function ExchangeRates() {
     const [searchParams] = useSearchParams();
     const focusShareCalcRef = useRef<boolean>(searchParams.get('focus') === 'share-calc');
     const focusGainCalcRef = useRef<boolean>(searchParams.get('focus') === 'gain-calc');
+    const [initialCompoundTransfer] = useState<{ stockId?: string; positionId?: string; key: number } | null>(() => {
+        try {
+            const transferRaw = localStorage.getItem(TARGET_SELL_TRANSFER_KEY);
+            if (transferRaw) {
+                const transfer = JSON.parse(transferRaw) as TargetSellTransferPayload;
+                if (transfer && (transfer.stockId || transfer.positionId)) {
+                    return {
+                        stockId: transfer.stockId,
+                        positionId: transfer.positionId,
+                        key: Date.now()
+                    };
+                }
+            }
+            if (focusShareCalcRef.current || focusGainCalcRef.current) {
+                const shareRaw = localStorage.getItem('finanz_rechner_share_calc');
+                if (shareRaw) {
+                    const share = JSON.parse(shareRaw) as { selectedStockId?: string };
+                    if (share && share.selectedStockId) {
+                        return { stockId: share.selectedStockId, key: Date.now() };
+                    }
+                }
+            }
+        } catch {}
+        return null;
+    });
     const [highlightShareCalc, setHighlightShareCalc] = useState(false);
     const [highlightGainCalc, setHighlightGainCalc] = useState(false);
 
@@ -253,11 +278,12 @@ export function ExchangeRates() {
                 <CompoundInterestProjection
                     isLinked={pairLinked}
                     linkedSelection={linkedSelection}
+                    initialTransfer={initialCompoundTransfer}
                     onEmitLinkedSelection={handleEmitLinkedSelection}
                 />
 
                 {/* 3 Compact Calculators cleanly side-by-side (always >= 528 px per card across 100 % – 200 % zoom) */}
-                <div className="grid grid-cols-1 min-[1380px]:grid-cols-2 min-[1760px]:grid-cols-3 gap-5 items-stretch">
+                <div className="grid grid-cols-1 min-[1380px]:grid-cols-2 min-[1840px]:grid-cols-3 gap-5 items-stretch">
                     <div
                         ref={gainCalcRef}
                         className={`flex flex-col h-full rounded-xl transition-shadow duration-500 ${highlightGainCalc ? 'ring-2 ring-primary/70 shadow-lg shadow-primary/20' : ''}`}
@@ -299,7 +325,7 @@ export function ExchangeRates() {
                         onEmitLinkedSelection={handleEmitLinkedSelection}
                         horizonSync={horizonSync}
                         onEmitHorizonSync={handleEmitHorizonSync}
-                        className="h-full min-[1380px]:col-span-2 min-[1760px]:col-span-1"
+                        className="h-full min-[1380px]:col-span-2 min-[1840px]:col-span-1"
                     />
                 </div>
 

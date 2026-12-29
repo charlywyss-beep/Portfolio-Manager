@@ -58,9 +58,9 @@ export const DelayedDataBadge: React.FC<DelayedDataBadgeProps> = ({
     }
 
     return (
-        <div className={cn("inline-flex items-center gap-1.5 shrink-0", className)}>
+        <div className={cn("inline-flex items-center shrink-0", className)}>
             <div className={cn(
-                "h-7 inline-flex items-center gap-1.5 px-2.5 rounded-lg border text-xs font-semibold leading-none py-0 shadow-sm shrink-0",
+                "h-7 flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 rounded-lg border text-xs font-semibold leading-none py-0 shadow-sm shrink-0",
                 isToday && isMarketOpen
                     ? (isDelayed
                         ? "bg-yellow-100 text-yellow-950 border-yellow-300 dark:bg-yellow-500/20 dark:text-yellow-200 dark:border-yellow-500/30"
@@ -87,10 +87,10 @@ export const DelayedDataBadge: React.FC<DelayedDataBadgeProps> = ({
                     {(isToday && isMarketOpen && isDelayed) && <path d="M12 6v6l4 2" />}
                 </svg>
                 <span className="whitespace-nowrap">
-                    <span className="lg:hidden">
+                    <span className="sm:hidden">
                         {label} {isToday ? '' : `${displayDate.toLocaleDateString('de-CH', { day: '2-digit', month: '2-digit' })} `}{displayDate.toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' })}
                     </span>
-                    <span className="hidden lg:inline">
+                    <span className="hidden sm:inline">
                         {label} {displayDate.toLocaleDateString('de-DE', {
                             day: '2-digit',
                             month: '2-digit',
@@ -100,12 +100,12 @@ export const DelayedDataBadge: React.FC<DelayedDataBadgeProps> = ({
                         })} Uhr
                     </span>
                 </span>
-            </div>
-            <div className="hidden sm:inline-flex landscape:hidden xl:landscape:inline-flex shrink-0">
-                <InfoHelp
-                    title="Dein Spickzettel • Wann kommen welche Live-Daten rein?"
-                    items={DELAYED_DATA_SPICKZETTEL_ITEMS}
-                />
+                <span className="hidden sm:inline-flex landscape:hidden xl:landscape:inline-flex shrink-0 ml-0.5">
+                    <InfoHelp
+                        title="Dein Spickzettel • Wann kommen welche Live-Daten rein?"
+                        items={DELAYED_DATA_SPICKZETTEL_ITEMS}
+                    />
+                </span>
             </div>
         </div>
     );

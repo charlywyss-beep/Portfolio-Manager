@@ -677,7 +677,11 @@ export function PositionTable({
                                                     ? Boolean(pos.hasMarketOpenedToday)
                                                     : hasMarketOpenedToday(pos.stock.symbol, pos.stock.currency);
                                                 const isWaitingForOpen = isAnyActiveToday && !hasOpened;
-                                                const openingHint = getMarketOpeningTimeHint(pos.stock.symbol, pos.stock.currency);
+                                                const isAwaitingQuote = isAnyActiveToday && hasOpened && Boolean(pos.isAwaitingTodayQuote);
+                                                const isPendingDaily = isWaitingForOpen || isAwaitingQuote;
+                                                const openingHint = isAwaitingQuote
+                                                    ? 'Wartet auf ersten heutigen Kurs von Yahoo'
+                                                    : getMarketOpeningTimeHint(pos.stock.symbol, pos.stock.currency);
                                                 const dailyPct = Number.isFinite(pos.dailyChangePercent) ? pos.dailyChangePercent : 0;
                                                 const dailyChf = Number.isFinite(pos.dailyGainCHF)
                                                     ? pos.dailyGainCHF
@@ -685,7 +689,7 @@ export function PositionTable({
                                                 const isDailyZero = Math.abs(dailyChf) < 0.005 && Math.abs(dailyPct) < 0.005;
                                                 const isDailyPositive = dailyPct >= 0;
 
-                                                const toneClass = isWaitingForOpen
+                                                const toneClass = isPendingDaily
                                                     ? "text-muted-foreground/60 dark:text-slate-500"
                                                     : isDailyZero
                                                         ? "text-muted-foreground"
@@ -696,15 +700,15 @@ export function PositionTable({
                                                 return (
                                                     <div
                                                         className={cn("flex flex-col items-end tabular-nums", toneClass)}
-                                                        title={isWaitingForOpen ? openingHint : `Tagesveränderung am ${activeDateLabel}`}
+                                                        title={isPendingDaily ? openingHint : `Tagesveränderung am ${activeDateLabel}`}
                                                     >
                                                         <span className="font-semibold whitespace-nowrap">
-                                                            {isWaitingForOpen || isDailyZero
+                                                            {isPendingDaily || isDailyZero
                                                                 ? '0.00 %'
                                                                 : `${isDailyPositive ? '+' : ''}${dailyPct.toFixed(2)} %`}
                                                         </span>
                                                         <span className="text-xs font-medium whitespace-nowrap opacity-80">
-                                                            {isWaitingForOpen || isDailyZero
+                                                            {isPendingDaily || isDailyZero
                                                                 ? '0.00 CHF'
                                                                 : `${dailyChf >= 0 ? '+' : ''}${formatCurrency(dailyChf, 'CHF', false)}`}
                                                         </span>

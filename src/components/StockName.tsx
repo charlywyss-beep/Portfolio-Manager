@@ -5,6 +5,7 @@ interface StockNameProps {
     className?: string;
     lineClassName?: string;
     title?: string;
+    maxLines?: number;
 }
 
 /**
@@ -15,13 +16,18 @@ interface StockNameProps {
  * 3. Smart split before 'ETF' for names > 35 characters.
  * 4. Fallback: single string (rendered with line-clamp-2).
  */
-export function getStockNameLines(name?: string): string[] {
+export function getStockNameLines(name?: string, maxLines?: number): string[] {
     if (!name) return [];
 
     // 1. VORRANGIG: Manuelle Vorgabe des Users (Enter-Taste / \n im Textfeld)
     if (name.includes('\n') || name.includes('\\n')) {
         const lines = name.replace(/\\n/g, '\n').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-        if (lines.length > 0) return lines;
+        if (lines.length > 0) {
+            if (maxLines && maxLines >= 1 && lines.length > maxLines) {
+                return [...lines.slice(0, maxLines - 1), lines.slice(maxLines - 1).join(' ')];
+            }
+            return lines;
+        }
     }
 
     // 2. SMART-SPLIT für typische lange ETF-Namen vor 'UCITS ETF' oder 'UCITS'
@@ -48,10 +54,10 @@ export function getStockNameLines(name?: string): string[] {
  * - If manual line breaks exist (or smart split applies), each line is rendered as an explicit block.
  * - Otherwise falls back to a clean 2-line auto-wrap (line-clamp-2) with word-break.
  */
-export function StockName({ name, className, lineClassName, title }: StockNameProps) {
+export function StockName({ name, className, lineClassName, title, maxLines }: StockNameProps) {
     if (!name) return null;
 
-    const lines = getStockNameLines(name);
+    const lines = getStockNameLines(name, maxLines);
 
     if (lines.length > 1) {
         return (

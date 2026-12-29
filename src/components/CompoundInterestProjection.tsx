@@ -205,12 +205,14 @@ import type { LinkedSelectionEvent } from '../pages/ExchangeRates';
 interface CompoundInterestProjectionProps {
     isLinked?: boolean;
     linkedSelection?: LinkedSelectionEvent | null;
+    initialTransfer?: { stockId?: string; positionId?: string; key: number } | null;
     onEmitLinkedSelection?: (evt: Omit<LinkedSelectionEvent, 'key'>) => void;
 }
 
 export function CompoundInterestProjection({
     isLinked = true,
     linkedSelection,
+    initialTransfer,
     onEmitLinkedSelection
 }: CompoundInterestProjectionProps = {}) {
     const { positions, totals } = usePortfolioData();
@@ -803,6 +805,32 @@ export function CompoundInterestProjection({
             }
         }
     };
+
+    // Synchronisation beim direkten Öffnen über „Rechner“ aus Positionen, Aktiendetails oder Kauf / Verkauf
+    const consumedTransferKeyRef = useRef<number | null>(null);
+    useEffect(() => {
+        if (!initialTransfer || !isLinked) return;
+        if (consumedTransferKeyRef.current === initialTransfer.key) return;
+        if (!initialTransfer.stockId && !initialTransfer.positionId) return;
+        const isProtectedGroupOrMulti =
+            selectedSourceId.startsWith('group:') ||
+            selectedSourceId === 'custom:multi' ||
+            selectedPositionIds.length > 1;
+        if (isProtectedGroupOrMulti) {
+            consumedTransferKeyRef.current = initialTransfer.key;
+            return;
+        }
+        if (positionMetas.length === 0) return;
+        const matchMeta =
+            (initialTransfer.positionId ? positionMetas.find(m => m.id === `pos:${initialTransfer.positionId}`) : undefined)
+            || (initialTransfer.stockId ? positionMetas.find(m => m.stockId === initialTransfer.stockId) : undefined);
+        consumedTransferKeyRef.current = initialTransfer.key;
+        if (!matchMeta || matchMeta.id === selectedSourceId) return;
+        setSelectedSourceId(matchMeta.id);
+        setSelectedPositionIds([]);
+        setIsMultiPickerOpen(false);
+        applyMetaToInputs(matchMeta, matchMeta.symbol ? `${matchMeta.symbol} geladen` : `${matchMeta.label} geladen`);
+    }, [initialTransfer, isLinked, positionMetas]);
 
     // Synchronisation von unteren Rechnern (schützt aktive Multi-Auswahl & Depot-Gruppen!)
     useEffect(() => {

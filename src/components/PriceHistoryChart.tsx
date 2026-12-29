@@ -4,7 +4,7 @@ import { DelayedDataBadge } from './DelayedDataBadge';
 import { Logo } from './Logo';
 import { useMemo, useState, useEffect, Fragment, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, ReferenceLine, ReferenceDot } from 'recharts';
+import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, ReferenceLine, ReferenceDot, ReferenceArea } from 'recharts';
 import { useCurrencyFormatter } from '../utils/currency';
 import { Ruler, X, ArrowLeft, ArrowLeftRight, ArrowUpRight, Maximize2, Minimize2, HelpCircle, ShieldCheck, Sparkles, TriangleAlert, Sliders, RefreshCw, GitCompareArrows, Loader2, Check, Bell, BellRing, TrendingUp, Calculator, ClipboardList, BarChart2 } from 'lucide-react';
 import { cn } from '../utils';
@@ -797,6 +797,44 @@ export function PriceHistoryChart({
         setHasMounted(true);
     }, []);
 
+    // Measure EU Tradegate width on iPhone Landscape so [?] Fibonacci aligns pixel-for-pixel under [(i)] EU Tradegate
+    const iphoneLandscapeEuRef = useRef<HTMLDivElement | null>(null);
+    const [iphoneEuWidth, setIphoneEuWidth] = useState<number>(388);
+    useEffect(() => {
+        const el = iphoneLandscapeEuRef.current;
+        if (!el) return;
+        const update = () => {
+            const w = Math.round(el.getBoundingClientRect().width);
+            if (w > 200) {
+                setIphoneEuWidth(Math.max(368, Math.min(440, w)));
+            }
+        };
+        update();
+        if (typeof ResizeObserver === 'undefined') return;
+        const ro = new ResizeObserver(update);
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, [rightMetaSlot]);
+
+    // Measure 1D–SK timeframe bar width so Alarm / Auftragsbuch / Kauf-Auftrag match it pixel-for-pixel on iPad Portrait
+    const rangeBarRef = useRef<HTMLDivElement | null>(null);
+    const [rangeBarWidth, setRangeBarWidth] = useState<number>(384);
+    useEffect(() => {
+        const el = rangeBarRef.current;
+        if (!el) return;
+        const update = () => {
+            const w = Math.round(el.getBoundingClientRect().width);
+            if (w > 240) {
+                setRangeBarWidth(w);
+            }
+        };
+        update();
+        if (typeof ResizeObserver === 'undefined') return;
+        const ro = new ResizeObserver(update);
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, []);
+
     // Reset measure points when mode is toggled or range changes
     useEffect(() => {
         setMeasurePoints([]);
@@ -1408,7 +1446,7 @@ export function PriceHistoryChart({
     const hasPrePostData = hasPre || hasPost;
 
     const effectiveExtendedHours = useMemo(() => {
-        if (selectedRange !== '1D') return null;
+        if (selectedRange !== '1D' && selectedRange !== '1W') return null;
 
         const propPrice = (extendedHours && extendedHours.price && extendedHours.price > 0)
             ? extendedHours.price * conversionRate
@@ -1493,15 +1531,20 @@ export function PriceHistoryChart({
             }
         }
         pushIfVisible('fairValue', effectiveFairValue);
-        const lastLivePrice = displayData.length > 0 ? displayData[displayData.length - 1]?.value : undefined;
-        if (!compareTarget && typeof lastLivePrice === 'number' && lastLivePrice > 0) {
+        const lastLivePoint = displayData.length > 0 ? displayData[displayData.length - 1] : undefined;
+        const lastLivePrice = lastLivePoint?.value;
+        const isExtendedDup = Boolean(
+            (selectedRange === '1D' || selectedRange === '1W') &&
+            showPrePost &&
+            effectiveExtendedHours?.price &&
+            typeof lastLivePrice === 'number' &&
+            Math.abs(effectiveExtendedHours.price - lastLivePrice) < 0.015
+        );
+        if (!compareTarget && !isExtendedDup && typeof lastLivePrice === 'number' && lastLivePrice > 0) {
             pushIfVisible('livePrice', lastLivePrice);
         }
         if (selectedRange === '1D' && !compareTarget && effectivePreviousClose && effectivePreviousClose > 0) {
             pushIfVisible('prevClose', effectivePreviousClose);
-        }
-        if (selectedRange === '1D' && showPrePost && effectiveExtendedHours?.price) {
-            pushIfVisible('extended', effectiveExtendedHours.price);
         }
         pushIfVisible('sellLimit', effectiveSellLimit);
         for (const alert of effectivePriceAlerts) {
@@ -2145,7 +2188,122 @@ export function PriceHistoryChart({
     }, [compareTarget, compareHistory, displayData, selectedRange, yAxisInfo, compareTimeMode, hasDifferentCompareCurrencies, normalizeCompareToCHF, primaryCurNorm, compareCurNorm, primaryFxHistory, compareFxHistory]);
 
     const isCompareActive = compareOverlay.isActive;
-    const chartDisplayData = compareOverlay.chartData;
+    const weeklyCalendarOverlay = useMemo(() => {
+        const base = compareOverlay.chartData;
+        const isCryptoSym = /^(BTC|ETH|SOL|XRP|ADA|DOGE|LTC|DOT|AVAX|LINK|BNB)-(USD|CHF|EUR|GBP)$/i.test((stockSymbol || '').trim());
+        if (selectedRange !== '1W' || isCompareActive || isCryptoSym || !base || base.length < 2) {
+            return {
+                chartData: base,
+                holidayBands: [] as { start: string; end: string; tickDate: string; label: string }[],
+                dayTicks: null as { date: string; dayKey: string; dayOfWeek: number; ms: number; isHoliday?: boolean; isTodayPending?: boolean }[] | null
+            };
+        }
+
+        const toDayKey = (d: Date) =>
+            `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+        // Group points by their trading day (keeping post-market CET midnight spillover 00:00–04:00 attached to its own trading day)
+        const pointsByDay = new Map<string, any[]>();
+        let currentDayKey: string | null = null;
+        for (const pt of base) {
+            const d = new Date(pt.date);
+            if (isNaN(d.getTime())) continue;
+            let assignedKey = toDayKey(d);
+            if (pt.session === 'post' && d.getHours() < 6 && currentDayKey) {
+                assignedKey = currentDayKey;
+            } else {
+                currentDayKey = assignedKey;
+            }
+            let arr = pointsByDay.get(assignedKey);
+            if (!arr) {
+                arr = [];
+                pointsByDay.set(assignedKey, arr);
+            }
+            arr.push(pt);
+        }
+
+        const tradedKeys = Array.from(pointsByDay.keys()).sort();
+        if (tradedKeys.length === 0) {
+            return { chartData: base, holidayBands: [], dayTicks: null };
+        }
+
+        const parseLocalKey = (k: string) => {
+            const [y, m, dd] = k.split('-').map(Number);
+            return new Date(y, m - 1, dd, 0, 0, 0, 0);
+        };
+
+        const firstDay = parseLocalKey(tradedKeys[0]);
+        const lastTradedDay = parseLocalKey(tradedKeys[tradedKeys.length - 1]);
+        const nowLocal = new Date();
+        const todayMidnight = new Date(nowLocal.getFullYear(), nowLocal.getMonth(), nowLocal.getDate(), 0, 0, 0, 0);
+        const todayDow = todayMidnight.getDay();
+        const daysSinceLastTraded = (todayMidnight.getTime() - lastTradedDay.getTime()) / 86400000;
+        const calendarEnd = (todayDow >= 1 && todayDow <= 5 && todayMidnight > lastTradedDay && daysSinceLastTraded <= 4)
+            ? todayMidnight
+            : lastTradedDay;
+
+        const avgCandlesPerDay = base.length / tradedKeys.length;
+        const holidaySlotCount = Math.max(5, Math.min(9, Math.round(avgCandlesPerDay * 0.32)));
+        const todayPendingSlotCount = Math.max(4, Math.min(7, Math.round(avgCandlesPerDay * 0.24)));
+
+        const merged: any[] = [];
+        const holidayBands: { start: string; end: string; tickDate: string; label: string }[] = [];
+        const dayTicks: { date: string; dayKey: string; dayOfWeek: number; ms: number; isHoliday?: boolean; isTodayPending?: boolean }[] = [];
+
+        const cursor = new Date(firstDay.getTime());
+        while (cursor.getTime() <= calendarEnd.getTime()) {
+            const dow = cursor.getDay();
+            if (dow >= 1 && dow <= 5) {
+                const k = toDayKey(cursor);
+                const dayPts = pointsByDay.get(k);
+                if (dayPts && dayPts.length > 0) {
+                    merged.push(...dayPts);
+                    const firstReg = dayPts.find(p => !p.session || p.session === 'regular') || dayPts[0];
+                    dayTicks.push({
+                        date: firstReg.date,
+                        dayKey: k,
+                        dayOfWeek: dow,
+                        ms: new Date(firstReg.date).getTime()
+                    });
+                } else {
+                    const isTodayPending = cursor.getTime() === todayMidnight.getTime();
+                    const slotCount = isTodayPending ? todayPendingSlotCount : holidaySlotCount;
+                    const slotDates: string[] = [];
+                    for (let s = 0; s < slotCount; s++) {
+                        const slotDate = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate(), 10, s * 15, 0, 0).toISOString();
+                        slotDates.push(slotDate);
+                        merged.push({
+                            date: slotDate,
+                            value: null,
+                            calendarSlotKind: isTodayPending ? 'todayPending' : 'holiday'
+                        });
+                    }
+                    const midDate = slotDates[Math.floor(slotDates.length / 2)];
+                    dayTicks.push({
+                        date: midDate,
+                        dayKey: k,
+                        dayOfWeek: dow,
+                        ms: new Date(midDate).getTime(),
+                        isHoliday: !isTodayPending,
+                        isTodayPending
+                    });
+                    if (!isTodayPending) {
+                        holidayBands.push({
+                            start: slotDates[0],
+                            end: slotDates[slotDates.length - 1],
+                            tickDate: midDate,
+                            label: 'Feiertag'
+                        });
+                    }
+                }
+            }
+            cursor.setDate(cursor.getDate() + 1);
+        }
+
+        return { chartData: merged, holidayBands, dayTicks };
+    }, [compareOverlay.chartData, selectedRange, isCompareActive, stockSymbol]);
+
+    const chartDisplayData = weeklyCalendarOverlay.chartData;
     const activeYAxisInfo = compareOverlay.yAxis;
     const activeDomainMin = activeYAxisInfo.domain[0];
     const activeDomainMax = activeYAxisInfo.domain[1];
@@ -2337,6 +2495,42 @@ export function PriceHistoryChart({
         }
     };
 
+    const holidayBands1W = weeklyCalendarOverlay.holidayBands;
+
+    const lastDayPostStartDate = useMemo(() => {
+        if (selectedRange !== '1W' || isCompareActive || !showPrePost || !hasPost || displayData.length < 2) return null;
+        let lastRegIdx = -1;
+        for (let i = displayData.length - 1; i >= 0; i--) {
+            if (!displayData[i].session || displayData[i].session === 'regular') {
+                lastRegIdx = i;
+                break;
+            }
+        }
+        if (lastRegIdx < 0 || lastRegIdx >= displayData.length - 1) return null;
+        const firstLastPost = displayData.slice(lastRegIdx + 1).find(p => p.session === 'post');
+        return firstLastPost ? firstLastPost.date : null;
+    }, [selectedRange, isCompareActive, showPrePost, hasPost, displayData]);
+
+    const formatXAxisTick = (str: string): string => {
+        const date = new Date(str);
+        if (isNaN(date.getTime())) return str;
+        if (selectedRange === '1W' && lastDayPostStartDate && str === lastDayPostStartDate) {
+            return date.toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' });
+        }
+        const weekdayShort = date.toLocaleDateString('de-DE', { weekday: 'short' }).replace(/\.$/, '');
+        if (selectedRange === '1D') {
+            return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        }
+        if (selectedRange === '1W' || selectedRange === '1M' || selectedRange === '3M' || selectedRange === '6M' || (selectedRange === 'BUY' && totalDurationDays <= 120)) {
+            const dayMonth = `${date.getDate().toString().padStart(2, '0')}.${(date.getMonth() + 1).toString().padStart(2, '0')}`;
+            return `${weekdayShort} ${dayMonth}`;
+        }
+        if (selectedRange === '1Y' || selectedRange === '3Y' || selectedRange === '5Y' || selectedRange === '10Y' || selectedRange === 'BUY') {
+            return `${(date.getMonth() + 1).toString().padStart(2, '0')}.${date.getFullYear().toString().slice(-2)}`;
+        }
+        return date.toLocaleDateString([], { day: '2-digit', month: '2-digit' });
+    };
+
     const measurement = useMemo(() => {
         if (measurePoints.length !== 2) return null;
         const p1 = measurePoints[0];
@@ -2417,7 +2611,7 @@ export function PriceHistoryChart({
         if (selectedRange === '1D' && !compareTarget && effectivePreviousClose && effectivePreviousClose > 0) {
             addIfVis(effectivePreviousClose);
         }
-        if (selectedRange === '1D' && showPrePost && effectiveExtendedHours?.price) {
+        if ((selectedRange === '1D' || selectedRange === '1W') && showPrePost && effectiveExtendedHours?.price) {
             addIfVis(effectiveExtendedHours.price);
         }
         addIfVis(effectiveSellLimit);
@@ -2712,38 +2906,41 @@ export function PriceHistoryChart({
     const extendedHoursBadgeElement = (effectiveExtendedHours && effectiveExtendedHours.price && effectiveExtendedHours.price > 0) ? (
         <div
             className={cn(
-                "h-7 inline-flex items-center gap-1.5 px-2 xl:px-2.5 py-0 rounded-lg border text-xs font-bold tabular-nums shrink-0 transition-all select-none shadow-2xs leading-none whitespace-nowrap",
+                "h-7 inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-0 rounded-lg border text-xs font-bold tabular-nums shrink-0 transition-all select-none shadow-2xs leading-none whitespace-nowrap max-w-full",
                 effectiveExtendedHours.isPre
-                    ? "bg-amber-500/15 border-amber-500/40 text-amber-500 dark:text-amber-300"
-                    : "bg-indigo-500/15 border-indigo-500/40 text-indigo-400 dark:text-indigo-300"
+                    ? "bg-amber-500/10 border-amber-500/40"
+                    : "bg-indigo-500/10 border-indigo-500/40"
             )}
             title={`${effectiveExtendedHours.label} ${effectiveExtendedHours.timeText ? `· ${effectiveExtendedHours.timeText}` : ''}`}
         >
-            <span className="uppercase tracking-wider text-xs font-black opacity-90">
-                <span className="hidden sm:inline">US </span>{effectiveExtendedHours.isPre ? 'Vorbörse' : 'Nachbörse'}
+            <span className={cn(
+                "font-bold inline-flex items-center gap-1",
+                effectiveExtendedHours.isPre
+                    ? "text-amber-600 dark:text-amber-400"
+                    : "text-indigo-600 dark:text-indigo-400"
+            )}>
+                <span>US {effectiveExtendedHours.isPre ? 'Vorbörse' : 'Nachbörse'}</span>
+                {effectiveExtendedHours.timeText && (
+                    <span className="hidden sm:inline">· {effectiveExtendedHours.timeText}</span>
+                )}
             </span>
-            <span className="font-extrabold text-foreground">
+            <span className="font-bold text-foreground">
                 {formatCurrency(effectiveExtendedHours.price, displayCurrency, false)}
             </span>
             {effectiveExtendedHours.pct !== undefined && effectiveExtendedHours.pct !== null && (
                 <span className={cn(
-                    "font-bold text-xs",
-                    effectiveExtendedHours.pct >= 0 ? "text-emerald-500 dark:text-emerald-400" : "text-rose-500"
+                    "font-bold",
+                    effectiveExtendedHours.pct >= 0 ? "text-green-500" : "text-red-500"
                 )}>
                     {effectiveExtendedHours.pct >= 0 ? '+' : ''}{effectiveExtendedHours.pct.toFixed(2)} %
                 </span>
             )}
             {effectiveExtendedHours.diff !== undefined && effectiveExtendedHours.diff !== null && (
                 <span className={cn(
-                    "font-medium text-xs opacity-80 hidden sm:inline",
-                    effectiveExtendedHours.diff >= 0 ? "text-emerald-500 dark:text-emerald-400" : "text-rose-500"
+                    "font-bold opacity-85 hidden xl:inline",
+                    effectiveExtendedHours.diff >= 0 ? "text-green-500" : "text-red-500"
                 )}>
                     {effectiveExtendedHours.diff >= 0 ? '+' : ''}{formatCurrency(effectiveExtendedHours.diff, displayCurrency, false)}
-                </span>
-            )}
-            {effectiveExtendedHours.timeText && (
-                <span className="text-xs text-muted-foreground opacity-75 hidden xl:inline ml-0.5 font-normal">
-                    · {effectiveExtendedHours.timeText}
                 </span>
             )}
         </div>
@@ -2909,17 +3106,8 @@ export function PriceHistoryChart({
                                 </div>
                             </div>
 
-                            {/* Rechts auf Zeile 1: Status-Badge (ab lg) + Refresh + Verkleinern immer beisammen */}
+                            {/* Rechts auf Zeile 1: Refresh + Verkleinern (Schlusskurs steht ab lg auf Zeile 2 direkt hinter CHF, damit der Aktienname nie abgeschnitten wird) */}
                             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 z-10">
-                                {!isMeasureMode && (
-                                    <div className="hidden lg:inline-flex shrink-0">
-                                        <DelayedDataBadge
-                                            quoteDate={quoteDate}
-                                            lastDataDate={data && data.length > 0 ? new Date(data[data.length - 1].date) : null}
-                                            isMarketOpen={isMarketOpen}
-                                        />
-                                    </div>
-                                )}
                                 {onRefresh ? (
                                     <button
                                         type="button"
@@ -2979,7 +3167,7 @@ export function PriceHistoryChart({
                                 </div>
                             </div>
                             {!isMeasureMode && (
-                                <div className="shrink-0">
+                                <div className="hidden sm:block shrink-0">
                                     <DelayedDataBadge
                                         quoteDate={quoteDate}
                                         lastDataDate={data && data.length > 0 ? new Date(data[data.length - 1].date) : null}
@@ -2989,12 +3177,15 @@ export function PriceHistoryChart({
                             )}
                         </div>
 
-                        {/* Vollbild Zeile 2: H / T / CHF + US Vor-/Nachbörse immer fest dahinter (kein Springen beim Ein-/Ausschalten!) */}
+                        {/* Vollbild Zeile 2: sm–md = H/T/CHF + Bestand auf 1 Zeile & EU Tradegate + US Vorbörse gemeinsam darunter; lg = H/T/CHF + Schlusskurs + EU Tradegate & Bestand darunter; ab Desktop (xl) Bestand → H/T/CHF → Schlusskurs → EU Tradegate auf 1 Zeile */}
                         <div className={cn(
-                            "flex flex-col lg:flex-row lg:items-center gap-y-1 lg:gap-x-2 w-full min-w-0 font-bold text-foreground transition-opacity duration-150 select-none text-xs lg:text-[13px] xl:text-sm",
+                            "flex flex-col sm:flex-row sm:flex-wrap xl:flex-nowrap xl:items-center gap-y-1 sm:gap-x-2 xl:gap-x-3 w-full min-w-0 font-bold text-foreground transition-opacity duration-150 select-none text-xs lg:text-[13px] xl:text-sm",
                             hoveredData && "opacity-0 sm:opacity-100"
                         )}>
-                            <div className="flex flex-wrap items-center gap-x-1.5 lg:gap-x-2 gap-y-1 min-h-[28px] shrink-0">
+                            <div className={cn(
+                                "flex flex-wrap items-center gap-x-1.5 lg:gap-x-2 gap-y-1 min-h-[28px] shrink-0 sm:order-1 xl:order-2",
+                                !isMeasureMode && positionMetricsElement && "xl:border-l xl:border-border/60 xl:pl-3"
+                            )}>
                             <button
                                 type="button"
                                 data-extremum-btn="true"
@@ -3120,23 +3311,52 @@ export function PriceHistoryChart({
                                     </span>
                                 </button>
                             )}
-                            {/* US Vor- / Nachbörse immer direkt hinter Hoch, Tief & CHF */}
-                            {extendedHoursBadgeElement}
+                            {!isMeasureMode && (
+                                <div className="inline-flex sm:hidden lg:inline-flex items-center ml-auto lg:ml-0 shrink-0">
+                                    <DelayedDataBadge
+                                        quoteDate={quoteDate}
+                                        lastDataDate={data && data.length > 0 ? new Date(data[data.length - 1].date) : null}
+                                        isMarketOpen={isMarketOpen}
+                                    />
+                                </div>
+                            )}
                             </div>
                             {!isMeasureMode && positionMetricsElement && (
-                                <div className="flex flex-wrap items-center gap-x-2 min-w-0">
-                                    <span className="hidden lg:inline-block h-4 w-px bg-border shrink-0" />
+                                <div className="flex flex-wrap items-center gap-x-2 min-w-0 sm:order-2 lg:order-3 lg:w-full xl:w-auto xl:order-1">
+                                    <span className="hidden sm:inline-block lg:hidden h-4 w-px bg-border shrink-0" />
                                     {positionMetricsElement}
+                                </div>
+                            )}
+                            {/* sm–md (640–1023px): EU Tradegate links & US Vorbörse rechts gemeinsam auf derselben Zeile direkt unter H/T/CHF + Bestand */}
+                            {(rightMetaSlot || extendedHoursBadgeElement) && (
+                                <div className="hidden sm:flex lg:hidden flex-wrap items-center justify-between gap-x-2 gap-y-1 w-full max-w-full sm:order-3">
+                                    {rightMetaSlot && (
+                                        <div className="inline-flex items-center max-w-full">
+                                            {rightMetaSlot}
+                                        </div>
+                                    )}
+                                    {extendedHoursBadgeElement && (
+                                        <div className="inline-flex items-center ml-auto max-w-full">
+                                            {extendedHoursBadgeElement}
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                            {/* >= lg (iPad Quer + Desktop): EU Tradegate rechts (auf < sm steht EU Tradegate direkt unter US Vorbörse wie im Normalmodus) */}
+                            {rightMetaSlot && (
+                                <div className="hidden lg:flex flex-wrap items-center justify-end gap-1.5 ml-auto max-w-full lg:order-2 xl:order-3">
+                                    {rightMetaSlot}
                                 </div>
                             )}
                         </div>
                     </>
                 ) : (
                 <div className="flex flex-1 min-w-0 flex-col gap-1">
-                    {/* Normalansicht: Kurs + H/T/CHF + US Vor-/Nachbörse (immer fest dahinter, 0 px Sprung!) + Bestand auf sauberer Einzelzeile */}
+                    {/* Normalansicht: ab Desktop (xl) Zeile 1 = Kurs (+ EU Tradegate auf xl<2xl), Zeile 2 = Bestand links → H/T/CHF → Schlusskurs (+ EU Tradegate rechts ab 2xl) */}
                     <div className="relative flex flex-col lg:flex-row lg:flex-wrap lg:items-center gap-y-1 lg:gap-x-2 xl:gap-x-3 w-full min-w-0">
                         {/* Kurs, Datum, Performance & zum Vortag */}
-                        <div className="flex flex-wrap items-baseline gap-x-1.5 xl:gap-x-2 gap-y-0.5 shrink-0">
+                        <div className="flex flex-wrap items-center justify-between gap-x-1.5 xl:gap-x-2 gap-y-0.5 shrink-0 xl:w-full xl:order-0">
+                            <div className="flex flex-wrap items-baseline gap-x-1.5 xl:gap-x-2 gap-y-0.5 shrink-0">
                             {(effectiveCurrentPrice > 0 || endPrice > 0) && (
                                 <span className="font-black tabular-nums text-foreground tracking-tight leading-none text-base sm:text-lg xl:text-xl">
                                     {formatCurrency(effectiveCurrentPrice > 0 ? effectiveCurrentPrice : endPrice, displayCurrency, false)}
@@ -3162,11 +3382,19 @@ export function PriceHistoryChart({
                                     </span>
                                 )}
                             </div>
+                            </div>
+                            {/* Desktop 1440px (xl bis < 2xl): EU Tradegate rechts auf Zeile 1, damit Zeile 2 mit Bestand + H/T/CHF + Schlusskurs nie umbricht */}
+                            {rightMetaSlot && (
+                                <div className="hidden xl:flex 2xl:hidden items-center justify-end ml-auto shrink-0 max-w-full">
+                                    {rightMetaSlot}
+                                </div>
+                            )}
                         </div>
 
-                        {/* Hoch / Tief (H: und T:), CHF-Umschalter & US Vor-/Nachbörse immer fest dahinter */}
+                        {/* Hoch / Tief (H: und T:), CHF-Umschalter & Schlusskurs (ab xl hinter Bestand auf Zeile 2) */}
                         <div className={cn(
-                            "flex flex-wrap items-center gap-x-1.5 lg:gap-x-1.5 xl:gap-x-2 gap-y-1 min-h-[28px] lg:border-l lg:border-border/60 lg:pl-2 xl:pl-3 min-w-0 max-w-full font-bold text-foreground transition-opacity duration-150 select-none text-xs lg:text-[13px] xl:text-sm",
+                            "flex flex-wrap items-center gap-x-1.5 lg:gap-x-1.5 xl:gap-x-2 gap-y-1 min-h-[28px] lg:border-l lg:border-border/60 lg:pl-2 xl:pl-3 min-w-0 max-w-full font-bold text-foreground transition-opacity duration-150 select-none text-xs lg:text-[13px] xl:text-sm xl:order-2",
+                            (!positionMetricsElement || isMeasureMode) && "xl:border-l-0 xl:pl-0",
                             hoveredData && "opacity-0 sm:opacity-100"
                         )}>
                             {headerActions && (
@@ -3312,22 +3540,76 @@ export function PriceHistoryChart({
                                     </span>
                                 </button>
                             )}
-                            {/* US Vor- / Nachbörse immer direkt hinter Hoch, Tief & CHF */}
-                            {extendedHoursBadgeElement}
+                            {!isMeasureMode && (
+                                <div className="lg:hidden xl:inline-flex items-center ml-auto xl:ml-0 shrink-0">
+                                    <DelayedDataBadge
+                                        quoteDate={quoteDate}
+                                        lastDataDate={data && data.length > 0 ? new Date(data[data.length - 1].date) : null}
+                                        isMarketOpen={isMarketOpen}
+                                    />
+                                </div>
+                            )}
                         </div>
 
-                        {/* Bestand & Gewinn/Verlust Seit Kauf: feste eigene Zeile unterhalb 2xl (kein Verschieben bei Vor-/Nachbörse!) */}
-                        {!isMeasureMode && positionMetricsElement && (
-                            <div className="flex flex-wrap items-center gap-x-2 min-w-0 w-full 2xl:w-auto">
-                                <span className="hidden 2xl:inline-block h-4 w-px bg-border shrink-0" />
-                                {positionMetricsElement}
+                        {/* Zeile 1 rechts auf iPad Quer (lg bis < xl): Schlusskurs direkt über EU Tradegate */}
+                        {!isMeasureMode && (
+                            <div className="hidden lg:inline-flex xl:hidden items-center ml-auto shrink-0">
+                                <DelayedDataBadge
+                                    quoteDate={quoteDate}
+                                    lastDataDate={data && data.length > 0 ? new Date(data[data.length - 1].date) : null}
+                                    isMarketOpen={isMarketOpen}
+                                />
                             </div>
                         )}
 
-                        {/* Spalte 3 (Rechts in Normalansicht): Tradegate */}
+                        {/* Zeile 2 (Bestand links; ab xl via xl:contents direkt vor H/T/CHF + Schlusskurs, rechts EU Tradegate) */}
+                        {((!isMeasureMode && positionMetricsElement) || extendedHoursBadgeElement || rightMetaSlot) && (
+                            <div className={cn(
+                                "flex flex-wrap items-center justify-between gap-x-2 gap-y-1 min-h-[26px] w-full xl:contents",
+                                (isMeasureMode || !positionMetricsElement) && "hidden sm:flex xl:contents"
+                            )}>
+                                {!isMeasureMode && positionMetricsElement && (
+                                    <div className="flex flex-wrap items-center gap-x-2 min-w-0 xl:order-1">
+                                        {positionMetricsElement}
+                                    </div>
+                                )}
+                                {/* iPhone Quer (<= 520px): US Vorbörse rechts */}
+                                {extendedHoursBadgeElement && (
+                                    <div className="hidden [@media(max-height:520px)]:flex items-center justify-end ml-auto max-w-full">
+                                        {extendedHoursBadgeElement}
+                                    </div>
+                                )}
+                                {/* iPad Quer (lg) & Desktop 1920 (2xl): EU Tradegate rechts auf Zeile 2 */}
+                                {rightMetaSlot && (
+                                    <div className="hidden lg:flex xl:hidden 2xl:flex items-center justify-end ml-auto max-w-full 2xl:order-3">
+                                        {rightMetaSlot}
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {/* iPad Hoch (640–1023px & height >= 521px): EU Tradegate links & US Vorbörse rechts gemeinsam auf einer Zeile (bricht bei sehr schmalen Fenstern sauber um statt abzuschneiden) */}
+                        {(rightMetaSlot || extendedHoursBadgeElement) && (
+                            <div className="hidden sm:flex lg:hidden [@media(max-height:520px)]:hidden flex-wrap items-center justify-between gap-x-2 gap-y-1 w-full max-w-full">
+                                {rightMetaSlot && (
+                                    <div className="inline-flex items-center max-w-full">
+                                        {rightMetaSlot}
+                                    </div>
+                                )}
+                                {extendedHoursBadgeElement && (
+                                    <div className="inline-flex items-center ml-auto max-w-full">
+                                        {extendedHoursBadgeElement}
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {/* iPhone Querformat: EU Tradegate direkt unter US Vorbörse */}
                         {rightMetaSlot && (
-                            <div className="flex flex-wrap items-center justify-end gap-1.5 lg:ml-auto">
-                                {rightMetaSlot}
+                            <div className="hidden sm:flex [@media(min-height:521px)]:hidden items-center justify-end gap-1.5 ml-auto w-full max-w-full">
+                                <div ref={iphoneLandscapeEuRef} className="inline-flex items-center">
+                                    {rightMetaSlot}
+                                </div>
                             </div>
                         )}
 
@@ -3450,95 +3732,108 @@ export function PriceHistoryChart({
                 )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5 mb-1 min-h-[30px]">
+            <div className="flex flex-wrap items-center gap-1.5 mb-0 min-h-[30px]">
                 {(() => {
                     const toolbarToggleClass = "h-7 inline-flex items-center justify-center py-0 rounded-lg border text-xs font-bold leading-none transition-all shadow-sm whitespace-nowrap cursor-pointer gap-1 px-1.5 2xl:px-2.5";
-                    const infoHelpBtnClass = "h-7 w-6 2xl:w-7";
-                    return (
-                        <div className="flex flex-wrap items-center w-full gap-1.5 gap-y-1.5">
-                            {/* Group 1: Zeitraum-Leiste links + Saisonalität & Vor-/Nachbörse rechts auf derselben Zeile */}
-                            <div className="flex flex-wrap items-center gap-1.5 w-full">
-                            <div className="flex w-full sm:w-auto bg-muted/50 p-0.5 rounded-lg items-center gap-0.5 overflow-x-auto scroller-none shrink-0">
-                                {(['1D', '1W', '1M', '3M', '6M', '1Y', '3Y', '5Y', '10Y', 'BUY'] as TimeRange[]).map((range) => {
-                                    const isBuyDisabled = range === 'BUY' && !(positionShares && positionShares > 0);
+                    const infoHelpBtnClass = "h-7 w-6 sm:w-7";
+                    const renderActionButtons = (variant: 'primary' | 'ipadLandscape') => {
+                        if (!onOpenPriceAlerts && !onOpenOrderBook && !onOpenBuyOrder) return null;
+                        const isPrimary = variant === 'primary';
+                        return (
+                            <>
+                                {onOpenPriceAlerts && (() => {
+                                    const triggeredAlert = effectivePriceAlerts.find(a => a.triggered);
+                                    const alertCount = effectivePriceAlerts.length;
                                     return (
                                         <button
-                                            key={range}
                                             type="button"
-                                            disabled={isBuyDisabled}
-                                            onClick={() => {
-                                                if (!isBuyDisabled) handleRangeChange(range);
-                                            }}
-                                            title={isBuyDisabled ? 'Nur für Titel im eigenen Bestand verfügbar' : undefined}
+                                            onClick={onOpenPriceAlerts}
                                             className={cn(
-                                                "h-7 flex-1 sm:flex-initial inline-flex items-center justify-center py-0 text-xs font-medium leading-none rounded-md border transition-all whitespace-nowrap px-1 sm:px-2.5 2xl:px-3",
-                                                isBuyDisabled
-                                                    ? "border-transparent text-muted-foreground/35 opacity-45 cursor-not-allowed select-none"
-                                                    : selectedRange === range
-                                                        ? "bg-background border-slate-300/80 dark:border-slate-500/50 shadow-sm text-foreground cursor-pointer"
-                                                        : "border-transparent text-muted-foreground hover:text-foreground hover:bg-background/70 cursor-pointer"
+                                                toolbarToggleClass,
+                                                isPrimary
+                                                    ? "flex-1 lg:flex-initial [@media(max-height:520px)]:flex-initial text-xs [@media(max-height:520px)]:col-start-1 [@media(max-height:520px)]:row-start-2 [@media(max-height:520px)]:justify-self-center [@media(max-height:520px)]:ml-8"
+                                                    : "text-xs",
+                                                triggeredAlert
+                                                    ? (triggeredAlert.direction === 'above'
+                                                        ? "bg-emerald-500 hover:bg-emerald-400 text-white border-emerald-500"
+                                                        : "bg-rose-500 hover:bg-rose-400 text-white border-rose-500")
+                                                    : alertCount > 0
+                                                        ? "bg-sky-500/15 hover:bg-sky-500/25 text-sky-600 dark:text-sky-400 border-sky-500/45"
+                                                        : "bg-sky-50 dark:bg-sky-900/15 hover:bg-sky-100 dark:hover:bg-sky-900/30 text-sky-700 dark:text-sky-400 border-sky-300 dark:border-sky-500/40"
                                             )}
+                                            title="Kursalarm setzen oder bearbeiten"
                                         >
-                                            {range === 'BUY' ? <><span className="lg:hidden">SK</span><span className="hidden lg:inline">Seit Kauf</span></> : formatRangeLabel(range)}
+                                            {triggeredAlert ? <BellRing className="size-3.5 shrink-0 animate-bounce" /> : <Bell className="size-3.5 shrink-0" />}
+                                            <span className="text-xs font-bold leading-none">Alarm</span>
+                                            {alertCount > 0 && (
+                                                <span className={cn(
+                                                    "px-1.5 py-0.5 rounded-full text-xs font-bold leading-none tabular-nums",
+                                                    triggeredAlert ? "bg-white/20 text-white" : "bg-sky-500/20 text-sky-600 dark:text-sky-300"
+                                                )}>
+                                                    {alertCount}
+                                                </span>
+                                            )}
                                         </button>
                                     );
-                                })}
-                            </div>
-                            {/* Messfeld im Vollbild direkt rechts neben der Zeitraum-Leiste */}
-                            {isFullscreen && measureBannerElement}
-                            {/* Saisonalität, Vor-/Nachbörse & Info-Icon rechts auf der 1D-Zeile (Normal & Vollbild einheitlich) */}
-                            {(onOpenSeasonality || (selectedRange === '1D' && onTogglePrePost) || chartInfoSlot) && (
-                                <div className="flex items-center gap-1 2xl:gap-1.5 sm:ml-auto shrink-0">
-                                    {onOpenSeasonality && (
-                                        <button
-                                            type="button"
-                                            onClick={onOpenSeasonality}
-                                            className={cn(
-                                                toolbarToggleClass,
-                                                "text-xs bg-violet-50 dark:bg-violet-500/15 hover:bg-violet-100 dark:hover:bg-violet-500/25 text-violet-700 dark:text-violet-400 border-violet-300 dark:border-violet-500/45"
-                                            )}
-                                            title="Saisonalitätsanalyse öffnen"
-                                        >
-                                            <BarChart2 className="size-3.5 shrink-0" />
-                                            <span className="text-xs font-bold leading-normal">Saisonalität</span>
-                                        </button>
-                                    )}
-                                    {selectedRange === '1D' && onTogglePrePost && (
-                                        <button
-                                            type="button"
-                                            onClick={onTogglePrePost}
-                                            className={cn(
-                                                toolbarToggleClass,
-                                                showPrePost
-                                                    ? "bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border-indigo-400 dark:border-indigo-400/60 hover:bg-indigo-100 dark:hover:bg-indigo-500/25"
-                                                    : "bg-transparent text-muted-foreground border-slate-300/80 dark:border-slate-600/60 hover:bg-indigo-500/10 hover:text-indigo-600 dark:hover:text-indigo-300 hover:border-indigo-500/40"
-                                            )}
-                                            title="Vor- und nachbörsliche Kurse im 1D-Chart ein- / ausblenden"
-                                        >
-                                            <span className="text-xs font-bold leading-none">
-                                                <span className="hidden sm:inline">Vor- / Nachbörse</span>
-                                                <span className="sm:hidden">Vor / Nach</span>
+                                })()}
+                                {onOpenOrderBook && (
+                                    <button
+                                        type="button"
+                                        onClick={onOpenOrderBook}
+                                        className={cn(
+                                            toolbarToggleClass,
+                                            isPrimary
+                                                ? "flex-1 lg:flex-initial [@media(max-height:520px)]:flex-initial text-xs [@media(max-height:520px)]:col-start-2 [@media(max-height:520px)]:row-start-2 [@media(max-height:520px)]:justify-self-center bg-amber-50 dark:bg-amber-500/15 hover:bg-amber-100 dark:hover:bg-amber-500/25 text-amber-700 dark:text-amber-400 border-amber-300 dark:border-amber-500/45"
+                                                : "text-xs bg-amber-50 dark:bg-amber-500/15 hover:bg-amber-100 dark:hover:bg-amber-500/25 text-amber-700 dark:text-amber-400 border-amber-300 dark:border-amber-500/45"
+                                        )}
+                                        title="Auftragsbuch öffnen"
+                                    >
+                                        <ClipboardList className="size-3.5 shrink-0" />
+                                        <span className="text-xs font-bold leading-normal">Auftragsbuch</span>
+                                        {typeof openOrderCount === 'number' && openOrderCount > 0 && (
+                                            <span className="px-1.5 py-0.5 rounded-full text-xs font-bold leading-none tabular-nums bg-amber-500/20 text-amber-700 dark:text-amber-300">
+                                                {openOrderCount}
                                             </span>
-                                        </button>
-                                    )}
-                                    {chartInfoSlot && (
-                                        <div className="inline-flex items-center ml-0.5 shrink-0">
-                                            {chartInfoSlot}
-                                        </div>
-                                    )}
-                                </div>
-                            )}
-                            </div>
-
-                            {/* Group 2: Analysis Tools, Valuation Mode, Märkte & Vor-/Nachbörse */}
-                            <div className="flex flex-wrap items-center min-w-0 max-w-full gap-1 2xl:gap-1.5">
-                                <div className="inline-flex items-center gap-1 shrink-0">
+                                        )}
+                                    </button>
+                                )}
+                                {onOpenBuyOrder && (
+                                    <button
+                                        type="button"
+                                        onClick={onOpenBuyOrder}
+                                        className={cn(
+                                            toolbarToggleClass,
+                                            isPrimary
+                                                ? "flex-1 lg:flex-initial [@media(max-height:520px)]:flex-initial text-xs [@media(max-height:520px)]:col-start-3 [@media(max-height:520px)]:row-start-2 [@media(max-height:520px)]:justify-self-center bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-400 border-emerald-300 dark:border-emerald-500/45"
+                                                : "text-xs bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-400 border-emerald-300 dark:border-emerald-500/45"
+                                        )}
+                                        title="Kauf-Auftrag öffnen"
+                                    >
+                                        <Calculator className="size-3.5 shrink-0" />
+                                        <span className="text-xs font-bold leading-normal">Kauf-Auftrag</span>
+                                    </button>
+                                )}
+                            </>
+                        );
+                    };
+                    return (
+                        <div className="flex flex-wrap items-center w-full gap-1.5 gap-y-1.5">
+                            {/* Group 2 (jetzt oberhalb der Zeitraum-Leiste): Analysis Tools, Valuation Mode & Desktop Hover-/Kurs-Anzeige rechts */}
+                            <div
+                                style={{
+                                    ['--eu-col-w' as string]: `${iphoneEuWidth}px`,
+                                    ['--range-bar-w' as string]: `${rangeBarWidth}px`,
+                                }}
+                                className="relative flex flex-wrap items-center w-full min-w-0 max-w-full gap-1 2xl:gap-1.5 [@media(max-height:520px)]:grid [@media(max-height:520px)]:grid-cols-[auto_1fr_1fr_var(--eu-col-w,388px)] [@media(max-height:520px)]:gap-y-1.5 [@media(max-height:520px)]:gap-x-2 [@media(max-height:520px)]:items-center"
+                            >
+                                <div className="inline-flex items-center gap-1 shrink-0 [@media(max-height:520px)]:col-start-1 [@media(max-height:520px)]:row-start-1 [@media(max-height:520px)]:justify-self-start">
                                     <button
                                         ref={compareBtnRef}
                                         type="button"
                                         onClick={() => setShowComparePicker(prev => !prev)}
                                         className={cn(
                                             toolbarToggleClass,
+                                            "[@media(max-height:520px)]:px-2",
                                             compareTarget
                                                 ? "bg-sky-600 hover:bg-sky-500 text-white border-sky-700 ring-1 ring-sky-400/50"
                                                 : "bg-sky-50 dark:bg-sky-900/15 text-sky-600 dark:text-sky-400 border-sky-200 dark:border-sky-500/40 hover:bg-sky-100 dark:hover:bg-sky-900/25"
@@ -3568,8 +3863,7 @@ export function PriceHistoryChart({
                                         title="Prozent-Vergleich · Schritt-für-Schritt-Anleitung für Schweizer Anleger"
                                         header={renderCompareQuickFormula}
                                         items={COMPARE_SWISS_GUIDE_ITEMS}
-                                        buttonClassName={cn(infoHelpBtnClass, "inline-flex items-center justify-center rounded-lg border border-sky-300 dark:border-sky-500/40 bg-sky-50 dark:bg-sky-900/15 text-sky-600 dark:text-sky-400 hover:bg-sky-100 dark:hover:bg-sky-900/30 transition-all shadow-2xs cursor-pointer shrink-0")}
-                                        trigger={<HelpCircle className="size-3.5 shrink-0" />}
+                                        buttonClassName={cn(infoHelpBtnClass, "order-first inline-flex items-center justify-center rounded-lg border border-sky-300 dark:border-sky-500/40 bg-sky-50 dark:bg-sky-900/15 text-sky-600 dark:text-sky-400 hover:bg-sky-100 dark:hover:bg-sky-900/30 transition-all shadow-2xs cursor-pointer shrink-0")}
                                     />
                                 </div>
                                 <button
@@ -3586,6 +3880,7 @@ export function PriceHistoryChart({
                                     }}
                                     className={cn(
                                         toolbarToggleClass,
+                                        "[@media(max-height:520px)]:px-2 [@media(max-height:520px)]:col-start-2 [@media(max-height:520px)]:row-start-1 [@media(max-height:520px)]:justify-self-center",
                                         isMeasureMode
                                             ? "bg-blue-600 hover:bg-blue-500 text-white border-blue-700 ring-1 ring-blue-400/50"
                                             : "bg-blue-50 dark:bg-blue-900/10 text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-500/40 hover:bg-blue-100 dark:hover:bg-blue-900/25"
@@ -3595,6 +3890,21 @@ export function PriceHistoryChart({
                                     <Ruler className="size-3.5 shrink-0" />
                                     <span className="text-xs font-bold leading-none hidden sm:inline">Messen</span>
                                 </button>
+                                {onOpenSeasonality && (
+                                    <button
+                                        type="button"
+                                        onClick={onOpenSeasonality}
+                                        className={cn(
+                                            toolbarToggleClass,
+                                            "[@media(max-height:520px)]:px-2 [@media(max-height:520px)]:col-start-3 [@media(max-height:520px)]:row-start-1 [@media(max-height:520px)]:justify-self-center bg-violet-50 dark:bg-violet-500/15 hover:bg-violet-100 dark:hover:bg-violet-500/25 text-violet-700 dark:text-violet-400 border-violet-300 dark:border-violet-500/45"
+                                        )}
+                                        title="Saisonalitätsanalyse öffnen"
+                                    >
+                                        <BarChart2 className="size-3.5 shrink-0" />
+                                        <span className="text-xs font-bold leading-none hidden sm:inline">Saisonalität</span>
+                                    </button>
+                                )}
+                                <div className="contents [@media(max-height:520px)]:col-start-4 [@media(max-height:520px)]:row-start-1 [@media(max-height:520px)]:flex [@media(max-height:520px)]:items-center [@media(max-height:520px)]:justify-between [@media(max-height:520px)]:w-full">
                                 <div className="inline-flex items-center gap-1 shrink-0">
                                     <button
                                         type="button"
@@ -3614,6 +3924,7 @@ export function PriceHistoryChart({
                                         }}
                                         className={cn(
                                             toolbarToggleClass,
+                                            "[@media(max-height:520px)]:px-2",
                                             showFibonacci
                                                 ? "bg-purple-600 hover:bg-purple-500 text-white border-purple-700 ring-1 ring-purple-400/50"
                                                 : "bg-purple-50 dark:bg-purple-900/10 text-purple-600 dark:text-purple-400 border-purple-200 dark:border-purple-500/40 hover:bg-purple-100 dark:hover:bg-purple-900/25"
@@ -3626,8 +3937,7 @@ export function PriceHistoryChart({
                                     <InfoHelp
                                         title="Fibonacci-Anwendung & Goldener Schnitt"
                                         items={FIBONACCI_INFO_ITEMS}
-                                        buttonClassName={cn(infoHelpBtnClass, "inline-flex items-center justify-center rounded-lg border border-purple-300 dark:border-purple-500/40 bg-purple-50 dark:bg-purple-900/10 text-purple-600 dark:text-purple-400 hover:bg-purple-100 dark:hover:bg-purple-900/25 transition-all shadow-2xs cursor-pointer shrink-0")}
-                                        trigger={<HelpCircle className="size-3.5 shrink-0" />}
+                                        buttonClassName={cn(infoHelpBtnClass, "order-first inline-flex items-center justify-center rounded-lg border border-purple-300 dark:border-purple-500/40 bg-purple-50 dark:bg-purple-900/10 text-purple-600 dark:text-purple-400 hover:bg-purple-100 dark:hover:bg-purple-900/25 transition-all shadow-2xs cursor-pointer shrink-0")}
                                         footer={
                                             <div className="p-3 rounded-lg bg-purple-500/10 border border-purple-500/20 text-xs">
                                                 <p className="font-bold text-purple-700 dark:text-purple-300 mb-0.5">
@@ -3646,6 +3956,7 @@ export function PriceHistoryChart({
                                         onClick={onToggleValuationMode}
                                         className={cn(
                                             toolbarToggleClass,
+                                            "[@media(max-height:520px)]:px-2",
                                             valuationMode === 'conservative'
                                                 ? "bg-blue-50 dark:bg-blue-900/15 text-blue-600 dark:text-blue-400 border-blue-300 dark:border-blue-500/40 hover:bg-blue-100 dark:hover:bg-blue-900/30"
                                                 : valuationMode === 'quality'
@@ -3682,7 +3993,7 @@ export function PriceHistoryChart({
                                         </span>
                                     </button>
                                 )}
-                                <div className="inline-flex items-center gap-1 shrink-0">
+                                <div className="inline-flex flex-row-reverse items-center gap-1 ml-auto sm:ml-0 shrink-0">
                                     {(() => {
                                         const isDivBtnDisabled = isNonDividendInstrument || isBelowMinDivYield || divFvUnavailable;
                                         return (
@@ -3711,6 +4022,7 @@ export function PriceHistoryChart({
                                                 }}
                                                 className={cn(
                                                     toolbarToggleClass,
+                                                    "[@media(max-height:520px)]:px-2",
                                                     isDivBtnDisabled
                                                         ? "bg-muted/30 text-muted-foreground/50 border-slate-300/60 dark:border-slate-700/60 opacity-50 cursor-not-allowed shadow-none"
                                                         : showDivFairValue
@@ -3755,74 +4067,216 @@ export function PriceHistoryChart({
                                         })}
                                         items={DIVIDEND_FAIR_VALUE_RICH_GUIDE_ITEMS}
                                         buttonClassName={cn(infoHelpBtnClass, "inline-flex items-center justify-center rounded-lg border border-violet-300 dark:border-violet-500/40 bg-violet-50 dark:bg-violet-900/15 text-violet-600 dark:text-violet-400 hover:bg-violet-100 dark:hover:bg-violet-900/30 transition-all shadow-2xs cursor-pointer shrink-0")}
-                                        trigger={<HelpCircle className="size-3.5 shrink-0" />}
                                     />
                                 </div>
-                                {onOpenPriceAlerts && (() => {
-                                    const triggeredAlert = effectivePriceAlerts.find(a => a.triggered);
-                                    const alertCount = effectivePriceAlerts.length;
-                                    return (
-                                        <button
-                                            type="button"
-                                            onClick={onOpenPriceAlerts}
-                                            className={cn(
-                                                toolbarToggleClass,
-                                                "text-xs",
-                                                triggeredAlert
-                                                    ? (triggeredAlert.direction === 'above'
-                                                        ? "bg-emerald-500 hover:bg-emerald-400 text-white border-emerald-500"
-                                                        : "bg-rose-500 hover:bg-rose-400 text-white border-rose-500")
-                                                    : alertCount > 0
-                                                        ? "bg-sky-500/15 hover:bg-sky-500/25 text-sky-600 dark:text-sky-400 border-sky-500/45"
-                                                        : "bg-sky-50 dark:bg-sky-900/15 hover:bg-sky-100 dark:hover:bg-sky-900/30 text-sky-700 dark:text-sky-400 border-sky-300 dark:border-sky-500/40"
-                                            )}
-                                            title="Kursalarm setzen oder bearbeiten"
-                                        >
-                                            {triggeredAlert ? <BellRing className="size-3.5 shrink-0 animate-bounce" /> : <Bell className="size-3.5 shrink-0" />}
-                                            <span className="text-xs font-bold leading-none">Alarm</span>
-                                            {alertCount > 0 && (
-                                                <span className={cn(
-                                                    "px-1.5 py-0.5 rounded-full text-xs font-bold leading-none tabular-nums",
-                                                    triggeredAlert ? "bg-white/20 text-white" : "bg-sky-500/20 text-sky-600 dark:text-sky-300"
-                                                )}>
-                                                    {alertCount}
-                                                </span>
-                                            )}
-                                        </button>
-                                    );
-                                })()}
-                                {onOpenOrderBook && (
-                                    <button
-                                        type="button"
-                                        onClick={onOpenOrderBook}
-                                        className={cn(
-                                            toolbarToggleClass,
-                                            "text-xs bg-amber-50 dark:bg-amber-500/15 hover:bg-amber-100 dark:hover:bg-amber-500/25 text-amber-700 dark:text-amber-400 border-amber-300 dark:border-amber-500/45"
-                                        )}
-                                        title="Auftragsbuch öffnen"
-                                    >
-                                        <ClipboardList className="size-3.5 shrink-0" />
-                                        <span className="text-xs font-bold leading-normal">Auftragsbuch</span>
-                                        {typeof openOrderCount === 'number' && openOrderCount > 0 && (
-                                            <span className="px-1.5 py-0.5 rounded-full text-xs font-bold leading-none tabular-nums bg-amber-500/20 text-amber-700 dark:text-amber-300">
-                                                {openOrderCount}
-                                            </span>
-                                        )}
-                                    </button>
+                                </div>
+                                {/* Alarm / Auftragsbuch / Kauf-Auftrag: iPhone Hoch volle Breite, iPhone Quer 4-Spalten-Grid, iPad Hoch & schmale Fenster eigene Zeile exakt auf Breite von 1D–SK, iPad Quer & 1440px (lg–xl) auf Zeile 4 neben 1D–Seit Kauf, 2xl inline (Normal & Vollbild einheitlich) */}
+                                {(onOpenPriceAlerts || onOpenOrderBook || onOpenBuyOrder) && (
+                                    <div className="w-full lg:contents [@media(max-height:520px)]:contents">
+                                        <div className="flex lg:hidden 2xl:contents [@media(max-height:520px)]:contents items-center gap-1.5 w-full sm:w-[var(--range-bar-w,384px)]">
+                                            {renderActionButtons('primary')}
+                                        </div>
+                                    </div>
                                 )}
-                                {onOpenBuyOrder && (
-                                    <button
-                                        type="button"
-                                        onClick={onOpenBuyOrder}
-                                        className={cn(
-                                            toolbarToggleClass,
-                                            "text-xs bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-400 border-emerald-300 dark:border-emerald-500/45"
+                                {/* iPad Quer & Desktop (>= lg, Normal & Vollbild): US Vorbörse rechts auf der Analyse-Zeile direkt unter EU Tradegate */}
+                                {extendedHoursBadgeElement && (
+                                    <div className="hidden lg:flex items-center justify-end ml-auto shrink-0 max-w-full">
+                                        {extendedHoursBadgeElement}
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* Group 1 (direkt über dem Chart): Zeitraum-Leiste 1D–Seit Kauf links + (lg–xl Alarm/Auftragsbuch/Kauf-Auftrag) + Desktop Kurs-/Hover-Pille & Vor-/Nachbörse rechts */}
+                            <div className="flex flex-col-reverse sm:flex-row sm:flex-wrap items-center gap-1.5 w-full">
+                                <div ref={rangeBarRef} className="flex w-full sm:w-auto bg-muted/50 p-0.5 rounded-lg items-center gap-0.5 overflow-x-auto scroller-none shrink-0">
+                                    {(['1D', '1W', '1M', '3M', '6M', '1Y', '3Y', '5Y', '10Y', 'BUY'] as TimeRange[]).map((range) => {
+                                        const isBuyDisabled = range === 'BUY' && !(positionShares && positionShares > 0);
+                                        return (
+                                            <button
+                                                key={range}
+                                                type="button"
+                                                disabled={isBuyDisabled}
+                                                onClick={() => {
+                                                    if (!isBuyDisabled) handleRangeChange(range);
+                                                }}
+                                                title={isBuyDisabled ? 'Nur für Titel im eigenen Bestand verfügbar' : undefined}
+                                                className={cn(
+                                                    "h-7 flex-1 sm:flex-initial inline-flex items-center justify-center py-0 text-xs font-medium leading-none rounded-md border transition-all whitespace-nowrap px-1 sm:px-2.5 2xl:px-3",
+                                                    isBuyDisabled
+                                                        ? "border-transparent text-muted-foreground/35 opacity-45 cursor-not-allowed select-none"
+                                                        : selectedRange === range
+                                                            ? "bg-background border-slate-300/80 dark:border-slate-500/50 shadow-sm text-foreground cursor-pointer"
+                                                            : "border-transparent text-muted-foreground hover:text-foreground hover:bg-background/70 cursor-pointer"
+                                                )}
+                                            >
+                                                {range === 'BUY' ? <><span className="lg:hidden">SK</span><span className="hidden lg:inline">Seit Kauf</span></> : formatRangeLabel(range)}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                                {/* iPad Quer & Desktop 1440 (lg bis < 2xl, Normal & Vollbild): Alarm, Auftragsbuch & Kauf-Auftrag direkt neben 1D–Seit Kauf */}
+                                {(onOpenPriceAlerts || onOpenOrderBook || onOpenBuyOrder) && (
+                                    <div className="hidden lg:inline-flex 2xl:hidden items-center gap-1 shrink-0">
+                                        {renderActionButtons('ipadLandscape')}
+                                    </div>
+                                )}
+                                {/* Messfeld im Vollbild direkt rechts neben der Zeitraum-Leiste */}
+                                {isFullscreen && measureBannerElement}
+                                {/* Info-Icon immer VOR dem Vor-/Nachbörse-Button; auf < sm (Normal & Vollbild einheitlich!) steht EU Tradegate direkt unter US Vorbörse neben (i) Vor / Nach; auf Desktop (2xl) steht Di 29.12.26 · ... davor */}
+                                {(extendedHoursBadgeElement || rightMetaSlot || ((selectedRange === '1D' || selectedRange === '1W') && onTogglePrePost) || chartInfoSlot || displayData.length > 0) && (
+                                    <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center sm:justify-end gap-1 2xl:gap-1.5 w-full sm:w-auto sm:ml-auto shrink-0 max-w-full">
+                                        {extendedHoursBadgeElement && rightMetaSlot && (
+                                            <div className="flex sm:hidden items-center justify-start w-full max-w-full">
+                                                {extendedHoursBadgeElement}
+                                            </div>
                                         )}
-                                        title="Kauf-Auftrag öffnen"
-                                    >
-                                        <Calculator className="size-3.5 shrink-0" />
-                                        <span className="text-xs font-bold leading-normal">Kauf-Auftrag</span>
-                                    </button>
+                                        <div className="flex flex-wrap items-center justify-between sm:justify-end gap-1 2xl:gap-1.5 w-full sm:w-auto shrink-0 max-w-full">
+                                            {rightMetaSlot ? (
+                                                <div className="flex sm:hidden items-center max-w-full">
+                                                    {rightMetaSlot}
+                                                </div>
+                                            ) : extendedHoursBadgeElement ? (
+                                                <div className="flex sm:hidden items-center max-w-full">
+                                                    {extendedHoursBadgeElement}
+                                                </div>
+                                            ) : null}
+                                            {/* Desktop Kurs-/Hover-Anzeige direkt auf der Zeile Vor- / Nachbörse (vor (i) Vor- / Nachbörse) */}
+                                            {(() => {
+                                                const activeInfoPoint: any = hoveredData || (!isCompareActive && displayData.length > 0 ? displayData[displayData.length - 1] : null);
+                                                if (!activeInfoPoint || typeof activeInfoPoint.value !== 'number') return null;
+                                                return (
+                                                    <div className="hidden 2xl:inline-flex items-center gap-2.5 h-7 px-2.5 rounded-lg bg-card/95 dark:bg-slate-900/95 border border-slate-300 dark:border-slate-700/80 shadow-sm text-xs pointer-events-none whitespace-nowrap shrink-0">
+                                                        <span className="font-bold text-foreground tabular-nums">
+                                                            {(() => {
+                                                                const d = new Date(activeInfoPoint.date);
+                                                                const weekday = d.toLocaleDateString('de-DE', { weekday: 'short' }).replace(/\.$/, '');
+                                                                const dateStr = d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' });
+                                                                const timeStr = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+                                                                return ['1D', '1W', '1M'].includes(selectedRange)
+                                                                    ? `${weekday} ${dateStr} · ${timeStr}`
+                                                                    : `${weekday} ${dateStr}`;
+                                                            })()}
+                                                        </span>
+                                                        <span className="h-3.5 w-px bg-border shrink-0" />
+                                                        {isCompareActive && compareTarget ? (
+                                                            <span className="inline-flex items-center gap-2 tabular-nums">
+                                                                {activeInfoPoint.plotValue !== undefined && activeInfoPoint.plotValue !== null && (
+                                                                    <span className={cn("font-bold", activeInfoPoint.plotValue >= 0 ? "text-green-600 dark:text-green-400" : "text-rose-500")}>
+                                                                        {activeInfoPoint.plotValue >= 0 ? '+' : ''}{activeInfoPoint.plotValue.toFixed(2)} % · {formatCurrency(activeInfoPoint.value, displayCurrency, false)}
+                                                                    </span>
+                                                                )}
+                                                                {activeInfoPoint.comparePlotValue !== undefined && activeInfoPoint.comparePlotValue !== null && (
+                                                                    <>
+                                                                        <span className="text-muted-foreground">vs.</span>
+                                                                        <span className="font-bold text-sky-500 dark:text-sky-300">
+                                                                            {activeInfoPoint.comparePlotValue >= 0 ? '+' : ''}{activeInfoPoint.comparePlotValue.toFixed(2)} %
+                                                                        </span>
+                                                                    </>
+                                                                )}
+                                                            </span>
+                                                        ) : (
+                                                            <span className="inline-flex items-center gap-2 tabular-nums">
+                                                                <span className="inline-flex items-center gap-1.5">
+                                                                    <span className={cn(
+                                                                        "size-2 rounded-full shrink-0",
+                                                                        activeInfoPoint.session === 'pre'
+                                                                            ? "bg-amber-500"
+                                                                            : activeInfoPoint.session === 'post'
+                                                                                ? "bg-indigo-400"
+                                                                                : isPositive
+                                                                                    ? "bg-green-500"
+                                                                                    : "bg-red-500"
+                                                                    )} />
+                                                                    <span className="font-bold text-foreground">
+                                                                        {formatCurrency(activeInfoPoint.value, displayCurrency, false)}
+                                                                    </span>
+                                                                    <span className={cn(
+                                                                        "font-bold",
+                                                                        activeInfoPoint.session === 'pre'
+                                                                            ? "text-amber-500"
+                                                                            : activeInfoPoint.session === 'post'
+                                                                                ? "text-indigo-400"
+                                                                                : isPositive
+                                                                                    ? "text-green-500"
+                                                                                    : "text-red-500"
+                                                                    )}>
+                                                                        {activeInfoPoint.session === 'pre'
+                                                                            ? 'Vorbörse'
+                                                                            : activeInfoPoint.session === 'post'
+                                                                                ? 'Nachbörse'
+                                                                                : 'Kurs'}
+                                                                    </span>
+                                                                </span>
+                                                                {!['1D', '1W', '1M'].includes(selectedRange) &&
+                                                                    typeof activeInfoPoint.high === 'number' &&
+                                                                    typeof activeInfoPoint.low === 'number' &&
+                                                                    (Math.abs(activeInfoPoint.high - activeInfoPoint.value) > 0.001 || Math.abs(activeInfoPoint.low - activeInfoPoint.value) > 0.001) && (
+                                                                    <>
+                                                                        <span className="h-3.5 w-px bg-border shrink-0" />
+                                                                        <span className="font-semibold text-foreground">
+                                                                            <span className="text-emerald-500 dark:text-emerald-400">H:</span> {formatCurrency(activeInfoPoint.high, displayCurrency, false)}
+                                                                            {' · '}
+                                                                            <span className="text-rose-500 dark:text-rose-400">T:</span> {formatCurrency(activeInfoPoint.low, displayCurrency, false)}
+                                                                        </span>
+                                                                    </>
+                                                                )}
+                                                                {activeInfoPoint.sma50 && (
+                                                                    <>
+                                                                        <span className="h-3.5 w-px bg-border shrink-0" />
+                                                                        <span className="font-semibold text-emerald-500 dark:text-emerald-400">
+                                                                            GD 50 · {formatCurrency(activeInfoPoint.sma50, displayCurrency, false)}
+                                                                        </span>
+                                                                    </>
+                                                                )}
+                                                                {activeInfoPoint.sma200 && (
+                                                                    <>
+                                                                        <span className="h-3.5 w-px bg-border shrink-0" />
+                                                                        <span className="font-semibold text-amber-500 dark:text-amber-400">
+                                                                            GD 200 · {formatCurrency(activeInfoPoint.sma200, displayCurrency, false)}
+                                                                        </span>
+                                                                    </>
+                                                                )}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                );
+                                            })()}
+                                            <div className="inline-flex items-center gap-1 2xl:gap-1.5 ml-auto sm:ml-0 shrink-0">
+                                                {chartInfoSlot && (
+                                                    <div className="inline-flex items-center shrink-0">
+                                                        {chartInfoSlot}
+                                                    </div>
+                                                )}
+                                                {(selectedRange === '1D' || selectedRange === '1W') && onTogglePrePost && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={onTogglePrePost}
+                                                        aria-pressed={showPrePost}
+                                                        className={cn(
+                                                            toolbarToggleClass,
+                                                            showPrePost
+                                                                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/60 hover:bg-emerald-500/25"
+                                                                : "bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/45 hover:bg-rose-500/20"
+                                                        )}
+                                                        title={showPrePost
+                                                            ? "Vor- und nachbörsliche Kurse aktiv · Klick zum Ausblenden"
+                                                            : "Vor- und nachbörsliche Kurse aus · Klick zum Einblenden"}
+                                                    >
+                                                        <span className={cn(
+                                                            "size-2 rounded-full shrink-0 transition-colors",
+                                                            showPrePost
+                                                                ? "bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.75)]"
+                                                                : "bg-rose-500/90"
+                                                        )} />
+                                                        <span className="text-xs font-bold leading-none">
+                                                            <span className="hidden sm:inline">Vor- / Nachbörse</span>
+                                                            <span className="sm:hidden">Vor / Nach</span>
+                                                        </span>
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </div>
+                                    </div>
                                 )}
                             </div>
                         </div>
@@ -4381,13 +4835,15 @@ export function PriceHistoryChart({
                     isFullscreen
                         ? "flex-1 w-full min-h-0 min-w-0"
                         : ((isCompareActive && compareTarget) || isDivFairValueActive || (showDivFairValue && divFvLoading) || divFvError)
-                            ? "h-[310px] sm:h-[460px] md:h-[520px] lg:h-[clamp(290px,calc(100dvh_-_328px),720px)] xl:h-[clamp(305px,calc(100dvh_-_300px),850px)] 2xl:h-[clamp(305px,calc(100dvh_-_272px),850px)] [@media(max-height:520px)]:h-[185px] min-h-[175px]"
-                            : "h-[350px] sm:h-[520px] md:h-[580px] lg:h-[clamp(300px,calc(100dvh_-_276px),760px)] xl:h-[clamp(340px,calc(100dvh_-_248px),880px)] 2xl:h-[clamp(360px,calc(100dvh_-_224px),900px)] [@media(max-height:520px)]:h-[205px] min-h-[185px]"
+                            ? "h-[310px] sm:h-[460px] md:h-[520px] lg:h-[clamp(290px,calc(100dvh_-_334px),720px)] xl:h-[clamp(305px,calc(100dvh_-_308px),850px)] 2xl:h-[clamp(305px,calc(100dvh_-_284px),850px)] [@media(max-height:520px)]:h-[185px] min-h-[175px]"
+                            : positionMetricsElement
+                                ? "h-[350px] sm:h-[520px] md:h-[580px] lg:h-[clamp(290px,calc(100dvh_-_306px),740px)] xl:h-[clamp(320px,calc(100dvh_-_280px),850px)] 2xl:h-[clamp(340px,calc(100dvh_-_264px),870px)] [@media(max-height:520px)]:h-[205px] min-h-[185px]"
+                                : "h-[350px] sm:h-[520px] md:h-[580px] lg:h-[clamp(300px,calc(100dvh_-_282px),760px)] xl:h-[clamp(340px,calc(100dvh_-_256px),880px)] 2xl:h-[clamp(360px,calc(100dvh_-_234px),900px)] [@media(max-height:520px)]:h-[205px] min-h-[185px]"
                 )}
             >
-                {/* Desktop Dynamic Hover Overlay (Fixed position inside chart - zero layout shift / zero flicker) */}
+                {/* Tablet & 1440px Dynamic Hover Overlay (< 2xl fallback, top-right inside chart) */}
                 {hoveredData && (
-                    <div className="hidden sm:flex items-center gap-3.5 text-sm z-20 pointer-events-none absolute bottom-7 left-2 bg-background/50 dark:bg-slate-950/50 backdrop-blur-[1px] border border-border/50 rounded-lg px-3 py-1.5 shadow-sm">
+                    <div className="hidden sm:flex 2xl:hidden items-center gap-3.5 text-sm z-20 pointer-events-none absolute top-1 right-14 bg-background/85 dark:bg-slate-950/85 backdrop-blur-xs border border-border/60 rounded-lg px-3 py-1 shadow-sm">
                         <div className="flex flex-col items-start leading-tight">
                             <span className="font-bold text-sm text-foreground whitespace-nowrap">
                                 {(() => {
@@ -4619,22 +5075,18 @@ export function PriceHistoryChart({
                         <AreaChart
                             data={chartDisplayData}
                             margin={{
-                                top: (selectedRange === '1D' && showPrePost && hasPrePostData)
-                                    || (isCompareActive && Boolean(compareOverlay.summary?.primaryCloseDate || compareOverlay.summary?.comparePostStartDate))
-                                    ? 22
-                                    : 12,
+                                top: 6,
                                 right: 0,
                                 left: 0,
                                 bottom: 4
                             }}
                             onMouseMove={(data: any) => {
-                                if (data?.activePayload?.[0]?.payload) {
-                                    setHoveredData(data.activePayload[0].payload);
-                                } else if (data?.activeLabel) {
-                                    // Fallback if activePayload is missing but we have a label (date)
-                                    // This can happen when moving fast
-                                    const point = chartDisplayData.find(d => d.date === data.activeLabel);
-                                    if (point) setHoveredData(point);
+                                const pt = data?.activePayload?.[0]?.payload
+                                    || (data?.activeLabel ? chartDisplayData.find((d: any) => d.date === data.activeLabel) : null);
+                                if (pt && typeof pt.value === 'number' && Number.isFinite(pt.value)) {
+                                    setHoveredData(pt);
+                                } else {
+                                    setHoveredData(null);
                                 }
                             }}
                             onMouseLeave={() => setHoveredData(null)}
@@ -4647,7 +5099,10 @@ export function PriceHistoryChart({
                                 let point = data?.activePayload?.[0]?.payload;
                                 if (!point && data?.activeLabel) {
                                     point = displayData.find(d => d.date === data.activeLabel)
-                                        || chartDisplayData.find(d => d.date === data.activeLabel);
+                                        || chartDisplayData.find((d: any) => d.date === data.activeLabel);
+                                }
+                                if (point && (typeof point.value !== 'number' || !Number.isFinite(point.value))) {
+                                    return;
                                 }
                                 if (!point && hoveredData) {
                                     point = displayData.find(d => d.date === hoveredData.date)
@@ -4684,28 +5139,50 @@ export function PriceHistoryChart({
                                 dataKey="date"
                                 height={22}
                                 hide={false}
-                                tick={{ fontSize: 12, fill: '#e2e8f0' }}
+                                tick={(props: any) => {
+                                    const { x, y, payload, index, visibleTicksCount, viewBox } = props;
+                                    if (!payload || payload.value === undefined) return <g />;
+                                    const label = formatXAxisTick(String(payload.value));
+                                    const numX = Number(x) || 0;
+                                    const numY = Number(y) || 0;
+                                    const chartRight = viewBox && typeof viewBox.x === 'number' && typeof viewBox.width === 'number'
+                                        ? viewBox.x + viewBox.width
+                                        : Infinity;
+                                    const isLeftEdge = index === 0 && numX < 38;
+                                    const isRightEdge = visibleTicksCount > 1 && index === visibleTicksCount - 1 && (chartRight - numX) < 34;
+                                    const textAnchor = isLeftEdge ? 'start' : isRightEdge ? 'end' : 'middle';
+                                    const drawX = isLeftEdge ? Math.max(4, numX - 4) : isRightEdge ? Math.min(chartRight - 2, numX + 4) : numX;
+                                    return (
+                                        <text
+                                            x={drawX}
+                                            y={numY}
+                                            dy="0.71em"
+                                            textAnchor={textAnchor}
+                                            fontSize={12}
+                                            className="fill-slate-600 dark:fill-slate-200"
+                                        >
+                                            {label}
+                                        </text>
+                                    );
+                                }}
                                 tickLine={{ stroke: '#475569', strokeWidth: 1 }}
                                 axisLine={{ stroke: '#475569', strokeWidth: 1 }}
-                                padding={{ left: 16, right: 8 }}
-                                tickFormatter={(str) => {
-                                    const date = new Date(str);
-                                    const weekdayShort = date.toLocaleDateString('de-DE', { weekday: 'short' });
-
-                                    if (selectedRange === '1D') {
-                                        return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-                                    } else if (selectedRange === '1W' || selectedRange === '1M' || selectedRange === '3M' || selectedRange === '6M' || (selectedRange === 'BUY' && totalDurationDays <= 120)) {
-                                        // Show weekday + date (e.g. "Fr 06.02" or "Di 17.11")
-                                        const dayMonth = `${date.getDate().toString().padStart(2, '0')}.${(date.getMonth() + 1).toString().padStart(2, '0')}`;
-                                        return `${weekdayShort} ${dayMonth}`;
-                                    } else if (selectedRange === '1Y' || selectedRange === '3Y' || selectedRange === '5Y' || selectedRange === '10Y' || selectedRange === 'BUY') {
-                                        // For yearly views, just show month/year (e.g. "02.25") - no weekday
-                                        return `${(date.getMonth() + 1).toString().padStart(2, '0')}.${date.getFullYear().toString().slice(-2)}`;
-                                    }
-                                    return date.toLocaleDateString([], { day: '2-digit', month: '2-digit' });
-                                }}
+                                padding={{ left: isNarrowPortrait ? 10 : 18, right: 12 }}
+                                tickFormatter={formatXAxisTick}
                                 ticks={(() => {
                                     if (chartDisplayData.length === 0) return undefined;
+
+                                    const toLocalDayKey = (d: Date) =>
+                                        `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+                                    const toIsoWeekKey = (d: Date) => {
+                                        const tmp = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+                                        const dayNum = (tmp.getDay() + 6) % 7; // Mon=0 .. Sun=6
+                                        tmp.setDate(tmp.getDate() - dayNum + 3); // Thursday of ISO week
+                                        const yearStart = new Date(tmp.getFullYear(), 0, 1);
+                                        const weekNo = Math.ceil((((tmp.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
+                                        return `${tmp.getFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+                                    };
 
                                     // 1D extended comparison (e.g. VWRA.L 09:05–17:30 + VT 17:30–22:00/02:00):
                                     // guarantee key session boundary timestamps (17:30 Börsenschluss, 22:00 US-Schluss, last point) appear cleanly on X-axis
@@ -4740,8 +5217,8 @@ export function PriceHistoryChart({
                                     const lastPoint = displayData[displayData.length - 1];
                                     const ensureLastPoint = (list: string[], minDaysDiff = 3) => {
                                         if (!lastPoint || list.length === 0) return list;
-                                        const lastDayKey = new Date(lastPoint.date).toISOString().slice(0, 10);
-                                        const alreadyHasLast = list.some(d => new Date(d).toISOString().slice(0, 10) === lastDayKey);
+                                        const lastDayKey = toLocalDayKey(new Date(lastPoint.date));
+                                        const alreadyHasLast = list.some(d => toLocalDayKey(new Date(d)) === lastDayKey);
                                         if (alreadyHasLast) return list;
 
                                         const lastTickTime = new Date(list[list.length - 1]).getTime();
@@ -4755,43 +5232,81 @@ export function PriceHistoryChart({
                                         }
                                     };
 
-                                    // 1W: One tick per day
+                                    // 1W: Every weekday (Mo–Fr) including holidays (e.g. Fr 25.12) & today (e.g. Di 29.12 before US open),
+                                    // never creating a fake Saturday tick from Friday US after-hours crossing CET midnight
                                     if (selectedRange === '1W') {
-                                        const ticks: string[] = [];
-                                        const seenDays = new Set<string>();
-                                        for (const point of displayData) {
-                                            const date = new Date(point.date);
-                                            const dayKey = date.toISOString().slice(0, 10);
-                                            if (!seenDays.has(dayKey)) {
-                                                seenDays.add(dayKey);
-                                                ticks.push(point.date);
+                                        let dayStarts = weeklyCalendarOverlay.dayTicks;
+                                        if (!dayStarts || dayStarts.length === 0) {
+                                            const regularCandidates = displayData.filter(p => !p.session || p.session === 'regular');
+                                            const tickSource = regularCandidates.length > 0 ? regularCandidates : displayData;
+                                            const built: { date: string; dayKey: string; dayOfWeek: number; ms: number; isHoliday?: boolean; isTodayPending?: boolean }[] = [];
+                                            const seenDays = new Set<string>();
+                                            for (const point of tickSource) {
+                                                const date = new Date(point.date);
+                                                const dayKey = toLocalDayKey(date);
+                                                if (!seenDays.has(dayKey)) {
+                                                    seenDays.add(dayKey);
+                                                    built.push({ date: point.date, dayKey, dayOfWeek: date.getDay(), ms: date.getTime() });
+                                                }
                                             }
+                                            dayStarts = built;
                                         }
-                                        if (isNarrowPortrait && ticks.length > 5) {
-                                            const step = Math.ceil(ticks.length / 4);
-                                            const filtered: string[] = [];
-                                            for (let i = ticks.length - 1; i >= 0; i -= step) {
-                                                filtered.unshift(ticks[i]);
-                                            }
-                                            return ensureLastPoint(filtered, 1);
+                                        if (isNarrowPortrait && dayStarts.length > 4) {
+                                            // Pick 4 cleanly spaced ticks on narrow iPhone portrait (0, ~33%, ~66%, last) so labels never collide
+                                            const lastIdx = dayStarts.length - 1;
+                                            const idx1 = Math.max(1, Math.round(lastIdx / 3));
+                                            const idx2 = Math.min(lastIdx - 1, Math.round((lastIdx * 2) / 3));
+                                            const chosen = Array.from(new Set([0, idx1, idx2, lastIdx])).sort((a, b) => a - b);
+                                            return chosen.map(i => dayStarts![i].date);
                                         }
-                                        return ensureLastPoint(ticks, 1);
+                                        const baseTicks = dayStarts.map(d => d.date);
+                                        const hasPendingToday = dayStarts.some(d => d.isTodayPending);
+                                        const withClosing = (!isNarrowPortrait && lastDayPostStartDate && baseTicks.length > 0)
+                                            ? (() => {
+                                                const insertIdx = hasPendingToday ? baseTicks.length - 1 : baseTicks.length;
+                                                const prevTickDate = baseTicks[insertIdx - 1];
+                                                const prevMs = prevTickDate ? new Date(prevTickDate).getTime() : 0;
+                                                const postMs = new Date(lastDayPostStartDate).getTime();
+                                                if ((postMs - prevMs) < 3 * 60 * 60 * 1000) return baseTicks;
+                                                const copy = [...baseTicks];
+                                                copy.splice(insertIdx, 0, lastDayPostStartDate);
+                                                return copy;
+                                            })()
+                                            : baseTicks;
+                                        return withClosing;
                                     }
 
-                                    // 1M: Every Friday (5) - one tick per day (also BUY if <= 35 days)
-                                    if (selectedRange === '1M' || (selectedRange === 'BUY' && totalDurationDays <= 35)) {
-                                        const ticks: string[] = [];
-                                        const seenDays = new Set<string>();
+                                    // Helper for 1M / 3M: Pick Friday of each week, or last trading day of the week if Friday was a holiday (e.g. Christmas / Good Friday)
+                                    const getWeeklyEndTicks = () => {
+                                        const weekMap = new Map<string, { firstOfFriday?: string; lastDayFirstCandle: string; lastDayKey: string }>();
+                                        const weekOrder: string[] = [];
                                         for (const point of displayData) {
                                             const date = new Date(point.date);
-                                            const dayKey = date.toISOString().slice(0, 10);
-                                            const dayOfWeek = date.getDay();
-
-                                            if (dayOfWeek === 5 && !seenDays.has(dayKey)) {
-                                                seenDays.add(dayKey);
-                                                ticks.push(point.date);
+                                            const wKey = toIsoWeekKey(date);
+                                            const dKey = toLocalDayKey(date);
+                                            let entry = weekMap.get(wKey);
+                                            if (!entry) {
+                                                entry = { lastDayFirstCandle: point.date, lastDayKey: dKey };
+                                                weekMap.set(wKey, entry);
+                                                weekOrder.push(wKey);
+                                            }
+                                            if (date.getDay() === 5 && !entry.firstOfFriday) {
+                                                entry.firstOfFriday = point.date;
+                                            }
+                                            if (dKey !== entry.lastDayKey) {
+                                                entry.lastDayKey = dKey;
+                                                entry.lastDayFirstCandle = point.date;
                                             }
                                         }
+                                        return weekOrder.map(wKey => {
+                                            const e = weekMap.get(wKey)!;
+                                            return e.firstOfFriday || e.lastDayFirstCandle;
+                                        });
+                                    };
+
+                                    // 1M: Every Friday (or last trading day of a holiday week) - also BUY if <= 35 days
+                                    if (selectedRange === '1M' || (selectedRange === 'BUY' && totalDurationDays <= 35)) {
+                                        const ticks = getWeeklyEndTicks();
                                         if (isNarrowPortrait && ticks.length > 5) {
                                             const step = Math.ceil(ticks.length / 4);
                                             const filtered: string[] = [];
@@ -4803,19 +5318,9 @@ export function PriceHistoryChart({
                                         return ensureLastPoint(ticks, 2);
                                     }
 
-                                    // 3M: Every Friday (5) - one tick per day (also BUY if 35 < duration <= 120 days)
+                                    // 3M: Every Friday (or last trading day of a holiday week) - also BUY if 35 < duration <= 120 days
                                     if (selectedRange === '3M' || (selectedRange === 'BUY' && totalDurationDays > 35 && totalDurationDays <= 120)) {
-                                        const ticks: string[] = [];
-                                        const seenDays = new Set<string>();
-                                        for (const point of displayData) {
-                                            const date = new Date(point.date);
-                                            const dayKey = date.toISOString().slice(0, 10);
-
-                                            if (date.getDay() === 5 && !seenDays.has(dayKey)) {
-                                                seenDays.add(dayKey);
-                                                ticks.push(point.date);
-                                            }
-                                        }
+                                        const ticks = getWeeklyEndTicks();
                                         if (isNarrowPortrait && ticks.length > 5) {
                                             const step = Math.ceil(ticks.length / 4);
                                             const filtered: string[] = [];
@@ -4918,6 +5423,26 @@ export function PriceHistoryChart({
                                 width={isCompareActive ? 58 : (activeDomainMax >= 10000 ? 60 : activeDomainMax >= 1000 ? 52 : 46)}
                                 mirror={false}
                             />
+                            {/* Shaded Feiertag column(s) directly over actual holiday weekdays (e.g. Fr 25.12) in 1W view */}
+                            {selectedRange === '1W' && !isCompareActive && holidayBands1W.map((band) => (
+                                <ReferenceArea
+                                    key={`holiday-band-${band.tickDate}`}
+                                    x1={band.start}
+                                    x2={band.end}
+                                    fill="#64748b"
+                                    fillOpacity={0.10}
+                                    stroke="#64748b"
+                                    strokeOpacity={0.28}
+                                    strokeDasharray="3 3"
+                                    label={{
+                                        value: band.label,
+                                        position: 'insideTop',
+                                        fill: '#94a3b8',
+                                        fontSize: 12,
+                                        fontWeight: 600
+                                    }}
+                                />
+                            ))}
                             {/* Zero baseline when normalized % comparison overlay is active */}
                             {isCompareActive && (
                                 <ReferenceLine
@@ -4951,7 +5476,7 @@ export function PriceHistoryChart({
                                                 return (
                                                     <text
                                                         x={x - 6}
-                                                        y={y - 8}
+                                                        y={y + 14}
                                                         textAnchor="end"
                                                         fill="#fbbf24"
                                                         fontSize={12}
@@ -4976,7 +5501,7 @@ export function PriceHistoryChart({
                                                     return (
                                                         <text
                                                             x={postNearRightEdge ? x - 6 : x + 6}
-                                                            y={y - 8}
+                                                            y={y + 14}
                                                             textAnchor={postNearRightEdge ? 'end' : 'start'}
                                                             fill="#a5b4fc"
                                                             fontSize={12}
@@ -4989,6 +5514,41 @@ export function PriceHistoryChart({
                                             />
                                         )}
                                     </>
+                                );
+                            })()}
+                            {/* Extended Hours Closing Divider on 1W (last trading day regular close -> Nachbörse) */}
+                            {selectedRange === '1W' && !isCompareActive && showPrePost && lastDayPostStartDate && (() => {
+                                const postIdx = displayData.findIndex(p => p.date === lastDayPostStartDate);
+                                const nearRightEdge = postIdx >= 0 && displayData.length > 5 && ((displayData.length - 1 - postIdx) / displayData.length) < 0.18;
+                                const closeTimeStr = new Date(lastDayPostStartDate).toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' });
+                                const isCompactWidth = isNarrowPortrait || (typeof window !== 'undefined' && window.innerWidth < 900);
+                                return (
+                                    <ReferenceLine
+                                        x={lastDayPostStartDate}
+                                        stroke="#818cf8"
+                                        strokeDasharray="3 3"
+                                        strokeOpacity={0.85}
+                                        label={isNarrowPortrait ? undefined : (props: any) => {
+                                            const { viewBox } = props || {};
+                                            if (!viewBox) return <g />;
+                                            const { x, y } = viewBox;
+                                            const textLabel = nearRightEdge
+                                                ? (isCompactWidth ? `${closeTimeStr} →` : `Schluss ${closeTimeStr} →`)
+                                                : (isCompactWidth ? `← ${closeTimeStr}` : `← Schluss ${closeTimeStr} · Nachbörse`);
+                                            return (
+                                                <text
+                                                    x={nearRightEdge ? x - 6 : x + 6}
+                                                    y={y + 14}
+                                                    textAnchor={nearRightEdge ? 'end' : 'start'}
+                                                    fill="#a5b4fc"
+                                                    fontSize={12}
+                                                    fontWeight={600}
+                                                >
+                                                    {textLabel}
+                                                </text>
+                                            );
+                                        }}
+                                    />
                                 );
                             })()}
                             {/* Extended Hours Session Dividers (1D when Vor-/Nachbörse active) */}
@@ -5011,20 +5571,20 @@ export function PriceHistoryChart({
                                                         <g>
                                                             <text
                                                                 x={x - 6}
-                                                                y={y - 8}
+                                                                y={y + 14}
                                                                 textAnchor="end"
                                                                 fill="#fbbf24"
-                                                                fontSize={10}
+                                                                fontSize={12}
                                                                 fontWeight={600}
                                                             >
                                                                 ← Vorbörse
                                                             </text>
                                                             <text
                                                                 x={x + 6}
-                                                                y={y - 8}
+                                                                y={y + 14}
                                                                 textAnchor="start"
                                                                 fill="#94a3b8"
-                                                                fontSize={10}
+                                                                fontSize={12}
                                                                 fontWeight={600}
                                                             >
                                                                 Handelsstart →
@@ -5050,7 +5610,7 @@ export function PriceHistoryChart({
                                                         return (
                                                             <text
                                                                 x={nearRightEdge ? x - 6 : x + 6}
-                                                                y={y - 8}
+                                                                y={y + 14}
                                                                 textAnchor={nearRightEdge ? 'end' : 'start'}
                                                                 fill="#818cf8"
                                                                 fontSize={10}
@@ -5354,39 +5914,14 @@ export function PriceHistoryChart({
                                 />
                             )}
 
-                            {/* 5. Vorbörse / Nachbörse Referenzlinie (1D wenn Vor-/Nachbörse aktiv) */}
-                            {selectedRange === '1D' && showPrePost && effectiveExtendedHours && effectiveExtendedHours.price && effectiveExtendedHours.price >= domainMin && effectiveExtendedHours.price <= domainMax && (
+                            {/* 5. Vorbörse / Nachbörse Referenzlinie (1D & 1W wenn Vor-/Nachbörse aktiv – Wert steht sauber oben rechts in der Info-Pille, kein Text auf dem Fadenkreuz) */}
+                            {(selectedRange === '1D' || selectedRange === '1W') && showPrePost && effectiveExtendedHours && effectiveExtendedHours.price && effectiveExtendedHours.price >= domainMin && effectiveExtendedHours.price <= domainMax && (
                                 <ReferenceLine
                                     y={effectiveExtendedHours.price}
                                     stroke={effectiveExtendedHours.isPre ? "#f59e0b" : "#818cf8"}
                                     strokeWidth={1.8}
                                     strokeDasharray="4 3"
                                     strokeOpacity={0.95}
-                                    label={(props: any) => {
-                                        const { viewBox } = props || {};
-                                        if (!viewBox) return <g />;
-                                        const { x, y, width } = viewBox;
-                                        const rightEdge = x + width - 16;
-                                        const yOffset = rightLabelYOffsets.get('extended') ?? -5;
-                                        const color = effectiveExtendedHours.isPre ? "#fbbf24" : "#a5b4fc";
-                                        return (
-                                            <g className="select-none pointer-events-none">
-                                                <text
-                                                    x={rightEdge}
-                                                    y={y + yOffset}
-                                                    textAnchor="end"
-                                                    fill={color}
-                                                    stroke="#080d1a"
-                                                    strokeWidth={3}
-                                                    paintOrder="stroke fill"
-                                                    fontSize={12}
-                                                    fontWeight={700}
-                                                >
-                                                    {effectiveExtendedHours.label} · {formatCurrency(effectiveExtendedHours.price!, displayCurrency, false)}
-                                                </text>
-                                            </g>
-                                        );
-                                    }}
                                 />
                             )}
                             {/* Individual Purchase Markers (Vertical dashed line + blue dot at bottom baseline) */}
@@ -6020,7 +6555,14 @@ export function PriceHistoryChart({
                                         />
                                     );
                                 }
-                                const lastPoint = chartDisplayData[chartDisplayData.length - 1];
+                                const lastPoint = displayData[displayData.length - 1];
+                                if (!lastPoint || typeof lastPoint.value !== 'number') return null;
+                                const isExtendedDuplicateLive = Boolean(
+                                    (selectedRange === '1D' || selectedRange === '1W') &&
+                                    showPrePost &&
+                                    effectiveExtendedHours?.price &&
+                                    Math.abs(effectiveExtendedHours.price - lastPoint.value) < 0.015
+                                );
                                 const liveDotColor = lastPoint.session === 'post' ? '#818cf8' : lastPoint.session === 'pre' ? '#f59e0b' : (!isMarketOpen ? '#ef4444' : (isPositive ? '#22c55e' : '#ef4444'));
                                 const liveLabelColor = lastPoint.session === 'post' ? '#a5b4fc' : lastPoint.session === 'pre' ? '#fbbf24' : (liveDotColor === '#22c55e' ? '#4ade80' : '#f87171');
                                 return (
@@ -6038,19 +6580,21 @@ export function PriceHistoryChart({
                                                 <g className="pointer-events-none select-none" style={{ outline: 'none' }} tabIndex={-1}>
                                                     <circle cx={cx} cy={cy} r={8} fill={liveDotColor} fillOpacity={0.25} />
                                                     <circle cx={cx} cy={cy} r={4} fill={liveDotColor} stroke="#ffffff" strokeWidth={1.5} />
-                                                    <text
-                                                        x={cx - 10}
-                                                        y={labelY}
-                                                        textAnchor="end"
-                                                        fill={liveLabelColor}
-                                                        stroke="#080d1a"
-                                                        strokeWidth={3.2}
-                                                        paintOrder="stroke fill"
-                                                        fontSize={12}
-                                                        fontWeight={700}
-                                                    >
-                                                        Kurs · {formatCurrency(lastPoint.value, displayCurrency, false)}
-                                                    </text>
+                                                    {!isExtendedDuplicateLive && (
+                                                        <text
+                                                            x={cx - 10}
+                                                            y={labelY}
+                                                            textAnchor="end"
+                                                            fill={liveLabelColor}
+                                                            stroke="#080d1a"
+                                                            strokeWidth={3.2}
+                                                            paintOrder="stroke fill"
+                                                            fontSize={12}
+                                                            fontWeight={700}
+                                                        >
+                                                            Kurs · {formatCurrency(lastPoint.value, displayCurrency, false)}
+                                                        </text>
+                                                    )}
                                                 </g>
                                             );
                                         }}

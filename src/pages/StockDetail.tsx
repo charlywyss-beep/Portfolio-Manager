@@ -10,7 +10,6 @@ import { LandscapeBackButton } from '../components/LandscapeBackButton';
 import { ArrowLeft, ArrowRight, RefreshCw, TrendingUp, Map as MapIcon, Save, Trash2, Calculator, ShieldCheck, Sparkles, Sliders, TriangleAlert, Pencil, Edit, Landmark, Activity, BarChart3, Calendar, Layers, Link2, Info, Maximize2, Telescope, ChevronDown, ChevronUp, Radar, Plus, X, FileText, Bell, BellRing } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { InfoHelp } from '../components/InfoHelp';
-import { DelayedDataBadge } from '../components/DelayedDataBadge';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import { FALLBACK_ALLOCATIONS, getFallbackAllocation } from '../data/fallbackAllocations';
 import { estimateMarketState, isSpotCryptoSymbol } from '../utils/market';
@@ -1062,7 +1061,7 @@ export function StockDetail() {
             symbol,
             rangeToUse,
             undefined,
-            rangeToUse === '1D' && isUSStock ? { includePrePost: showPrePost } : undefined
+            (rangeToUse === '1D' || rangeToUse === '1W') && isUSStock ? { includePrePost: showPrePost } : undefined
         );
 
         // FALLBACK: If 1D data is empty (common for EU stocks before first Xetra candle), try 1W and slice to the last trading day only
@@ -1425,11 +1424,11 @@ export function StockDetail() {
         <div className="stock-detail-page px-0 py-2 space-y-4 md:space-y-6 duration-500 pb-16 landscape:pb-10">
             {/* Sticky Header on Desktop and Mobile */}
             <div className="stock-detail-sticky-header sticky top-0 -mx-3 xl:mx-0 px-3 xl:px-4 py-1.5 sm:pt-[20px] sm:pb-2.5 lg:py-2 xl:py-1.5 lg:min-h-[88px] xl:min-h-[92px] lg:flex lg:flex-col lg:justify-center z-50 bg-background border-b border-border shadow-md transition-all -mt-2 mb-0">
-                {/* Desktop & iPad Landscape: einheitlicher 48x48 Zurück-Button (exakt gleich gross wie Hamburger & Aktien-Logo) */}
+                {/* Desktop & iPad Landscape: einheitlicher 48x48 Zurück-Button (exakt gleich gross und vertikal bündig mit dem Aktien-Logo) */}
                 <LandscapeBackButton
                     onClick={handleBackNavigation}
                     title={backButtonTitle}
-                    className="hidden lg:flex absolute lg:left-[72px] xl:left-6 lg:top-[20px] xl:top-[22px] z-10"
+                    className="hidden lg:flex absolute lg:left-[72px] xl:left-6 lg:top-1/2 lg:-translate-y-1/2 z-10"
                 />
                 <div className="stock-detail-top-actions flex lg:hidden items-center justify-between gap-1.5 sm:gap-2 mb-2 landscape:mb-1 pl-10 sm:pl-[60px] w-full overflow-hidden">
                     <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -1445,12 +1444,6 @@ export function StockDetail() {
 
                     {/* Right group */}
                     <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-
-                        <DelayedDataBadge
-                            quoteDate={quoteDate || (stock.lastQuoteDate ? new Date(stock.lastQuoteDate) : null)}
-                            lastDataDate={chartData && chartData.length > 0 ? new Date(chartData[chartData.length - 1].date) : null}
-                            isMarketOpen={isStockMarketOpen}
-                        />
                         <button
                             onClick={loadData}
                             disabled={isRefreshing}
@@ -1498,7 +1491,7 @@ export function StockDetail() {
                         <div className="min-w-0 flex-1">
                             <div className="flex items-center flex-wrap gap-1.5 md:gap-2">
                                 <h1 className="text-base md:text-xl [@media(max-height:520px)]:text-sm font-bold tracking-tight text-foreground leading-tight">
-                                    <StockName name={stock.name} />
+                                    <StockName name={stock.name} maxLines={2} />
                                 </h1>
                                 {(() => {
                                     const calculatedState = estimateMarketState(stock.symbol, stock.currency);
@@ -1558,32 +1551,25 @@ export function StockDetail() {
                         </div>
                     </div>
 
-                    {/* Right: Status & Aktualisieren (ab lg:) + Details, Position & Vollbild rechts auf Zeile Aktienname */}
-                    <div className="flex flex-col items-end justify-center gap-1.5 shrink-0">
-                        <div className="hidden lg:flex items-center justify-end gap-1.5 sm:gap-2 shrink-0">
-                            <DelayedDataBadge
-                                quoteDate={quoteDate || (stock.lastQuoteDate ? new Date(stock.lastQuoteDate) : null)}
-                                lastDataDate={chartData && chartData.length > 0 ? new Date(chartData[chartData.length - 1].date) : null}
-                                isMarketOpen={isStockMarketOpen}
-                            />
-                            <button
-                                onClick={loadData}
-                                disabled={isRefreshing}
-                                className={cn(
-                                    "h-7 inline-flex items-center gap-1.5 px-2.5 rounded-lg border text-xs font-semibold leading-none py-0 transition-all shadow-sm",
-                                    "bg-blue-600 text-white border-blue-700 hover:bg-blue-700 hover:border-blue-800",
-                                    "active:scale-95 shrink-0 cursor-pointer",
-                                    isRefreshing && "opacity-50 cursor-not-allowed"
-                                )}
-                                title={lastUpdate ? `Zuletzt aktualisiert: Vor ${minutesAgo} Min · ${lastUpdate.toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' })} Uhr · Klick zum Aktualisieren` : 'Kursdaten aktualisieren'}
-                            >
-                                <RefreshCw className={cn("size-3.5 shrink-0", isRefreshing && "animate-spin")} />
-                                <span className="whitespace-nowrap font-bold">
-                                    {isRefreshing ? 'Laden...' : lastUpdate ? `${minutesAgo} Min` : 'Laden'}
-                                </span>
-                            </button>
-                        </div>
-                        <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2 shrink-0">
+                    {/* Right: Details, Position, Vollbild & Aktualisieren sauber auf einer Zeile (Schlusskurs steht auf allen Geräten direkt im Chart) */}
+                    <div className="flex flex-col lg:flex-row lg:items-center items-end justify-center gap-1.5 shrink-0">
+                        <button
+                            onClick={loadData}
+                            disabled={isRefreshing}
+                            className={cn(
+                                "hidden lg:inline-flex lg:order-last h-7 w-auto items-center justify-center gap-1.5 px-2.5 rounded-lg border text-xs font-semibold leading-none py-0 transition-all shadow-sm",
+                                "bg-blue-600 text-white border-blue-700 hover:bg-blue-700 hover:border-blue-800",
+                                "active:scale-95 shrink-0 cursor-pointer",
+                                isRefreshing && "opacity-50 cursor-not-allowed"
+                            )}
+                            title={lastUpdate ? `Zuletzt aktualisiert: Vor ${minutesAgo} Min · ${lastUpdate.toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' })} Uhr · Klick zum Aktualisieren` : 'Kursdaten aktualisieren'}
+                        >
+                            <RefreshCw className={cn("size-3.5 shrink-0", isRefreshing && "animate-spin")} />
+                            <span className="whitespace-nowrap font-bold">
+                                {isRefreshing ? 'Laden...' : lastUpdate ? `${minutesAgo} Min` : 'Laden'}
+                            </span>
+                        </button>
+                        <div className="flex flex-wrap lg:flex-nowrap items-center justify-end gap-1.5 w-full lg:w-auto shrink-0">
                             {position && (
                                 <>
                                     <button
@@ -1627,8 +1613,12 @@ export function StockDetail() {
                 <div className="flex-1 w-full min-h-0">
                     <PriceHistoryChart
                         chartInfoSlot={
-                            <InfoHelp title="Kursverlauf & Live-Daten Spickzettel" items={[
-                                { term: "Spickzettel · Wann kommen welche Live-Daten rein?", text: "1. Ab 00:00 Uhr: US-Futures – Nasdaq, S&P 500 –, Rohstoffe – Gold, Öl –, Währungen & Asien sofort.\n2. Ab 08:15 Uhr: Erste Früh-Indikation aus Frankfurt / Tradegate – Handel ab 08:00 Uhr + 15 Min. Verzögerung.\n3. Ab 09:15 / 09:16 Uhr · Schweiz SIX, Xetra, London & Paris – 09:00 Uhr + 15 Min. Verzögerung.\n4. Ab 10:00 Uhr: Offizielle US Vorbörse ohne Verzögerung in Echtzeit.\n5. Ab 15:30 Uhr: Wall Street New York ohne Verzögerung in Echtzeit." },
+                            <InfoHelp
+                                title="Kursverlauf, Vor- / Nachbörse & Live-Daten Spickzettel"
+                                buttonClassName="h-7 w-7 inline-flex items-center justify-center rounded-lg border border-slate-300/80 dark:border-slate-600/60 bg-slate-100/70 dark:bg-slate-800/50 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer shrink-0"
+                                items={[
+                                    { term: "US Vor- / Nachbörse · 1D & 1W", text: "Bei US-Titeln schaltet der Button Vor- / Nachbörse den erweiterten Handel direkt im 1D- und 1W-Chart ein oder aus:\n• **Vorbörse · Gelb · 10:00 – 15:30 Uhr MEZ:** Offizieller US-Pre-Market in Echtzeit vor Wall-Street-Start.\n• **Regulärer Handel · 15:30 – 22:00 Uhr MEZ:** Hauptbörsenzeit an NYSE & Nasdaq mit höchstem Handelsvolumen.\n• **Nachbörse · Violett · 22:00 – 02:00 Uhr MEZ:** After-Hours nach Börsenschluss – im 1W-Chart markiert die gestrichelte Linie Schluss 22:00 → den Übergang, und der aktuelle Stand steht oben rechts in der Info-Pille.\n• **Hinweis:** Ausserhalb der Hauptzeit ist das Volumen deutlich geringer – einzelne Ausreisser können sich bis 15:30 Uhr wieder relativieren." },
+                                    { term: "Spickzettel · Wann kommen welche Live-Daten rein?", text: "1. Ab 00:00 Uhr: US-Futures – Nasdaq, S&P 500 –, Rohstoffe – Gold, Öl –, Währungen & Asien sofort.\n2. Ab 08:15 Uhr: Erste Früh-Indikation aus Frankfurt / Tradegate – Handel ab 08:00 Uhr + 15 Min. Verzögerung.\n3. Ab 09:15 / 09:16 Uhr · Schweiz SIX, Xetra, London & Paris – 09:00 Uhr + 15 Min. Verzögerung.\n4. Ab 10:00 Uhr: Offizielle US Vorbörse ohne Verzögerung in Echtzeit.\n5. Ab 15:30 Uhr: Wall Street New York ohne Verzögerung in Echtzeit." },
                                 { term: "Faustregel ab 10:00 Uhr · Gelbe US Vorbörse vs. Blaue Europa-Pille", text: "**• Gelbe Pille – US Vorbörse – ist BESSER als Blaue Pille – Europa:** Die Amerikaner kaufen den Rücksetzer auf → Der Euro-Kurs zieht ab ca. 10:20 Uhr nach oben.\n\n**• Gelbe Pille – US Vorbörse – ist SCHLECHTER als Blaue Pille – Europa:** Die Amerikaner drücken den Kurs weiter runter → Vorsicht, mit Nachkäufen geduldig bis 15:30 / 16:00 Uhr warten." },
                                 { term: "Tradegate für US-Aktien nutzen · Die 3 konkreten Vorteile", text: "Europa handelt von 08:00 bis 15:30 Uhr MEZ – während Amerika noch schläft. Du hast 7,5 Stunden Zeitvorsprung:\n\n**• Vorteil 1 – Kauflimits vor 15:30 Uhr anpassen:**\nFällt der Kurs morgens an Tradegate oder in der US Vorbörse, kannst du ein bestehendes US-Kauflimit vor US-Start in aller Ruhe stornieren oder tiefer setzen. Du kaufst um 15:30 Uhr nicht ins fallende Messer, sondern sparst bares Geld.\n\n**• Vorteil 2 – Verkaufslimits anheben:**\nSteigt die Aktie morgens an Tradegate kräftig, eröffnet die Wall Street um 15:30 Uhr mit hoher Wahrscheinlichkeit ebenfalls höher. Du kannst dein Verkaufslimit vor 15:30 Uhr rechtzeitig heraufsetzen.\n\n**• Vorteil 3 – Den 15:30-Uhr-Dip gezielt abfischen:**\nIn den ersten 15–30 Minuten nach US-Eröffnung kommt es oft zu kurzen Übertreibungen. Da du den fairen Preis aus Europa und der US Vorbörse kennst, kannst du Abfisch-Limits knapp unter das Vormittagsniveau platzieren." },
                                 { term: "Börsenkette vor 09:00 Uhr · Asien & Rohstoffe", text: "• Asien – Tokio, Hongkong, Taiwan: Fällt dort Taiwan stark, ist das ein Frühwarnsignal für Tech-Werte.\n• Rohstoffe: Öl grün = Rückenwind für Energie-Aktien. Kupfer / Silber rot = Druck auf Minenwerte." },
@@ -1697,28 +1687,31 @@ export function StockDetail() {
                         onToggleFullscreen={setIsChartFullscreen}
                         extendedHours={isUSStock ? getExtendedHoursInfo(stock) : null}
                         rightMetaSlot={europeanQuote ? (
-                            <div className="h-7 inline-flex items-center gap-1.5 px-2.5 py-0 rounded-lg border border-blue-500/35 bg-blue-500/10 text-xs font-bold tabular-nums leading-none whitespace-nowrap shadow-2xs shrink-0">
-                                <span className="text-blue-600 dark:text-blue-400 font-bold flex items-center gap-1">
-                                    <span>🇪🇺 Tradegate</span>
-                                    {europeanQuote.timeText && <span>· {europeanQuote.timeText}</span>}
-                                </span>
-                                <span className="font-bold text-foreground">
-                                    {europeanQuote.priceEUR.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} EUR
-                                </span>
-                                {europeanQuote.impliedTargetPrice && (
-                                    <span className="font-bold text-blue-600 dark:text-blue-400">
-                                        ≈ {formatCurrency(europeanQuote.impliedTargetPrice, stock.currency, false)}
-                                    </span>
-                                )}
-                                {europeanQuote.impliedDeltaPercent !== undefined && (
-                                    <span className={cn("font-bold", europeanQuote.impliedDeltaPercent >= 0 ? "text-green-500" : "text-red-500")}>
-                                        {europeanQuote.impliedDeltaPercent >= 0 ? '+' : ''}{europeanQuote.impliedDeltaPercent.toFixed(2)} %
-                                    </span>
-                                )}
+                            <div className="inline-flex items-center gap-1 2xl:gap-1.5 shrink-0 max-w-full">
                                 <InfoHelp
                                     title="Europa-Frühstart & Faustregeln zur Kurs-Deutung"
+                                    buttonClassName="h-7 w-7 inline-flex items-center justify-center rounded-lg border border-blue-500/40 bg-blue-500/10 text-blue-600 dark:text-blue-400 hover:bg-blue-500/20 transition-colors cursor-pointer shrink-0"
                                     items={EUROPEAN_MARKET_INFO_ITEMS}
                                 />
+                                <div className="h-7 inline-flex items-center gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 py-0 rounded-lg border border-blue-500/40 bg-blue-500/10 text-xs font-bold tabular-nums leading-none whitespace-nowrap shadow-2xs min-w-0">
+                                    <span className="text-blue-600 dark:text-blue-400 font-bold flex items-center gap-1">
+                                        <span>EU Tradegate</span>
+                                        {europeanQuote.timeText && <span className="hidden sm:inline">· {europeanQuote.timeText}</span>}
+                                    </span>
+                                    <span className="font-bold text-foreground">
+                                        {europeanQuote.priceEUR.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} EUR
+                                    </span>
+                                    {europeanQuote.impliedTargetPrice && (
+                                        <span className="hidden sm:inline font-bold text-blue-600 dark:text-blue-400">
+                                            ≈ {formatCurrency(europeanQuote.impliedTargetPrice, stock.currency, false)}
+                                        </span>
+                                    )}
+                                    {europeanQuote.impliedDeltaPercent !== undefined && (
+                                        <span className={cn("font-bold", europeanQuote.impliedDeltaPercent >= 0 ? "text-green-500" : "text-red-500")}>
+                                            {europeanQuote.impliedDeltaPercent >= 0 ? '+' : ''}{europeanQuote.impliedDeltaPercent.toFixed(2)} %
+                                        </span>
+                                    )}
+                                </div>
                             </div>
                         ) : undefined}
                         initialCompareTarget={(() => {
@@ -2130,7 +2123,7 @@ export function StockDetail() {
                     {europeanQuote && (
                         <div className="flex justify-between items-center py-1 md:py-1.5 landscape:py-0.5 border-b border-border/50 text-xs sm:text-sm transition-colors">
                             <span className="inline-flex items-center gap-1.5">
-                                <span className="text-blue-600 dark:text-blue-400 font-bold">🇪🇺 Europa / Tradegate</span>
+                                <span className="text-blue-600 dark:text-blue-400 font-bold">EU Tradegate</span>
                                 {europeanQuote.timeText && <span className="text-blue-600 dark:text-blue-400 font-bold">· {europeanQuote.timeText}</span>}
                                 <InfoHelp
                                     title="Europa-Frühstart & Faustregeln zur Kurs-Deutung"

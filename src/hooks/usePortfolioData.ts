@@ -73,12 +73,22 @@ export function usePortfolioData() {
             let dailyGain = 0;
             let dailyGainPercent = 0;
             const hasOpenedToday = hasMarketOpenedToday(stock.symbol, stock.currency);
+            const isCryptoAsset = stock.type?.toLowerCase() === 'crypto' || isSpotCryptoSymbol(stock.symbol);
+            const todayDateKey = getLocalDateKey(new Date());
+            const quoteDateObj = stock.lastQuoteDate ? new Date(stock.lastQuoteDate) : null;
+            const hasFreshTodayQuote = isCryptoAsset || (
+                quoteDateObj !== null &&
+                !isNaN(quoteDateObj.getTime()) &&
+                getLocalDateKey(quoteDateObj) === todayDateKey
+            );
+            const isAwaitingTodayQuote = isAnyActiveToday && hasOpenedToday && !hasFreshTodayQuote;
 
             // When trading has begun today (isAnyActiveToday === true), ONLY stocks whose market has opened today
-            // contribute to today's daily performance. Stocks whose market hasn't opened yet (e.g. US stocks before 15:30 CET)
-            // have dailyGain = 0 and dailyGainPercent = 0 so yesterday's gain/loss is NOT mixed into today's performance.
-            // If NO market has opened today yet (e.g. early morning 00:00-09:00 or weekends), show yesterday's closing results.
-            if (!isAnyActiveToday || hasOpenedToday) {
+            // AND whose Yahoo quote is actually dated today contribute to today's live daily performance.
+            // This prevents yesterday's (or pre-holiday) closing moves from leaking into today during early-morning
+            // Yahoo delay (09:00–09:20) or on regional exchange holidays (e.g. UK Bank Holiday).
+            // If NO market has opened today yet (e.g. early morning 00:00–09:00 without crypto or weekends), show yesterday's closing results.
+            if (!isAnyActiveToday || (hasOpenedToday && hasFreshTodayQuote)) {
                 const dailyChangePerShare = stock.currentPrice - prevClose;
                 dailyGain = dailyChangePerShare * pos.shares;
                 dailyGainPercent = prevClose > 0 ? (dailyChangePerShare / prevClose) * 100 : 0;
@@ -93,7 +103,8 @@ export function usePortfolioData() {
                 gainLossPercent,
                 dailyGain, // Exported for Detail View
                 dailyGainPercent,
-                hasMarketOpenedToday: hasOpenedToday
+                hasMarketOpenedToday: hasOpenedToday,
+                isAwaitingTodayQuote
             };
         }).filter((p): p is NonNullable<typeof p> => p !== null);
     }, [rawPositions, stocks]);

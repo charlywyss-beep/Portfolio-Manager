@@ -876,7 +876,11 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                 const isMarketOpen = isViewingYesterday ? false : (calcState === 'REGULAR');
                                 const hasOpened = hasMarketOpenedToday(p.stock.symbol, p.stock.currency);
                                 const isWaitingForOpen = isViewingYesterday ? false : (isAnyActiveToday && !hasOpened);
-                                const openingHint = getMarketOpeningTimeHint(p.stock.symbol, p.stock.currency);
+                                const isAwaitingQuote = isViewingYesterday ? false : (isAnyActiveToday && hasOpened && Boolean(p.isAwaitingTodayQuote));
+                                const isPendingDaily = isWaitingForOpen || isAwaitingQuote;
+                                const openingHint = isAwaitingQuote
+                                    ? 'Wartet auf ersten heutigen Kurs von Yahoo'
+                                    : getMarketOpeningTimeHint(p.stock.symbol, p.stock.currency);
 
                                 return (
                                     <tr
@@ -931,7 +935,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                                 "px-1 py-2 sm:pl-2 sm:py-1.5 text-center sm:text-right font-bold text-sm whitespace-nowrap align-middle w-[44%] sm:w-[155px] lg:w-[115px] overflow-hidden",
                                                 getIpadRightTdPad(1),
                                                 getColVis(1),
-                                                isWaitingForOpen
+                                                isPendingDaily
                                                     ? "text-muted-foreground/60 dark:text-slate-500"
                                                     : isDailyZero
                                                         ? "text-muted-foreground"
@@ -939,9 +943,9 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                                             ? "text-green-600 dark:text-green-400"
                                                             : "text-red-600 dark:text-[#ff3b30]"
                                             )}
-                                            title={isWaitingForOpen ? openingHint : undefined}
+                                            title={isPendingDaily ? openingHint : undefined}
                                         >
-                                            <span className="tabular-nums">{isWaitingForOpen || isDailyZero ? '0.00 %' : `${isDailyPositive ? '+' : ''}${dailyGainPercent.toFixed(2)} %`}</span>
+                                            <span className="tabular-nums">{isPendingDaily || isDailyZero ? '0.00 %' : `${isDailyPositive ? '+' : ''}${dailyGainPercent.toFixed(2)} %`}</span>
                                         </td>
 
                                         {/* 3. Daily Performance CHF */}
@@ -950,7 +954,7 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                                 "px-1 py-2 sm:pl-2 sm:py-1.5 text-center sm:text-right font-bold text-sm whitespace-nowrap align-middle w-[44%] sm:w-[165px] lg:w-[130px] overflow-hidden",
                                                 getIpadRightTdPad(2),
                                                 getColVis(2),
-                                                isWaitingForOpen
+                                                isPendingDaily
                                                     ? "text-muted-foreground/60 dark:text-slate-500"
                                                     : isDailyZero
                                                         ? "text-muted-foreground"
@@ -958,9 +962,9 @@ export function PerformanceDetailsModal({ isOpen, onClose, positions }: Performa
                                                             ? "text-green-600 dark:text-green-400"
                                                             : "text-red-600 dark:text-[#ff3b30]"
                                             )}
-                                            title={isWaitingForOpen ? openingHint : undefined}
+                                            title={isPendingDaily ? openingHint : undefined}
                                         >
-                                            <span className="tabular-nums">{isWaitingForOpen || isDailyZero ? '0.00 CHF' : `${isDailyPositive ? '+' : ''}${formatCurrency(dailyGainCHF, 'CHF').replace('CHF', '').trim()} CHF`}</span>
+                                            <span className="tabular-nums">{isPendingDaily || isDailyZero ? '0.00 CHF' : `${isDailyPositive ? '+' : ''}${formatCurrency(dailyGainCHF, 'CHF').replace('CHF', '').trim()} CHF`}</span>
                                         </td>
 
                                         {/* Spacer (Desktop / iPad Landscape only) */}

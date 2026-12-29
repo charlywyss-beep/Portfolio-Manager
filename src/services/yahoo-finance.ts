@@ -110,7 +110,7 @@ export async function fetchStockHistory(
 
     try {
         const { period, interval } = getYahooParams(range);
-        const includePrePostParam = (range === '1D' && options?.includePrePost) ? '&includePrePost=true' : '';
+        const includePrePostParam = ((range === '1D' || range === '1W') && options?.includePrePost) ? '&includePrePost=true' : '';
 
         const fetchChartJson = async (sym: string, reqPeriod: string, reqInterval: string, prePostParam: string): Promise<any> => {
             const encodedSym = encodeURIComponent(sym);
@@ -236,70 +236,115 @@ export async function fetchStockHistory(
             return { data: null, error: 'Keine Daten verfügbar' };
         }
 
-        const timestamps: number[] = result.timestamp;
-        const closes = result.indicators.quote[0].close;
-        const highs = result.indicators.quote[0].high || [];
-        const lows = result.indicators.quote[0].low || [];
         const opens = result.indicators.quote[0].open || [];
         const resultCurrency = result.meta?.currency || null;
-        const tp = result.meta?.currentTradingPeriod;
-        const refPer = tp?.pre || tp?.regular;
-        const dayShift = (refPer && timestamps.length > 0)
-            ? Math.max(0, Math.round((refPer.start - timestamps[0]) / 86400)) * 86400
-            : 0;
 
-        let points: ChartDataPoint[] = timestamps
-            .map((timestamp: number, index: number) => {
-                const close = closes[index];
-                if (close === null || close === undefined) return null;
-                const normVal = normalizeYahooPrice(close, resultCurrency, symbol);
-                const rawHigh = highs[index];
-                const rawLow = lows[index];
-                const normHighRaw = (typeof rawHigh === 'number' && Number.isFinite(rawHigh) && rawHigh > 0)
-                    ? normalizeYahooPrice(rawHigh, resultCurrency, symbol)
-                    : undefined;
-                const normLowRaw = (typeof rawLow === 'number' && Number.isFinite(rawLow) && rawLow > 0)
-                    ? normalizeYahooPrice(rawLow, resultCurrency, symbol)
-                    : undefined;
-                const validHigh = (normHighRaw !== undefined && normHighRaw <= normVal * 3)
-                    ? Math.max(normVal, normHighRaw)
-                    : undefined;
-                const validLow = (normLowRaw !== undefined && normLowRaw >= normVal * 0.25)
-                    ? Math.min(normVal, normLowRaw)
-                    : undefined;
-                let session: 'pre' | 'regular' | 'post' | undefined;
-                if (range === '1D' && options?.includePrePost && tp?.regular && !slicedFromMultiDay) {
-                    const regStart = tp.regular.start - dayShift;
-                    const regEnd = tp.regular.end - dayShift;
-                    session = timestamp < regStart ? 'pre' : timestamp >= regEnd ? 'post' : 'regular';
-                }
-                return {
-                    date: new Date(timestamp * 1000).toISOString(),
-                    value: normVal,
-                    ...(validHigh !== undefined ? { high: validHigh } : {}),
-                    ...(validLow !== undefined ? { low: validLow } : {}),
-                    ...(session ? { session } : {})
-                };
+        const nyTimeFormatter = (range === '1W' && options?.includePrePost)
+            ? new Intl.DateTimeFormat('en-US', {
+                timeZone: 'America/New_York',
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: false
             })
-            .filter((p: ChartDataPoint | null): p is ChartDataPoint => p !== null);
+            : null;
 
-        // If 1D fell back to 5d intraday (e.g. ES=F / NQ=F on weekends or Xetra early morning),
-        // keep only the last trading day's session and derive exact previousClose from the prior trading day's last candle
-        // (never use 5d chartPreviousClose, which is 5 trading days old!).
+        const parseChartPoints = (res: any, isMultiDayFallback: boolean): ChartDataPoint[] => {
+            const tsArr: number[] = res?.timestamp || [];
+            const q = res?.indicators?.quote?.[0];
+            if (!tsArr.length || !q?.close) return [];
+            const clsArr = q.close;
+            const hiArr = q.high || [];
+            const loArr = q.low || [];
+            const resCur = res.meta?.currency || resultCurrency;
+            const resTp = res.meta?.currentTradingPeriod;
+            const resRefPer = resTp?.pre || resTp?.regular;
+            const resDayShift = (resRefPer && tsArr.length > 0)
+                ? Math.max(0, Math.round((resRefPer.start - tsArr[0]) / 86400)) * 86400
+                : 0;
+
+            return tsArr
+                .map((timestamp: number, index: number) => {
+                    const close = clsArr[index];
+                    if (close === null || close === undefined) return null;
+                    const normVal = normalizeYahooPrice(close, resCur, symbol);
+                    const rawHigh = hiArr[index];
+                    const rawLow = loArr[index];
+                    const normHighRaw = (typeof rawHigh === 'number' && Number.isFinite(rawHigh) && rawHigh > 0)
+                        ? normalizeYahooPrice(rawHigh, resCur, symbol)
+                        : undefined;
+                    const normLowRaw = (typeof rawLow === 'number' && Number.isFinite(rawLow) && rawLow > 0)
+                        ? normalizeYahooPrice(rawLow, resCur, symbol)
+                        : undefined;
+                    const validHigh = (normHighRaw !== undefined && normHighRaw <= normVal * 3)
+                        ? Math.max(normVal, normHighRaw)
+                        : undefined;
+                    const validLow = (normLowRaw !== undefined && normLowRaw >= normVal * 0.25)
+                        ? Math.min(normVal, normLowRaw)
+                        : undefined;
+                    let session: 'pre' | 'regular' | 'post' | undefined;
+                    if (range === '1D' && options?.includePrePost && resTp?.regular && !isMultiDayFallback) {
+                        const regStart = resTp.regular.start - resDayShift;
+                        const regEnd = resTp.regular.end - resDayShift;
+                        session = timestamp < regStart ? 'pre' : timestamp >= regEnd ? 'post' : 'regular';
+                    } else if (nyTimeFormatter) {
+                        const parts = nyTimeFormatter.formatToParts(new Date(timestamp * 1000));
+                        const hRaw = Number(parts.find(p => p.type === 'hour')?.value ?? '12');
+                        const mRaw = Number(parts.find(p => p.type === 'minute')?.value ?? '0');
+                        const etMins = (hRaw % 24) * 60 + mRaw;
+                        session = etMins < 9 * 60 + 30 ? 'pre' : etMins >= 16 * 60 ? 'post' : 'regular';
+                    }
+                    return {
+                        date: new Date(timestamp * 1000).toISOString(),
+                        value: normVal,
+                        ...(validHigh !== undefined ? { high: validHigh } : {}),
+                        ...(validLow !== undefined ? { low: validLow } : {}),
+                        ...(session ? { session } : {})
+                    };
+                })
+                .filter((p: ChartDataPoint | null): p is ChartDataPoint => p !== null);
+        };
+
+        let points: ChartDataPoint[] = parseChartPoints(result, slicedFromMultiDay);
+
+        // Never mix candles from two different trading sessions in a 1D chart for regular stocks/ETFs
+        // (e.g. LSE right after open or after a bank holiday returning Do 24.12. + 1 candle of Di 29.12.).
+        // Split by session gap (> 6 hours) instead of local CET midnight so US after-hours (22:00–02:00 CET)
+        // stay seamlessly attached to the same US trading day!
+        // Keep the 24h rolling window fallback ONLY for continuous 24h markets (futures =F and spot crypto).
+        const isContinuous24h = symbol.includes('=F') || /^(BTC|ETH|SOL|XRP|ADA|DOGE|LTC|DOT|AVAX|LINK|BNB)-(USD|CHF|EUR|GBP)$/i.test(symbol);
         let derivedPriorDayClose: number | undefined;
-        if (slicedFromMultiDay && points.length > 0) {
-            const lastDateObj = new Date(points[points.length - 1].date);
-            const lastDayStr = lastDateObj.toDateString();
-            const sameDayPoints = points.filter(p => new Date(p.date).toDateString() === lastDayStr);
-            const priorDayPoints = points.filter(p => new Date(p.date).toDateString() !== lastDayStr);
-            if (priorDayPoints.length > 0) {
-                derivedPriorDayClose = priorDayPoints[priorDayPoints.length - 1].value;
-            }
-            if (sameDayPoints.length >= 6) {
-                points = sameDayPoints;
+        if (range === '1D' && points.length > 0) {
+            if (isContinuous24h) {
+                if (slicedFromMultiDay) {
+                    const lastDateObj = new Date(points[points.length - 1].date);
+                    const lastDayStr = lastDateObj.toDateString();
+                    const sameDayPoints = points.filter(p => new Date(p.date).toDateString() === lastDayStr);
+                    const priorDayPoints = points.filter(p => new Date(p.date).toDateString() !== lastDayStr);
+                    if (priorDayPoints.length > 0) {
+                        derivedPriorDayClose = priorDayPoints[priorDayPoints.length - 1].value;
+                    }
+                    if (sameDayPoints.length >= 6) {
+                        points = sameDayPoints;
+                    } else {
+                        const cutoffMs = lastDateObj.getTime() - 24 * 60 * 60 * 1000;
+                        points = points.filter(p => new Date(p.date).getTime() >= cutoffMs);
+                    }
+                }
             } else {
-                const cutoffMs = lastDateObj.getTime() - 24 * 60 * 60 * 1000;
-                points = points.filter(p => new Date(p.date).getTime() >= cutoffMs);
+                const SESSION_GAP_MS = 6 * 60 * 60 * 1000;
+                let sessionStartIdx = 0;
+                for (let i = points.length - 1; i > 0; i--) {
+                    const currMs = new Date(points[i].date).getTime();
+                    const prevMs = new Date(points[i - 1].date).getTime();
+                    if (currMs - prevMs > SESSION_GAP_MS) {
+                        sessionStartIdx = i;
+                        break;
+                    }
+                }
+                if (sessionStartIdx > 0) {
+                    derivedPriorDayClose = points[sessionStartIdx - 1].value;
+                    points = points.slice(sessionStartIdx);
+                }
             }
         }
 
